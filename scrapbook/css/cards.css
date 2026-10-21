@@ -38,6 +38,13 @@
   justify-content: space-between;
   gap: 10px;
   padding: 12px 16px 0;
+  /* WRAPS AS A WHOLE, rather than letting the group on the right be squeezed. Age, date,
+     place and author only just fit across a phone, and once a place name joined them they
+     stopped fitting: the row did not wrap, so the right-hand group was compressed instead
+     and its text broke wherever it happened to run out of room — mid-phrase, mid-name. A
+     clean second line is better than a ragged first one. */
+  flex-wrap: wrap;
+  row-gap: 2px;
 }
 
 .card-meta-right {
@@ -45,6 +52,12 @@
   align-items: baseline;
   gap: 8px;
   min-width: 0;
+  /* Kept together and kept right. nowrap keeps the dot separators between items rather than
+     stranding one at the start of a line, and margin-left:auto holds the group to the right
+     edge on its own line too — justify-content: space-between above would otherwise send a
+     lone item on the second line back to the left. */
+  flex-wrap: nowrap;
+  margin-left: auto;
 }
 
 /* Separator between date and author, only when the author is actually present */
@@ -53,9 +66,13 @@
   margin-right: 8px;
 }
 
+/* The date and the author may not break internally: "Sat 18" / "Oct" on two lines was the
+   specific ugliness here. The age is left breakable on purpose — it is the longest of the
+   three and the one with nowhere else to go, so wrapping it is a better last resort than
+   letting it overflow the card. With the row wrapping it no longer comes to that. */
 .card-age { font-weight: 600; font-size: 0.95rem; }
-.card-author { color: var(--text-dim); font-size: 0.78rem; }
-.card-date { color: var(--text-dim); font-size: 0.78rem; }
+.card-author { color: var(--text-dim); font-size: 0.78rem; white-space: nowrap; }
+.card-date { color: var(--text-dim); font-size: 0.78rem; white-space: nowrap; }
 
 .card-caption {
   margin: 0;
@@ -563,6 +580,14 @@
 .card-place {
   color: var(--ink-soft, #6b7280);
   font-size: 0.82rem;
+  /* The one item allowed to give way, and it truncates rather than wrapping: city names are
+     short enough that this should never show, but "Dolores Heights, San Francisco" on a
+     small phone has to end somewhere, and an ellipsis reads as deliberate where a broken
+     line does not. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 /* A dot between them, but only when both are there. */
