@@ -209,6 +209,12 @@ photos behaved before either existed.
 - The **first photo leads** a post. "Make main photo" in the editor is a reorder, so the
   choice travels as plain photo order — the renderer, the contract and the backend all
   already treat position 0 as the lead.
+- **Any order, not just the lead**: press and hold a thumb in the compose strip, then drag
+  it. Same mechanism — a move in `pending`, saved as `sort` — so no schema was involved.
+  The hold is what keeps it from fighting the strip's sideways scroll: a press that travels
+  before 350ms is a scroll and is let go, one that never moves is a tap and opens the
+  editor. `reorder.js` holds the drop arithmetic (pure, tested); the gesture in
+  `capture.js` measures the strip once at the lift and only transforms after that.
 - `lightbox.js` opens **the cropped picture**, never the file it was cropped from —
   expanding a photo must not reveal what a parent deliberately cut away. It is fitted to
   the screen by default; tapping zooms to the **crop's** natural pixels (a 400×900 crop

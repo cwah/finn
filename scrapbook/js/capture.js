@@ -28,6 +28,7 @@ import { prepareForUpload } from './prepare-upload.js';
 import { exifDate, exifDateTime, filenameDate, agreedDate, distinctDates, happenedAt } from './media-date.js';
 import { exifLocation, distinctPlaces, agreedPlace, placeLabel } from './media-place.js';
 import { openPhotoEditor } from './photo-editor.js';
+import { dropIndex, shifts, moveItem } from './reorder.js';
 import { dateLabel } from './age.js';
 
 /** Today as a LOCAL calendar day — toISOString() would hand back UTC and can skew a day. */
@@ -520,6 +521,10 @@ export function initCapture({ author, canPost = true }, handlers) {
         const img = new Image();
         img.src = p.url;
         img.alt = '';
+        // A long press is how a thumb is picked up to move, and on Android a long press on
+        // an image starts the browser's own drag-and-drop — which cancels the pointer and
+        // drops the thumb the moment it was lifted.
+        img.draggable = false;
         if (p.focalX != null) img.style.objectPosition = `${p.focalX * 100}% ${p.focalY * 100}%`;
         // The strip is the only view of a photo between framing it and saving, so it has
         // to show what was set — otherwise brightening one and returning to a row of
@@ -589,6 +594,119 @@ export function initCapture({ author, canPost = true }, handlers) {
       || (reading ? `Reading ${reading} item${reading === 1 ? '' : 's'}…` : null)
       || (pending.length ? 'Add more' : 'Add photos or videos');
   }
+
+  /*
+   * Reordering: press and hold a thumb, then drag it along the strip.
+   *
+   * Order is the whole of what reordering changes — position 0 leads the post and the data
+   * layer writes each photo's index as its `sort` — so a drop is just a move in `pending`.
+   *
+   * The HOLD is what keeps this from fighting the strip. A thumb sits in a sideways-
+   * scrolling row, so an immediate drag would steal every scroll; a press that travels
+   * before the hold completes is a scroll and is let go. A press that does not move ends
+   * in a click, which still opens the framing editor. Once lifted, the strip's own
+   * touchmove is cancelled so the browser does not pan underneath the finger.
+   *
+   * The strip is measured ONCE, at the lift; every frame after that is arithmetic plus a
+   * transform.
+   */
+  const LIFT_MS = 350;   // long enough not to catch a tap, short enough not to feel stuck
+  const SLOP_PX = 8;     // travel before the hold that makes it a scroll instead
+  const EDGE_PX = 36;    // how near the strip's edge a held thumb scrolls it
+  let press = null;      // the press under way, lifted or not yet
+  let swallowClick = false;
+
+  const realWraps = () => [...thumbs.querySelectorAll('.compose-thumb-wrap:not(.compose-thumb-loading)')];
+
+  thumbs.addEventListener('pointerdown', (e) => {
+    swallowClick = false;
+    const wrap = e.target.closest('.compose-thumb-wrap');
+    if (!wrap || e.target.closest('.compose-thumb-drop')) return;
+    // Nothing to reorder with one photo, and nothing should move while a save is reading
+    // `pending` — the draft it is uploading was taken from the order as it stood.
+    if (e.button !== 0 || pending.length < 2 || saveBtn.classList.contains('is-busy')) return;
+    const from = realWraps().indexOf(wrap);
+    if (from < 0) return;
+    press = { id: e.pointerId, x: e.clientX, y: e.clientY, px: e.clientX, wrap, from, lifted: false };
+    press.timer = setTimeout(lift, LIFT_MS);
+  });
+
+  function lift() {
+    const wraps = realWraps();
+    const base = thumbs.getBoundingClientRect();
+    press.baseLeft = base.left;
+    press.wraps = wraps;
+    press.centres = wraps.map((w) => {
+      const r = w.getBoundingClientRect();
+      return r.left - base.left + thumbs.scrollLeft + r.width / 2;
+    });
+    // One slot: the distance between neighbours, gap included.
+    press.step = press.centres[1] - press.centres[0];
+    press.grabX = press.x - base.left + thumbs.scrollLeft;
+    press.to = press.from;
+    press.lifted = true;
+    thumbs.classList.add('is-reordering');
+    press.wrap.classList.add('is-lifted');
+    navigator.vibrate?.(10);
+    press.raf = requestAnimationFrame(frame);
+  }
+
+  function frame() {
+    if (!press?.lifted) return;
+    // Held near either edge, the strip scrolls so a thumb can travel past what is shown.
+    const rel = press.px - press.baseLeft;
+    if (rel < EDGE_PX) thumbs.scrollLeft -= 6;
+    else if (rel > thumbs.clientWidth - EDGE_PX) thumbs.scrollLeft += 6;
+
+    const x = rel + thumbs.scrollLeft;
+    press.to = dropIndex(press.centres, press.from, x);
+    const moves = shifts(press.wraps.length, press.from, press.to);
+    press.wraps.forEach((w, j) => {
+      const dx = j === press.from ? x - press.grabX : moves[j] * press.step;
+      w.style.transform = dx ? `translate3d(${dx}px, 0, 0)` : '';
+    });
+    press.raf = requestAnimationFrame(frame);
+  }
+
+  function release(commit) {
+    if (!press) return;
+    clearTimeout(press.timer);
+    const done = press;
+    press = null;
+    if (!done.lifted) return;
+
+    cancelAnimationFrame(done.raf);
+    done.wraps.forEach((w) => { w.style.transform = ''; });
+    thumbs.classList.remove('is-reordering');
+    done.wrap.classList.remove('is-lifted');
+    // The finger coming up after a lift is not a tap on the thumb under it.
+    swallowClick = true;
+    if (commit && done.to !== done.from) {
+      pending = moveItem(pending, done.from, done.to);
+      renderThumbs();
+    }
+  }
+
+  window.addEventListener('pointermove', (e) => {
+    if (!press || e.pointerId !== press.id) return;
+    press.px = e.clientX;
+    if (!press.lifted && Math.hypot(e.clientX - press.x, e.clientY - press.y) > SLOP_PX) {
+      release(false); // moved before the hold: that was a scroll
+    }
+  });
+  window.addEventListener('pointerup', (e) => { if (press?.id === e.pointerId) release(true); });
+  window.addEventListener('pointercancel', (e) => { if (press?.id === e.pointerId) release(false); });
+
+  // Non-passive, so a lifted thumb can stop the strip panning beneath it.
+  thumbs.addEventListener('touchmove', (e) => { if (press?.lifted) e.preventDefault(); }, { passive: false });
+  // A long press opens the image menu on Android and the callout on iOS.
+  thumbs.addEventListener('contextmenu', (e) => { if (press) e.preventDefault(); });
+  thumbs.addEventListener('click', (e) => {
+    if (!swallowClick) return;
+    swallowClick = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
 
   /** Reframe a photo, or promote it to lead the post. */
   async function editPhoto(i) {

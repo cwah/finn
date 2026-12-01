@@ -102,6 +102,38 @@
 
 .compose-thumb:active { transform: scale(0.97); }
 
+/* Reordering. A thumb is picked up by pressing and holding it (capture.js), so a long
+   press must not open the image menu, start a text selection or drag the picture out. */
+.compose-thumb-wrap {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.compose-thumb img { -webkit-user-drag: none; }
+
+/* Neighbours slide aside to open the slot; the held thumb follows the finger untimed. */
+.compose-photos.is-reordering .compose-thumb-wrap {
+  transition: transform 160ms ease;
+  will-change: transform;
+}
+
+.compose-photos.is-reordering .compose-thumb-wrap.is-lifted {
+  transition: none;
+  z-index: 2;
+}
+
+.compose-thumb-wrap.is-lifted .compose-thumb {
+  transform: scale(1.08);
+  box-shadow: 0 6px 16px rgba(46, 58, 48, 0.28);
+}
+
+.compose-thumb-wrap.is-lifted .compose-thumb-drop { visibility: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  .compose-photos.is-reordering .compose-thumb-wrap { transition: none; }
+}
+
 /* The lead photo fills the wide cell on a three-photo grid and opens a carousel */
 .compose-thumb.is-main { box-shadow: 0 0 0 2px var(--accent-ink); }
 
