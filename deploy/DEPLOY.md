@@ -277,6 +277,12 @@ Hooks live in `deploy/pb_hooks/` and the Dockerfile copies them with `--hooksDir
 anything added there ships. `cache.pb.js` is the other one, making browsers revalidate
 the app's own code.
 
+`login-alert.pb.js` rewrites PocketBase's "new sign-in" email into who, when, what device
+and roughly where. The "where" comes from sending the sign-in's IP to ipwho.is, and only
+means anything if PocketBase sees the visitor's IP rather than Render's proxy. If alerts
+show a `10.x` address and no place, set Settings → Application → **User IP proxy headers**
+to `X-Forwarded-For` in the admin UI.
+
 Either way, link to the gallery **with** the slash. Deep links already carry it, since
 they look like `/gallery/?art=the-long-cat`.
 
