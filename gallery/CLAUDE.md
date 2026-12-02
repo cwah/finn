@@ -370,26 +370,43 @@ Describing what he *did* — ignored the question, turned to his crinkly book �
 only allowed, it is the good stuff, and a rule meant to stop the first was suppressing
 the second for a while.
 
-**The prompt is taught by example.** Two labels written by Finn's parents, for *The Moon
-Rabbit* and *Flowers or Ladybugs?*, are in the system prompt verbatim with a reading of
-what they do. Three rounds of abstract instruction moved the model very little; one
-concrete exemplar moved it immediately. If the house style ever drifts, change the
-examples before changing the rules.
+**The prompt is taught by example.** Six labels written by Finn's parents are in the
+system prompt verbatim, each tagged with the one move it makes: a single sentence about
+what he did, an invented scene with a question left open, provenance, a custom and how
+this one departs from it, a deadpan critical reading, and one long festival-and-legend
+piece. Three rounds of abstract instruction moved the model very little; one concrete
+exemplar moved it immediately. But it copies whatever the examples *share* — with only
+two, one of them a paragraph-and-a-half myth, every label came back as a
+paragraph-and-a-half myth. They are chosen to share as little as possible, and only one
+is long. If the house style ever drifts, change the examples before changing the rules.
 
 What those examples set, and what the prompt now enforces:
 
-- **Length is the material's decision**, one sentence to two short paragraphs. An
-  earlier cap of sixty words was forbidding the best label in the collection.
+- **Short is the default.** Six of the nine hand-written labels are under seventy words
+  and one is a single sentence. Length is drawn at random per call, weighted towards one
+  to three sentences, and two paragraphs are only on offer when a note supplies a real
+  occasion. "As long as the material deserves" was tried; the model always decided the
+  material deserved two paragraphs.
+- **One move, then stop.** The generated labels all set a scene, widened to a
+  reflection and closed on a resonant line. None of the real ones do.
 - **Go outside the museum.** Culture, season, festival, myth, custom. Logistics are the
   weakest thing a label can be about and are reached for last.
 - **Do not inventory the picture** — no counting, no naming colours, no working out
   whose marks are whose. The visitor is standing in front of it.
-- **A supplied note outranks the image.** A parent writing down what actually happened
-  is the only true thing in the request; the label is what grows from it, not a
-  restatement of it.
+- **A supplied note outranks the image**, but the label takes one thing from it and
+  carries that, rather than elaborating all of it.
+- **The baby is a particular age, not a body.** Left alone the model had about four
+  baby details and used them everywhere: a hand to the mouth, finding his foot, asleep
+  before the paint dried. The hook carries a month-by-month table of typical milestones
+  up to two years — teething, waving bye-bye, turning at his name, first steps — and
+  offers two at random from the band for the drawing's age. Mouth, hands and feet are on
+  the worn-out list. The table is typical ages, not Finn's record; extend it past 24
+  months when he gets there, or the line simply drops out of the request.
 
-Variety is imposed rather than requested: an angle and a shape are drawn at random per
-call, and the labels already hanging are sent along with instructions not to echo them.
+Variety is imposed rather than requested: an angle and a length are drawn at random per
+call, and the openings of the labels already hanging are sent along with instructions
+not to echo them — only the openings, because the full text of the long ones was teaching
+the model that a label here runs to two hundred words.
 Asking a model for variety does not produce it — it reaches for the strongest pattern in
 the prompt every time.
 

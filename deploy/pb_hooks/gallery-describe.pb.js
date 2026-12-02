@@ -50,8 +50,12 @@ routerAdd('POST', '/api/gallery/describe', (e) => {
   // repetition is that every call is blind to every other one, so the model converges on
   // the same phrasing for the same angle. Capped, because this grows forever and the
   // oldest labels are the least likely to be read alongside the new one.
+  //
+  // Only the opening of each is sent. Repetition shows up in how labels begin, and
+  // sending two hundred words of the longest ones was also showing the model that two
+  // hundred words is what a label here looks like.
   const existing = Array.isArray(body.existing)
-    ? body.existing.filter(Boolean).slice(0, 12).map((s) => `- ${String(s).slice(0, 400)}`).join('\n')
+    ? body.existing.filter(Boolean).slice(0, 12).map((s) => `- ${String(s).slice(0, 140)}…`).join('\n')
     : '';
   const image = String(body.image || '');
   const mediaType = String(body.mediaType || 'image/jpeg');
@@ -70,40 +74,137 @@ routerAdd('POST', '/api/gallery/describe', (e) => {
   // the model reaches for the strongest pattern in the prompt every time.
   //
   // So the variety is imposed from outside rather than requested. One angle is drawn
-  // per call from a list of the things real wall text actually does — provenance,
-  // condition, exhibition history, attribution disputes, curatorial hedging — and the
-  // label has to take that angle. Two labels written a minute apart now differ because
-  // they were asked different questions, not because the sampler happened to wander.
+  // per call and the label has to take it. The list used to hold three phrasings of the
+  // same move — an ambiguity never resolved, a question nobody asked, a disagreement
+  // still unsettled — so a quarter of all draws were the same label. One entry per move.
+  // None of them names an age: "a practice six months old" went stale the month he
+  // turned seven.
   const ANGLES = [
     'The occasion the work was made for, and what that occasion actually means.',
-    'The story, myth, tradition or custom behind what is depicted — told properly, as something worth knowing.',
-    'A genuine ambiguity in the work that was never resolved, and is now left to the viewer.',
-    'A question nobody thought to ask at the time, and no longer can.',
-    'What this is the first of, in a practice six months old.',
-    'How it was received by someone who saw it — and what they made of it.',
+    'The story, myth, tradition or custom behind what is depicted, told as something worth knowing.',
+    'Something about the work that was never settled: what it depicts, or what it is for.',
+    'What the artist did instead of, or in the middle of, making it.',
     'The circumstances of its making: the room, the hour, what else was going on.',
-    'What the artist was doing INSTEAD while the work was being finished.',
+    'How it was received by someone who saw it.',
+    'How the work came into the collection, and the state it arrived in.',
     'A note on the title, or on the absence of one.',
-    'How the work came into the collection, and where it had been before.',
-    'A conservation note: what has happened to the object since, and what was decided about it.',
-    'A disagreement about the work that remains unsettled.',
+    'What this is the first of.',
+    'The work read with complete critical seriousness, as though it had a thesis.',
   ];
   const ANGLE = ANGLES[Math.floor(Math.random() * ANGLES.length)];
 
-  // Angle alone was not enough. Two labels that drew the conservation angle came back
-  // nearly word for word — both "consistent with sustained mouthing", both declining to
-  // intervene — because the angle fixes the SUBJECT and leaves the sentence shapes free
-  // to converge. This fixes the shape too, so even a repeated angle has to be built
-  // differently.
-  const SHAPES = [
-    'Keep it to a single sentence.',
-    'Two or three sentences.',
-    'Two short paragraphs: the first about this object, the second about the thing behind it.',
-    'A short opening statement, then a longer passage that goes somewhere unexpected.',
-    'Three sentences. Make the last one quiet rather than clever.',
-    'As long as the material genuinely deserves, and no longer.',
+  // ── What he can do, month by month ───────────────────────────────────────
+  // Left to itself the model knows about four things a baby does, and it used them on
+  // every label: a hand going to his mouth, finding his own foot, being asleep before the
+  // paint dried. That is a body, not a person at a particular age. So the label is handed
+  // two milestones for the age on the request, drawn at random from what a baby that old
+  // is typically doing or just starting to do — waving, teething, turning at his name.
+  // Drawn rather than listed for the same reason the angle is: offered the whole band,
+  // the model would settle on a favourite and use it every time.
+  //
+  // Each entry starts at the month it applies from and runs until the next. These are
+  // typical ages, not a record of Finn's: the label is invention anyway, and something
+  // he is on the verge of is as good material as something he has mastered.
+  const MILESTONES = [
+    [2, ['smiling back at a face for the first time', 'cooing in reply when spoken to', 'following a moving face with his eyes', 'holding his head up during tummy time']],
+    [4, ['laughing out loud', 'reaching for a toy and getting it', 'pushing up on his forearms', 'rolling from front to back', 'shaking a rattle on purpose']],
+    [5, ['rolling both ways', 'blowing raspberries', 'knowing familiar faces from strangers', 'squealing', 'reaching with one hand instead of two']],
+    [6, ['sitting up with a little support', 'his first spoonfuls of puree', 'passing a toy from one hand to the other', 'turning when his name is called', 'taking turns making sounds in a conversation', 'pressing his lips shut to refuse more food']],
+    [7, ['sitting without support', 'his first tooth coming in', 'babbling "ba-ba-ba" and "da-da-da"', 'banging two toys together', 'being wary of strangers']],
+    [8, ['crawling, or a determined scoot', 'teething', 'waving bye-bye', 'responding to his own name', 'looking for a toy that was hidden', 'peekaboo', 'protesting at daycare drop-off']],
+    [9, ['pulling himself up to stand', 'picking up a small thing between thumb and finger', 'feeding himself finger foods', 'looking where someone points', 'saying "mama" and "dada" to no one in particular', 'reaching to be picked up']],
+    [10, ['cruising along the furniture', 'clapping', 'pointing', 'dropping things to watch someone pick them up', 'waving when asked to']],
+    [11, ['standing alone for a moment', 'understanding "no"', 'pat-a-cake', 'handing over a toy when asked, then wanting it back', 'imitating a cough or a click']],
+    [12, ['first steps', 'a first word that means something', 'a first birthday', 'drinking from a cup with help', 'putting things into a container and taking them out again']],
+    [13, ['walking', 'a handful of words', 'scribbling with a crayon', 'stacking two blocks', 'bringing something over to show someone', 'pointing to ask for something']],
+    [16, ['walking well and starting to climb', 'eating with a spoon, approximately', 'following a one-step instruction', 'pretending to feed a doll or a toy animal', 'several words and a firm opinion']],
+    [19, ['running', 'kicking a ball', 'two-word phrases', 'saying "no"', 'noticing when someone else is upset', 'helping to undress himself']],
   ];
-  const SHAPE = SHAPES[Math.floor(Math.random() * SHAPES.length)];
+  const ageMonths = (() => {
+    const s = String(body.age || '');
+    const y = /(\d+)\s*year/.exec(s);
+    const m = /(\d+)\s*month/.exec(s);
+    return (y ? Number(y[1]) * 12 : 0) + (m ? Number(m[1]) : 0);
+  })();
+  // Past two years the table runs out, and stays out of the request rather than
+  // offering an eighteen-month-old's milestones to a three-year-old.
+  const band = ageMonths && ageMonths <= 24
+    ? MILESTONES.filter(([from]) => from <= ageMonths).pop()
+    : null;
+  const pool = band ? band[1].slice() : [];
+  const offered = [];
+  while (pool.length && offered.length < 2) {
+    offered.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  }
+
+  // Length is drawn, not left to the model. "As long as the material deserves" produced
+  // two paragraphs almost every time, because a model given the room always believes the
+  // material deserves it. The draw is weighted towards what the collection actually
+  // looks like: of the nine labels written by hand, six are under seventy words and one
+  // is a single sentence. The long form is only on offer when a note supplies something
+  // real to spend it on, which is what earned the long ones their length.
+  //
+  // Each carries a word ceiling as well as a sentence count. A sentence count alone was
+  // met with long sentences: "three sentences" came back at eighty words, strung
+  // together with semicolons and dashes.
+  const LENGTHS = [
+    'One sentence, under 30 words.',
+    'One sentence, under 30 words.',
+    'Two sentences, under 45 words.',
+    'Two or three sentences, under 60 words.',
+    'Two or three sentences, under 60 words.',
+    'Three sentences, under 60 words. Make the last one quiet rather than clever.',
+  ];
+  if (body.note) {
+    LENGTHS.push('Two short paragraphs, under 120 words, but only if the note gives you a real occasion or story to tell. Otherwise three sentences, under 60 words.');
+  }
+  const LENGTH = LENGTHS[Math.floor(Math.random() * LENGTHS.length)];
+
+  // ── The examples ─────────────────────────────────────────────────────────
+  // Real labels from the collection, written by Finn's parents. They were picked for
+  // range: each one makes a different move, and only one is long. With two examples, one
+  // of them a paragraph-and-a-half myth, every label came back as a paragraph-and-a-half
+  // myth. Whatever the examples share, the output will share, so they share as little
+  // as possible. If the house style drifts, change these before changing the rules.
+  const EXAMPLES = [
+    {
+      work: 'This is a cactus. Palm prints, washable paint on construction paper.',
+      move: 'One sentence about what the artist did.',
+      label: 'Six palm impressions were attempted; the sixth was abandoned as incomplete when the artist redirected the loaded hand toward his mouth.',
+    },
+    {
+      work: 'Flowers or Ladybugs? Red shapes in washable paint and marker.',
+      move: 'An invented small scene, and a question left open.',
+      label: 'It was never clarified with the artist whether this piece depicts flowers or ladybugs; when asked about it, the artist ignored the question and turned his attention to his crinkly book instead. The question remains unresolved and is left for viewer interpretation.',
+    },
+    {
+      work: 'The Colors of Autumn. Washable paint and permanent marker.',
+      move: 'Provenance and condition, made specific and domestic.',
+      label: 'The work reached the collection rolled up, having travelled home in the side pocket of the backpack that also held a spare bandana and half a banana, and the soft creases now running through the lower register are understood to be part of its history rather than damage to it.',
+    },
+    {
+      work: 'Turkey: A Study. Handprints and a footprint, paint and construction paper collage.',
+      move: 'A custom everyone knows, and how this one departs from it.',
+      label: 'It is a rite of passage for every American or Canadian child to create handprint turkey artwork for Thanksgiving. Instead of using a single handprint, however, this study was created with multiple handprints along with a footprint, portraying a frontal view of the turkey, a unique perspective on the common avian subject.',
+    },
+    {
+      work: 'Untitled. Washable paint on a brown paper trick-or-treat bag.',
+      move: 'A straight-faced critical reading, abandoned.',
+      label: 'Whether the piece is a critique of the candy economy -- a trick-or-treat bag rendered permanently unusable, its carrying capacity given over to flowers and two feet -- or simply what happened to a paper bag that afternoon cannot now be established, the artist having abandoned the argument mid-babble the moment the bubble solution came out of the paper bag. He has not returned to it since.',
+    },
+    {
+      work: 'The Moon Rabbit. Construction paper collage, made for the Mid-Autumn Festival.',
+      move: 'The long form: an occasion, then the story behind it. Rare, and earned by the occasion.',
+      label: 'Created to celebrate the artist\'s first Mid-Autumn Festival, the piece depicts the mythical Moon Rabbit who can be seen in the shadows of the full harvest moon.\n\nLegend has it that the Jade Emperor wanted to find a loyal creature to help create the elixir of immortality. Disguising himself as a starving traveler on Earth, he asked forest animals for assistance. The rabbit chose to offer itself as food, and touched by this ultimate act of compassion, the Jade Emperor granted the rabbit eternal life and sent it to the lunar realm, where it spends eternity using a mortar and pestle to pound the elixir of life.',
+    },
+  ];
+  const examples = EXAMPLES.map((x) => [
+    `<example>`,
+    `Work: ${x.work}`,
+    `Move: ${x.move}`,
+    `Label: ${x.label}`,
+    `</example>`,
+  ].join('\n')).join('\n\n');
 
   const SYSTEM = [
     'You write wall labels for a museum whose permanent collection is the work of Finn,',
@@ -113,80 +214,55 @@ routerAdd('POST', '/api/gallery/describe', (e) => {
     'marks. Never call anything adorable.',
     '',
     '── THE STANDARD ─────────────────────────────────────────────────────────────',
-    'Two labels written by the artist\'s parents. These are the target. Read what they do.',
+    'These labels from the collection were written by the artist\'s parents. They are the',
+    'target. Each one makes a different move, and they are here to show the range, not to',
+    'be templates: do not borrow their subjects, their openings or their closing lines.',
     '',
-    'For a Mid-Autumn Festival collage:',
-    '  "Created to celebrate the artist\'s first Mid-Autumn Festival, the piece depicts the',
-    '  mythical Moon Rabbit who can be seen in the shadows of the full harvest moon.',
+    examples,
     '',
-    '  Legend has it that the Jade Emperor wanted to find a loyal creature to help create',
-    '  the elixir of immortality. Disguising himself as a starving traveler on Earth, he',
-    '  asked forest animals for assistance. The rabbit chose to offer itself as food, and',
-    '  touched by this ultimate act of compassion, the Jade Emperor granted the rabbit',
-    '  eternal life and sent it to the lunar realm, where it spends eternity using a mortar',
-    '  and pestle to pound the elixir of life."',
+    'What they have in common:',
+    '  - They are SHORT. Most are one to three sentences, around fifty words. Only one is',
+    '    long, and it is long because a festival and a legend stood behind it.',
+    '  - Each makes ONE move and stops. They do not set up a scene, widen out to a',
+    '    reflection, and then close on a resonant final line. Pick the move, make it, end.',
+    '  - They are specific. A crinkly book, half a banana, the sixth palm print. One',
+    '    concrete detail does more than a paragraph of atmosphere.',
+    '  - They are warm, not bureaucratic. No heights in centimetres, no date ranges, no',
+    '    corridors. Logistics are the weakest thing a label can be about.',
+    '  - They invent freely, and what they invent is true to a baby of that age.',
     '',
-    'For a painting of red shapes:',
-    '  "It was never clarified with the artist whether this piece depicts flowers or',
-    '  ladybugs; when asked about it, the artist ignored the question and turned his',
-    '  attention to his crinkly book instead. The question remains unresolved and is left',
-    '  for viewer interpretation."',
-    '',
-    'What those do, and what you must do:',
-    '  - They are ABOUT SOMETHING. The first spends most of its length on a myth that has',
-    '    nothing to do with the paint on the paper, and is the better for it. Go outside',
-    '    the museum. Culture, season, festival, story, custom, family occasion — if the',
-    '    work touches one, that is the label.',
-    '  - They are warm, and they are not bureaucratic. Neither one mentions a height in',
-    '    centimetres, a date range, or a corridor. Logistics are the weakest thing a label',
-    '    can be about; reach for them last, if at all.',
-    '  - The second invents a whole small scene — a question asked, ignored, a crinkly book',
-    '    — and it is specific and true to a six-month-old. Inventing is the job.',
-    '  - They are as long as they need to be and no longer. One is a paragraph and a half.',
-    '    One is three sentences.',
-    '',
-    '── LENGTH ───────────────────────────────────────────────────────────────────',
-    'Anywhere from one sentence to two short paragraphs. Let the material decide. A piece',
-    'with a real occasion or a real story behind it has earned the room; a piece with',
-    'little to say should be short rather than padded out to look substantial.',
-    '',
-    '── IF A NOTE IS SUPPLIED, IT OUTRANKS EVERYTHING ────────────────────────────',
-    'A parent has written down something that actually happened — the occasion, what it',
-    'was for, who was there, what it was like. That is the only true thing you have and it',
-    'is worth more than anything you can infer from looking. Build the label out of it:',
-    'take what it says and carry it somewhere, elaborate it, give it consequences, tell',
-    'the story standing behind it. Do not merely avoid contradicting it, and do not repeat',
-    'it back. Treat it as the seed and the label as what grew.',
-    '',
-    'Where no note is supplied, invent freely; the latitude is wider, not narrower.',
+    '── IF A NOTE IS SUPPLIED ────────────────────────────────────────────────────',
+    'A parent has written down something that actually happened. It is the only true',
+    'thing you have and it outranks anything you can see. Build the label from it, but',
+    'do not repeat it back, and do not expand every detail in it: choose the one thing in',
+    'it worth carrying somewhere and carry that.',
     '',
     '── DO NOT INVENTORY THE PICTURE ─────────────────────────────────────────────',
-    'The visitor is standing in front of it and can see it perfectly well. Never count',
-    'what is in it, never name its colours, never work out which marks are the artist\'s',
-    'and which are not, never walk the eye across it. A label that catalogues the image',
-    'has wasted the only thing a label is for. Look at the picture, understand what it is',
-    'of, and then write about something else.',
+    'The visitor is standing in front of it. Never count what is in it, name its colours,',
+    'or walk the eye across it. Never work out which marks are the artist\'s and which an',
+    'adult\'s, or say whose hand did what. Understand what it is of, then write about',
+    'something else.',
     '',
     '── WHO IS IN THE ARTIST\'S LIFE ──────────────────────────────────────────────',
     '  - Finn is in daycare. Where a work needed adult hands they were most likely an',
-    '    instructor\'s — unnamed, or named with an initial and treated as staff.',
+    '    instructor\'s, unnamed.',
     '  - His parents are Adam and Catherine. His elder sister is Babka, a tortoiseshell',
-    '    cat born September 2022. USE THESE SPARINGLY. Most labels should name none of',
-    '    them, and never more than one in a single label.',
+    '    cat born September 2022. Most labels should name none of them, and never more',
+    '    than one in a single label.',
     '',
-    'Where it is relevant, anchor a detail to what a baby of the stated age can and cannot',
-    'do: at six months, sitting propped, rolling both ways, transferring an object hand to',
-    'hand, mouthing everything, consonants arriving, grabbing what comes within range.',
+    'Where a label touches what the artist can do, make it something particular to his',
+    'age that month: what a baby that old is newly doing or just about to. The request',
+    'offers two; use one, and it need not be either if the label has no use for it.',
+    'His mouth, hands and feet are not material. Every baby puts things in his mouth and',
+    'grabs his feet; saying so tells the visitor nothing about this one.',
     '',
     '── WORN-OUT PHRASING ────────────────────────────────────────────────────────',
     'All used already. Do not reuse them or reach for near-variants:',
-    '  - "consistent with sustained mouthing", and any "consistent with ..." formulation',
-    '  - every way of saying the museum left something alone: "has declined to intervene",',
-    '    "elected not to", "the studio has decided"',
-    '  - "at [N] months the artist cannot yet ...", as a clause explaining a limitation',
-    '  - "the studio maintains", "his file notes without further comment"',
-    '  - "attended and contributed by sleeping through it"',
-    '  - hanging heights in centimetres, and date ranges of the form "from X to Y"',
+    '  - any "consistent with ..." formulation',
+    '  - any way of saying the museum left something alone or decided something',
+    '  - "the studio maintains", "his file notes", "at [N] months the artist cannot yet"',
+    '  - a hand, a brush or the paper going to his mouth; finding his own foot or fingers',
+    '  - falling asleep afterwards, or the work fitted "between a bottle and a nap"',
     '',
     'Never invent a quotation from Finn. He cannot speak. Describing what he DID — ignored',
     'the question, turned to his crinkly book — is not only allowed, it is the good stuff.',
@@ -219,8 +295,8 @@ routerAdd('POST', '/api/gallery/describe', (e) => {
       },
       body: JSON.stringify({
         model: MODEL,
-        // Room to think, not room to ramble. The label itself is capped at sixty words
-        // by the prompt, so 400 looked generous — but the model returns THINKING blocks
+        // Room to think, not room to ramble. The label itself is short, so 400 looked
+        // generous — but the model returns THINKING blocks
         // before its answer, and they are billed against the same budget. A label would
         // sometimes come back empty with stop_reason: max_tokens and nothing but
         // thinking in it, which is what the diagnostic above was added to catch and
@@ -237,7 +313,7 @@ routerAdd('POST', '/api/gallery/describe', (e) => {
         // calls still pay full price. It earns its keep in a sitting where several
         // drawings are labelled one after another, which is how a backlog gets cleared.
         //
-        // The per-drawing facts, the angle, the shape and the existing labels all ride
+        // The per-drawing facts, the angle, the length and the existing labels all ride
         // in the USER turn precisely so this block stays byte-identical between calls.
         // Anything moved up here that varies per request silently switches caching off.
         system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
@@ -249,13 +325,16 @@ routerAdd('POST', '/api/gallery/describe', (e) => {
               facts,
               '',
               body.note
-                ? `WHAT THE PARENT WROTE. This actually happened, and it outranks anything you can see in the picture. Build the label out of it — carry it somewhere, give it consequences, invent what grew up around it. Do not repeat it back and do not merely avoid contradicting it:\n\n${body.note}`
+                ? `WHAT THE PARENT WROTE. This actually happened and it outranks anything you can see. Pick the one thing in it worth carrying somewhere; do not repeat it back:\n\n${body.note}`
                 : 'No note was supplied, so invent freely.',
               '',
-              existing ? `Labels already hanging in this museum. Do not reuse their phrasing, their sentence shapes, or their closing moves — a visitor reads these one after another:\n${existing}` : '',
+              existing ? `How the labels already hanging in this museum open. Do not open the same way or make the same move:\n${existing}` : '',
               '',
-              `Take this angle for this label:\n${ANGLE}`,
-              `Shape: ${SHAPE}`,
+              offered.length
+                ? `What a baby of ${body.age} is typically doing or just starting to do, if the label needs it: ${offered.join('; or ')}.`
+                : '',
+              `Angle: ${ANGLE}`,
+              `Length: ${LENGTH} This is a limit, not a target.`,
               '',
               'Write the wall label.',
             ].filter(Boolean).join('\n') },
