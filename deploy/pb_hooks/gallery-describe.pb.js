@@ -79,18 +79,30 @@ routerAdd('POST', '/api/gallery/describe', (e) => {
   // still unsettled — so a quarter of all draws were the same label. One entry per move.
   // None of them names an age: "a practice six months old" went stale the month he
   // turned seven.
+  //
+  // The angles lean towards his life rather than the logistics of the object. "The room,
+  // the hour" and "how it came into the collection" were two of ten, and on an untitled
+  // drawing, with no subject to hold on to, they won almost every time: the session
+  // paused, the paper came home flat in a tote. Logistics are the weakest thing a label
+  // can be about, and the angle list was handing them out.
+  //
+  // The custom-or-myth angle now has to come back to him. Without that, a turkey with no
+  // title produced a paragraph about Benjamin Franklin and never mentioned the artist.
   const ANGLES = [
     'The occasion the work was made for, and what that occasion actually means.',
-    'The story, myth, tradition or custom behind what is depicted, told as something worth knowing.',
+    'The story, custom or tradition behind what is depicted, and where this artist, at this age, comes into it.',
     'Something about the work that was never settled: what it depicts, or what it is for.',
     'What the artist did instead of, or in the middle of, making it.',
-    'The circumstances of its making: the room, the hour, what else was going on.',
+    'What was going on in the artist\'s life that month, and how the work sits beside it.',
+    'Where the subject turns up elsewhere in the artist\'s world: a book read to him, a song, a window, a meal, a walk.',
     'How it was received by someone who saw it.',
-    'How the work came into the collection, and the state it arrived in.',
-    'A note on the title, or on the absence of one.',
+    'How the work came into the collection.',
+    'A note on the title.',
     'What this is the first of.',
     'The work read with complete critical seriousness, as though it had a thesis.',
-  ];
+  ].filter((a) => body.title || a !== 'A note on the title.');
+  // An untitled drawing does not get the title angle. "Untitled, and likely to stay so"
+  // is what it produced, which is a label about nothing.
   const ANGLE = ANGLES[Math.floor(Math.random() * ANGLES.length)];
 
   // ── What he can do, month by month ───────────────────────────────────────
@@ -109,10 +121,10 @@ routerAdd('POST', '/api/gallery/describe', (e) => {
     [2, ['smiling back at a face for the first time', 'cooing in reply when spoken to', 'following a moving face with his eyes', 'holding his head up during tummy time']],
     [4, ['laughing out loud', 'reaching for a toy and getting it', 'pushing up on his forearms', 'rolling from front to back', 'shaking a rattle on purpose']],
     [5, ['rolling both ways', 'blowing raspberries', 'knowing familiar faces from strangers', 'squealing', 'reaching with one hand instead of two']],
-    [6, ['sitting up with a little support', 'his first spoonfuls of puree', 'passing a toy from one hand to the other', 'turning when his name is called', 'taking turns making sounds in a conversation', 'pressing his lips shut to refuse more food']],
-    [7, ['sitting without support', 'his first tooth coming in', 'babbling "ba-ba-ba" and "da-da-da"', 'banging two toys together', 'being wary of strangers']],
-    [8, ['crawling, or a determined scoot', 'teething', 'waving bye-bye', 'responding to his own name', 'looking for a toy that was hidden', 'peekaboo', 'protesting at daycare drop-off']],
-    [9, ['pulling himself up to stand', 'picking up a small thing between thumb and finger', 'feeding himself finger foods', 'looking where someone points', 'saying "mama" and "dada" to no one in particular', 'reaching to be picked up']],
+    [6, ['sitting up with a little support', 'his first spoonfuls of puree', 'passing a toy from one hand to the other', 'turning when his name is called', 'taking turns making sounds in a conversation', 'pressing his lips shut to refuse more food', 'studying the baby in the mirror', 'complaining at a toy just out of reach', 'sitting in a high chair at the table for the first time']],
+    [7, ['sitting without support', 'his first tooth coming in', 'babbling "ba-ba-ba" and "da-da-da"', 'banging two toys together', 'being wary of strangers', 'dropping things on purpose', 'getting cross when a toy is taken away', 'rolling his way across the room to reach something', 'loving being bounced']],
+    [8, ['crawling, or a determined scoot', 'teething', 'waving bye-bye', 'responding to his own name', 'looking for a toy that was hidden', 'peekaboo', 'protesting at daycare drop-off', 'rocking on his hands and knees', 'knowing what "bath" means', 'clinging to a familiar adult in a new place', 'his first time in a swing at the park']],
+    [9, ['pulling himself up to stand', 'picking up a small thing between thumb and finger', 'feeding himself finger foods', 'looking where someone points', 'saying "mama" and "dada" to no one in particular', 'reaching to be picked up', 'shaking his head', 'banging on a drum, or a pot, on purpose', 'a favourite book, chosen every time']],
     [10, ['cruising along the furniture', 'clapping', 'pointing', 'dropping things to watch someone pick them up', 'waving when asked to']],
     [11, ['standing alone for a moment', 'understanding "no"', 'pat-a-cake', 'handing over a toy when asked, then wanting it back', 'imitating a cough or a click']],
     [12, ['first steps', 'a first word that means something', 'a first birthday', 'drinking from a cup with help', 'putting things into a container and taking them out again']],
@@ -230,6 +242,11 @@ routerAdd('POST', '/api/gallery/describe', (e) => {
     '  - They are warm, not bureaucratic. No heights in centimetres, no date ranges, no',
     '    corridors. Logistics are the weakest thing a label can be about.',
     '  - They invent freely, and what they invent is true to a baby of that age.',
+    '  - They are about HIM. Even the Moon Rabbit, mostly legend, opens on the artist\'s',
+    '    first festival. Anything brought in from outside — a custom, a myth, a piece of',
+    '    history, a famous person — has to come back to this artist or this work before',
+    '    the label ends. A label that never touches him, or that would read the same',
+    '    beside any child\'s drawing, has failed. Trivia is not a label.',
     '',
     '── IF A NOTE IS SUPPLIED ────────────────────────────────────────────────────',
     'A parent has written down something that actually happened. It is the only true',
@@ -263,6 +280,11 @@ routerAdd('POST', '/api/gallery/describe', (e) => {
     '  - "the studio maintains", "his file notes", "at [N] months the artist cannot yet"',
     '  - a hand, a brush or the paper going to his mouth; finding his own foot or fingers',
     '  - falling asleep afterwards, or the work fitted "between a bottle and a nap"',
+    '  - the session stopping, pausing or resuming; "between the third and fourth',
+    '    impressions"; "partway through"',
+    '  - coming home flat in a tote, folder or backpack under something else; still',
+    '    tacky; a transfer on the back; a softened corner',
+    '  - propped against a cushion or bolster; an instructor bringing the paper to him',
     '',
     'Never invent a quotation from Finn. He cannot speak. Describing what he DID — ignored',
     'the question, turned to his crinkly book — is not only allowed, it is the good stuff.',
@@ -271,7 +293,13 @@ routerAdd('POST', '/api/gallery/describe', (e) => {
   ].join('\n');
 
   const facts = [
-    body.title ? `Title: ${body.title}` : 'Title: untitled',
+    // Untitled used to arrive as just that, and with no title and no note the model had
+    // no subject at all, having been told not to describe the picture. So it is asked to
+    // name the subject to itself first: the label still is not ABOUT the picture, but it
+    // has to grow from what the picture is of.
+    body.title
+      ? `Title: ${body.title}`
+      : 'Untitled. Before writing, decide from the picture what it is of. That is the subject the label grows from — do not write about the missing title.',
     body.medium ? `Medium: ${body.medium}` : null,
     body.dimensions ? `Dimensions: ${body.dimensions}` : null,
     body.createdOn ? `Made on: ${body.createdOn}` : null,

@@ -395,6 +395,14 @@ What those examples set, and what the prompt now enforces:
   whose marks are whose. The visitor is standing in front of it.
 - **A supplied note outranks the image**, but the label takes one thing from it and
   carries that, rather than elaborating all of it.
+- **Every label comes back to him.** A custom, a myth or a famous person is welcome, but
+  it has to return to this artist or this work before the label ends. An untitled turkey
+  once produced a paragraph about Benjamin Franklin that never mentioned Finn.
+- **Untitled needs a subject.** Told not to describe the picture and given no title,
+  the model wrote about logistics — the session pausing, the paper coming home in a
+  tote — on nearly every untitled drawing. It is now asked to decide what the picture is
+  of before writing, the title angle is dropped for untitled work, and those logistics
+  shapes are on the worn-out list.
 - **The baby is a particular age, not a body.** Left alone the model had about four
   baby details and used them everywhere: a hand to the mouth, finding his foot, asleep
   before the paint dried. The hook carries a month-by-month table of typical milestones
