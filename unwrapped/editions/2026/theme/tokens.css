@@ -1,0 +1,17 @@
+:root {
+  --carbon: #20201f;
+  --coral: #ff968b;
+  --periwinkle: #a7a1fa;
+  --acid-lime: #d0f477;
+  --ultraviolet: #6342db;
+  --spectral-green: #32c65d;
+  --optical-blue: #7099ff;
+  --vermilion: #f76257;
+  --ice-cyan: #c5ffff;
+
+  --font-display: "Anton", sans-serif;
+  --font-heading: "Special Gothic Expanded One", sans-serif;
+  --font-body: "DM Sans", sans-serif;
+  --wordmark-scale-x: 0.85;
+  --wordmark-slant: -12deg;
+}

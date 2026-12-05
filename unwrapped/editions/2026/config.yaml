@@ -1,0 +1,25 @@
+edition: 2026
+title: Small Human, Big World
+visibility: private
+window:
+  start_date: '2026-01-01'
+  end_date_inclusive: '2026-12-31'
+  # Working default for the SF-based edition. Confirm before calculating stats.
+  reporting_timezone: America/Los_Angeles
+sources:
+  photos:
+    provider: google_photos
+    input_dir: data/originals
+    daycare_filename_marker: onecore
+  travel:
+    provider: tripit
+    input_file: data/travel/tripit.ics
+  daily_logs:
+    provider: huckleberry
+    input_dir: data/huckleberry
+paths:
+  stats_inventory: stats_inventory.yaml
+  curated_assets: assets/curated
+  storyboard: storyboard
+  theme: theme/tokens.css
+  reel: reel

@@ -8,6 +8,8 @@
 # down into both.
 
 # Secrets and local state
+# Unwrapped includes local data and media, and has no deployment target yet.
+unwrapped/
 scrapbook/.env
 scrapbook/bot/.offset
 scrapbook/pb_data/

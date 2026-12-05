@@ -1,0 +1,23 @@
+# Edition inputs, generated statistics, and curated media stay local.
+/editions/*/data/**
+!/editions/*/data/README.md
+!/editions/*/data/originals/
+!/editions/*/data/originals/.gitkeep
+!/editions/*/data/travel/
+!/editions/*/data/travel/.gitkeep
+/editions/*/assets/**
+!/editions/*/assets/README.md
+!/editions/*/assets/curated/
+!/editions/*/assets/curated/.gitkeep
+
+# Local credentials, source exports, analysis caches, and builds.
+.env
+.env.*
+secrets/
+credentials/
+*.ics
+*.parquet
+.cache/
+__pycache__/
+.venv/
+dist/

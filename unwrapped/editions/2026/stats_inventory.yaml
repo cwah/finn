@@ -1,0 +1,56 @@
+verification:
+  initial_status: unverified
+  publishable_status: verified
+  evidence_required: [source, coverage]
+  denominator_when_applicable: true
+  missing_values: unavailable
+
+photography:
+  total_photos_and_videos: Total photos and videos
+  total_video_runtime: Total video runtime
+  photos_by_parent: Photos taken by Mom vs. Dad
+  most_photographed_day: Most photographed day and its story
+  photographed_days_percentage: Percentage of days photographed
+  most_photographed_expression: Most photographed facial expression
+  most_photographed_activity: Most photographed activity
+travel:
+  trips_taken: Number of trips taken
+  miles_flown: Total miles flown
+  flights_and_airports: Number of flights and airports
+  places_visited: Cities, states and countries visited
+  furthest_from_home: Furthest distance from home
+food:
+  first_food: First food and date
+  unique_ingredients: Unique ingredients tried
+  fruit_and_vegetable_count: Number of fruits and vegetables
+  spice_and_herb_count: Number of spices and herbs
+  most_served_foods: Top five most frequently served foods
+  food_awards: Loved vs. meh food awards
+  adventurous_ingredients: Most adventurous ingredients
+  most_diverse_meal: Most diverse meal
+  allergen_introductions: Allergen introductions
+sleep:
+  daily_rhythm: Animated 24-hour rhythm by month
+  longest_sleep: Longest recorded sleep
+  overnight_feeds: Number of overnight feeds
+  first_sleep_durations: First 6-, 8-, 10- and 12-hour sleeps
+parenting:
+  pumped_milk_volume: Total volume of milk pumped
+  pumping_hours: Total hours spent pumping
+  nursing_hours: Total hours spent nursing
+  nursing_time_by_side: Left vs. right nursing time
+  diaper_changes: Total diaper changes
+supporting_cast:
+  photos_with_babka: Photos featuring Babka
+  photos_with_parents: Photos with Mom and Dad
+  photos_with_grandparents: Photos with grandparents
+  most_photographed_toy: Most photographed toy
+  daycare_photos: Number of daycare photos
+milestones:
+  swim_lessons: Swim lessons attended
+  first_flight: First flight
+  first_beach_visit: First beach visit
+  developmental_timeline: Developmental milestone timeline
+  first_holidays: First holidays celebrated
+  monthly_portraits: Monthly portrait progression
+  books: Books read or favorite book
