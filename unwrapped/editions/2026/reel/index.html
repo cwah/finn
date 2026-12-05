@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Finn Unwrapped · 2026</title>
+  <link rel="stylesheet" href="/theme/tokens.css">
+  <link rel="stylesheet" href="/reel.css">
+  <script type="module" src="/reel.js"></script>
+</head>
+<body>
+  <div class="layout">
+    <header class="masthead">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span> FINN <span>UNWRAPPED</span></div>
+      <div class="edition">
+        <p class="eyebrow">THE 2026 EDITION</p>
+        <p class="edition-title">Small<br>Human,<br>Big World.</p>
+        <p class="edition-note">A year of little firsts and big feelings.</p>
+      </div>
+      <p class="private-note">Private family preview</p>
+    </header>
+
+    <main class="player" aria-label="Finn Unwrapped reel">
+      <div class="player-top">
+        <div class="segments" aria-hidden="true"></div>
+        <div class="player-meta">
+          <span id="scene-count" aria-live="polite"></span>
+          <button class="chapter-toggle" type="button">Chapters <span aria-hidden="true">↗</span></button>
+        </div>
+      </div>
+      <div class="track" tabindex="0" aria-label="Scrollable scenes"></div>
+      <div class="controls">
+        <button class="control previous" type="button" aria-label="Previous scene">←</button>
+        <button class="control next" type="button">Start reel <span aria-hidden="true">↓</span></button>
+      </div>
+      <noscript>This interactive reel requires JavaScript.</noscript>
+    </main>
+
+    <aside class="chapter-rail" aria-labelledby="chapter-rail-title">
+      <p class="eyebrow">JUMP TO A CHAPTER</p>
+      <h2 id="chapter-rail-title">The reel</h2>
+      <nav class="chapter-list" aria-label="Reel chapters"></nav>
+      <p class="key-hint">Scroll, swipe, or use <kbd>↑</kbd> <kbd>↓</kbd></p>
+    </aside>
+  </div>
+  <dialog class="chapter-dialog" aria-labelledby="chapter-dialog-title">
+    <div class="dialog-header">
+      <h2 id="chapter-dialog-title">Chapters</h2>
+      <form method="dialog"><button class="control" aria-label="Close chapters">×</button></form>
+    </div>
+    <nav class="chapter-list" aria-label="Reel chapters"></nav>
+  </dialog>
+</body>
+</html>
