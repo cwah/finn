@@ -23,6 +23,10 @@ ASSETS = {
     "/theme/grain.png": (THEME / "grain.png", "image/png"),
     "/theme/foil.webp": (THEME / "foil.webp", "image/webp"),
     "/theme/hours-with-mom.webp": (THEME / "hours-with-mom.webp", "image/webp"),
+    "/theme/mom-collectible.webp": (THEME / "mom-collectible.webp", "image/webp"),
+    "/theme/breast-pump.webp": (THEME / "breast-pump.webp", "image/webp"),
+    "/theme/seal-plush.webp": (THEME / "seal-plush.webp", "image/webp"),
+    "/theme/first-takeoff-clouds.webp": (THEME / "first-takeoff-clouds.webp", "image/webp"),
 }
 for font in ("anton", "special-gothic-expanded-one", "dm-sans"):
     ASSETS[f"/theme/fonts/{font}.ttf"] = (THEME / "fonts" / f"{font}.ttf", "font/ttf")

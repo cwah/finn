@@ -415,9 +415,23 @@ export function foodRanking(foods) {
 export function statTiles(values) {
   const list = element("dl");
   list.className = "stat-tiles";
-  for (const [label, value] of values) {
+  for (const [label, value, rankedItems] of values) {
     const tile = element("div");
     tile.append(element("dt", label), element("dd", value));
+    if (rankedItems?.length) {
+      const details = element("dd");
+      details.className = "stat-tile-ranking";
+      const ranking = element("ol");
+      ranking.setAttribute("role", "list");
+      for (const [name, count] of rankedItems) {
+        const item = element("li");
+        item.append(element("span", name), element("span", count + (count === "1" ? " meal" : " meals")));
+        ranking.append(item);
+      }
+      details.append(ranking);
+      tile.classList.add("with-ranking");
+      tile.append(details);
+    }
     list.append(tile);
   }
   return list;
