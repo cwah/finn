@@ -26,6 +26,9 @@ ASSETS = {
     "/theme/mom-collectible.webp": (THEME / "mom-collectible.webp", "image/webp"),
     "/theme/breast-pump.webp": (THEME / "breast-pump.webp", "image/webp"),
     "/theme/seal-plush.webp": (THEME / "seal-plush.webp", "image/webp"),
+    "/theme/little-artist.webp": (THEME / "little-artist.webp", "image/webp"),
+    "/theme/gallery-oak.webp": (THEME / "gallery-oak.webp", "image/webp"),
+    "/theme/vintage-film-camera.webp": (THEME / "vintage-film-camera.webp", "image/webp"),
     "/theme/first-takeoff-clouds.webp": (THEME / "first-takeoff-clouds.webp", "image/webp"),
 }
 for font in ("anton", "special-gothic-expanded-one", "dm-sans"):
@@ -38,6 +41,7 @@ def preview_data():
         ("snapshot", EDITION / "data" / "snapshot.json"),
         ("rhythm", EDITION / "data" / "rhythm.json"),
         ("milestones", EDITION / "data" / "finnbook-milestones.json"),
+        ("artwork", EDITION / "data" / "finnart-gallery.json"),
         ("photography", EDITION / "data" / "photo-summary.json"),
         ("tripit", EDITION / "data" / "travel" / "stats.json"),
     ):
@@ -81,7 +85,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Robots-Tag", "noindex, nofollow")
-        self.send_header("Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'")
         self.end_headers()
         if include_body:
             self.wfile.write(body)

@@ -1,6 +1,6 @@
 import { mountReel } from "/shared/reel-player.js";
 import {
-  rhythmExplorer, collectibleCarousel, milestoneTimeline, yearReceipt, nursingRecord,
+  rhythmExplorer, collectibleCarousel, milestoneTimeline, diaperFlipClock, artworkGallery, yearReceipt, nursingRecord,
   metricSwitcher, foodRanking, statTiles,
 } from "/shared/reel-interactions.js";
 import { flightMap, overnightTrend } from "/shared/reel-charts.js";
@@ -17,13 +17,18 @@ const responseData = await fetch(demo ? "/demo-stats.json" : "/preview-data.json
   .then(response => response.ok ? response.json() : null)
   .catch(() => null);
 const sample = demo && !responseData?.snapshot;
-const { snapshot, tripit, rhythm, milestones, photography } = (sample ? fixtures.demoData : responseData) ?? {};
+const { snapshot, tripit, rhythm, milestones, photography, artwork } = (sample ? fixtures.demoData : responseData) ?? {};
 const dateLabel = iso => new Intl.DateTimeFormat("en-US", {
   timeZone: snapshot?.timezone ?? "America/Los_Angeles", dateStyle: "medium",
 }).format(new Date(iso));
 const calendarDate = day => dateLabel(day + "T12:00:00Z");
 const shortDate = day => calendarDate(day).replace(/, \d{4}$/, "");
 const photoScanLabel = photography?.through ? "Photo scan through " + calendarDate(photography.through) : "Photography & supporting cast";
+const photoAttribution = photography?.byPhotographer;
+const attributedTotal = Number.isFinite(photoAttribution?.mom) && Number.isFinite(photoAttribution?.dad)
+  ? photoAttribution.mom + photoAttribution.dad : null;
+const mediaCount = value => format(value) ?? "Pending";
+const videoSeconds = photography?.finnVideoRuntimeSeconds;
 const source = sample ? "Test data" : snapshot?.asOf
   ? "Recorded through " + dateLabel(snapshot.asOf)
   : "Recorded snapshot";
@@ -37,6 +42,7 @@ const sleepGuesses = ["9h 40m", "11h 30m", "15h 5m", "17h 20m"].filter(value => 
 const napMinutes = sleep?.longestNap?.minutes;
 const napDate = sleep?.longestNap?.date;
 const duration = minutes => Math.floor(minutes / 60) + "h " + minutes % 60 + "m";
+const runtime = seconds => seconds >= 3600 ? duration(Math.round(seconds / 60)) : decimal.format(seconds / 60) + " min";
 const foodIcons = {
   banana: "🍌", bread: "🍞", beet: "🫜", chicken: "🍗", pumpkin: "🎃", sesame: "🌱", pear: "🍐", rice: "🍚",
   carrot: "🥕", peas: "🫛", yogurt: "🥣", "greek yogurt": "🥣", cucumber: "🥒", egg: "🥚", nori: "🌿",
@@ -74,6 +80,27 @@ const sealMilkComparison = "That’s roughly " + decimal.format(care?.bottleLite
 const peakDiaperDates = care?.peakDiaperDates ?? [];
 const peakDiaperCopy = care?.peakDiapers == null ? "" : " Peak of " + format(care.peakDiapers) +
   (peakDiaperDates.length ? " on " + new Intl.ListFormat("en-US").format(peakDiaperDates.map(shortDate)) + "." : " in a single day.");
+const diaperPeakDay = care?.diaperPeakDay;
+const diaperLoggingNote = care?.diaperWetLoggingChange
+  ? "Home stopped logging wet-only diapers after " + shortDate(care.diaperWetLoggingChange) + ". Daycare kept logging them." : "";
+const diapersLogged = care?.diapers;
+const snapshotDay = snapshot?.asOf && new Intl.DateTimeFormat("en-CA", {
+  timeZone: snapshot.timezone ?? "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit",
+}).format(new Date(snapshot.asOf));
+let missingWetDiapers = 0;
+if (diaperLoggingNote && snapshotDay) {
+  // Count complete local calendar days. UTC keeps this date-only loop independent of DST.
+  const cutoff = new Date(care.diaperWetLoggingChange + "T00:00:00Z");
+  const through = new Date(snapshotDay + "T00:00:00Z");
+  for (cutoff.setUTCDate(cutoff.getUTCDate() + 1); cutoff < through; cutoff.setUTCDate(cutoff.getUTCDate() + 1)) {
+    const day = cutoff.getUTCDay();
+    missingWetDiapers += day === 0 || day === 6 ? 4.5 : 2;
+  }
+}
+const diaperTotal = Number.isFinite(diapersLogged) ? Math.round(diapersLogged + missingWetDiapers) : null;
+const diaperStackFeet = Math.round(diaperTotal * 0.2 / 12);
+const diaperStackComparison = diaperStackFeet >= 22 && diaperStackFeet <= 30
+  ? " feet tall, about the height of a two-story house." : " feet tall.";
 const recordedRhythm = Boolean(rhythm?.months?.length);
 const rhythmMonths = recordedRhythm ? rhythm.months : fixtures?.demoMonths;
 const flightDetails = Number.isFinite(tripit?.flownSegments)
@@ -82,9 +109,20 @@ const flightDetails = Number.isFinite(tripit?.flownSegments)
 const feedingModes = [
   ["Nursing", format(care?.nursingSessions)], ["Bottles", format(care?.bottles)], ["Solids", format(food?.solidMeals)],
 ].filter(([, value]) => value != null);
+const developmentalMilestones = [
+  "Birth", "First bath", "First swim class", "100 days", "First day at daycare",
+  "First solid food", "First foot in mouth", "First crawl",
+];
 const datedItems = milestones?.source === "Finnbook"
-  ? [...(milestones.items ?? [])].sort((a, b) => a.date.localeCompare(b.date))
+  ? (milestones.items ?? []).filter(item => item.evidence === "family"
+    || (item.evidence === "milestone" && developmentalMilestones.includes(item.title)))
+    .sort((a, b) => a.date.localeCompare(b.date))
   : [];
+const birthDate = datedItems.find(item => item.title === "Birth")?.date;
+const birthMeasurements = [
+  ["Weight", snapshot?.birthStats?.weight], ["Length", snapshot?.birthStats?.length],
+  ["Head circumference", snapshot?.birthStats?.headCircumference], ["Time", snapshot?.birthStats?.time],
+].filter(([, value]) => value);
 
 const cards = [];
 if (tripit?.completedTrips != null) cards.push({
@@ -115,17 +153,26 @@ if (Number.isFinite(nursingHours)) cards.push({
   title: "Hours with Mom", art: "mom", caption: decimal.format(nursingHours) + " hours of active nursing",
   detail: nursingLifeCopy || "All the recorded active nursing time.",
 });
-if (care?.diapers != null) cards.push({
-  title: "Quick Change", art: "hello", caption: format(care.diapers) + " diaper changes",
-  detail: care.peakDiapers != null ? care.peakDiapers + " changes on the busiest day." : "Total logged diaper changes.",
+if (care?.peakDiapers != null || (care?.diapers != null && !diaperLoggingNote)) cards.push({
+  title: "Quick Change", art: "hello", caption: care.peakDiapers != null
+    ? format(care.peakDiapers) + " changes on a peak day" : format(care.diapers) + " logged diaper changes",
+  detail: diaperLoggingNote || "From the diaper log.",
 });
 if (Number.isFinite(bottleGallons)) cards.push({
   title: "Bottle Service", art: "seal", caption: decimal.format(bottleGallons) + " US gallons logged in bottles",
   detail: sealMilkComparison,
 });
+const artworkCount = artwork?.source === "FinnArt"
+  ? artwork.works?.filter(work => work.createdOn?.startsWith("2026-")).length : 0;
+if (artworkCount > 0) cards.push({
+  title: "Little Artist", art: "artist", caption: format(artworkCount) + " artworks this year",
+  detail: "The pieces Finn created in 2026 and added to FinnArt.",
+});
 const receiptRows = [
   ["Sleep", sleep?.hours, "h"], ["Feeds", care?.feeds, ""], ["Nursing", nursingHours, "h"],
-  ["Diaper changes", care?.diapers, ""], ["Solids meals", food?.solidMeals, ""], ["Completed trips", tripit?.completedTrips, ""],
+  [diaperLoggingNote ? "Estimated diaper changes" : "Logged diaper changes", diaperTotal, ""],
+  ["Solids meals", food?.solidMeals, ""],
+  ["Completed trips", tripit?.completedTrips, ""],
 ].filter(([, value]) => Number.isFinite(value))
   .map(([label, value, unit]) => [label, decimal.format(value) + (unit ? " " + unit : "")]);
 
@@ -133,15 +180,21 @@ const chapters = [];
 function addChapter(title, accent, art, backdrop, scenes) {
   const available = scenes.filter(Boolean);
   if (available.length) chapters.push({
-    title, art,
-    scenes: available.map(scene => ({ label: source, art: false, accent, backdrop, ...scene })),
+    title, art, backdrop,
+    scenes: available.map(scene => ({ label: source, art: false, accent, ...scene })),
   });
 }
 
-addChapter("Hello, world", "coral", "hello", "", [
+addChapter("Hello, world", "coral", "hello", "intro", [
   {
     id: "hello", kind: "cover", art: "hello", artworkText: "2026",
-    heading: "Small human,|big world.", label: demo ? "Interactive demo" : "Finn Unwrapped",
+    heading: "Small human,|big year.", label: demo ? "Interactive demo" : "Finn Unwrapped",
+  },
+  {
+    id: "birth", kind: "birth-scene", confetti: true,
+    heading: "Hello, Finn.", label: "",
+    copy: birthDate ? calendarDate(birthDate) : undefined,
+    interaction: birthMeasurements.length ? () => statTiles(birthMeasurements) : undefined,
   },
 ]);
 
@@ -164,11 +217,34 @@ addChapter("Everybody loves Finn", "coral", "star", "rose", [
     value: format(photography.mostPhotographedDay.count), copy: "photos taken on the busiest recorded day",
     label: new Intl.ListFormat("en-US").format(photography.mostPhotographedDay.dates.map(calendarDate)),
   },
-  photography?.videoRuntimeSeconds != null && {
-    id: "video-runtime", kind: "stamp-stat", heading: "Finn in|motion.",
-    label: photoScanLabel,
-    value: duration(Math.round(photography.videoRuntimeSeconds / 60)),
-    copy: "Runtime across " + format(photography.videosWithDuration) + " of " + format(photography.videos) + " exported videos",
+  {
+    id: "photo-company", kind: "plate-scene photo-breakdown", heading: "In the|frame.",
+    label: "The supporting cast",
+    copy: "Photos and videos with Finn. A group shot can count for more than one person.",
+    interaction: () => statTiles([
+      ["With Mom", mediaCount(photography?.withPeople?.mom)],
+      ["With Dad", mediaCount(photography?.withPeople?.dad)],
+      ["With Babka", mediaCount(photography?.withPeople?.babka)],
+    ]),
+  },
+  {
+    id: "photo-credit", kind: "plate-scene photo-breakdown", heading: "Behind|the camera.",
+    label: "The family camera roll",
+    copy: "Photos and videos taken by Mom and Dad.",
+    interaction: () => statTiles([
+      ["Taken by Mom", mediaCount(photoAttribution?.mom)],
+      ["Taken by Dad", mediaCount(photoAttribution?.dad)],
+      ["Mom + Dad total", mediaCount(attributedTotal)],
+    ]),
+  },
+  {
+    id: "video-runtime", kind: "photo-scene film-scene", heading: "Finn in|motion.",
+    label: Number.isFinite(videoSeconds) ? photoScanLabel : "Runtime pending",
+    graphic: "/theme/vintage-film-camera.webp",
+    value: Number.isFinite(videoSeconds) ? runtime(videoSeconds) : undefined,
+    copy: Number.isFinite(videoSeconds) ? "of video footage featuring Finn." : "Total runtime awaits a scan of the videos featuring Finn.",
+    interaction: !Number.isFinite(videoSeconds) && Number.isFinite(photography?.videoRuntimeSeconds)
+      ? () => statTiles([["Exported video runtime", runtime(photography.videoRuntimeSeconds)]]) : undefined,
   },
   photography?.daycarePhotos > 0 && {
     id: "daycare-photos", kind: "stamp-stat", heading: "The daycare|camera roll.",
@@ -267,7 +343,7 @@ addChapter("Around the Clock", "periwinkle", "sleep", "midnight", [
     ], 1),
   },
   napMinutes != null && {
-    id: "longest-nap", kind: "question", backdrop: "daybreak",
+    id: "longest-nap", kind: "question",
     heading: "How long was|Finn’s longest nap?", label: sample ? source : "The long nap",
     copy: "Counting naps that started and ended between 9 a.m. and 7 p.m.",
     quiz: {
@@ -327,14 +403,42 @@ addChapter("Made with Love", "coral", "care", "burgundy", [
       { title: "On the Menu", shareScene: "feed-mix" }),
   },
   Number.isFinite(bottleGallons) && {
-    id: "bottles", kind: "split-stat", art: "seal", backdrop: "",
+    id: "bottles", kind: "split-stat", art: "seal",
     heading: "Bottle|service.", value: decimal.format(bottleGallons),
     copy: "US gallons logged in bottles. " + sealMilkComparison,
   },
-  care?.diapers != null && {
+  diaperTotal > 0 && {
+    id: "diaper-stack", kind: "comparison-scene diaper-stack-scene",
+    heading: "The diaper|stack.", value: format(diaperTotal),
+    copy: (diaperLoggingNote ? "diapers Finn went through (estimated)." : "diapers Finn went through (logged).") +
+      " Stacked flat, they’d be roughly " + format(diaperStackFeet) + diaperStackComparison,
+    interaction: () => {
+      const details = document.createElement("p");
+      details.className = "diaper-stack-method";
+      details.textContent = "Assumes 0.2 inches per folded diaper." + (diaperLoggingNote ? " " +
+        format(diapersLogged) + " logged, plus an estimate for wet-only changes at home after " +
+        shortDate(care.diaperWetLoggingChange) + ". The estimate assumes weekday daycare attendance." : "");
+      return details;
+    },
+  },
+  diaperPeakDay?.times?.length ? {
+    id: "care", kind: "interactive-scene diaper-day-scene",
+    heading: "Change|of plans.", label: calendarDate(diaperPeakDay.date),
+    copy: format(diaperPeakDay.times.length) + " logged changes on a day tied for the busiest.",
+    interaction: () => {
+      const panel = diaperFlipClock(diaperPeakDay.times);
+      if (diaperLoggingNote) {
+        const note = document.createElement("p");
+        note.className = "diaper-coverage";
+        note.textContent = diaperLoggingNote;
+        panel.append(note);
+      }
+      return panel;
+    },
+  } : care?.diapers != null && {
     id: "care", kind: "comparison-scene",
-    heading: "Change|of plans.", value: format(care.diapers),
-    copy: "logged diaper changes." + peakDiaperCopy,
+    heading: "Change|of plans.", value: diaperLoggingNote ? null : format(care.diapers),
+    copy: diaperLoggingNote || ("logged diaper changes." + peakDiaperCopy),
   },
 ]);
 
@@ -342,7 +446,11 @@ addChapter("Look at you now", "periwinkle", "star", "violet", [
   datedItems.length && {
     id: "milestones", kind: "interactive-scene",
     heading: "Little|firsts.", label: datedItems.some(item => item.evidence === "family") ? "Finnbook + family" : "From Finnbook",
-    interaction: () => milestoneTimeline(datedItems, date => dateLabel(date + "T12:00:00Z")),
+    interaction: () => milestoneTimeline(datedItems, calendarDate),
+  },
+  artwork?.source === "FinnArt" && artwork.works?.length && {
+    id: "art-gallery", kind: "interactive-scene", heading: "Finn’s|art gallery.", label: "From FinnArt",
+    interaction: () => artworkGallery(artwork.works, calendarDate),
   },
   cards.length && {
     id: "cards", kind: "interactive-scene",

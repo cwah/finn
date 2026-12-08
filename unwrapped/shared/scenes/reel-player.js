@@ -70,6 +70,19 @@ function makeScene(scene) {
 
   if (scene.quiz) copy.append(makeQuiz(scene.quiz));
   section.append(copy);
+  if (scene.confetti) {
+    const confetti = element("div", "scene-confetti");
+    confetti.setAttribute("aria-hidden", "true");
+    for (let index = 0; index < 42; index += 1) {
+      const piece = element("i");
+      piece.style.setProperty("--left", (index * 37 % 100) + "%");
+      piece.style.setProperty("--delay", (index * 17 % 29 - 17) / 10 + "s");
+      piece.style.setProperty("--fall-time", (24 + index * 7 % 21) / 10 + "s");
+      piece.style.setProperty("--drift", (index * 23 % 81 - 40) + "px");
+      confetti.append(piece);
+    }
+    section.append(confetti);
+  }
   return section;
 }
 
@@ -91,7 +104,13 @@ export function mountReel(chapters) {
   let active = -1;
   let startTouch = null;
 
-  track.replaceChildren(...sections);
+  const chapterPanels = chapters.map((chapter, index) => {
+    const panel = element("div", "reel-chapter");
+    panel.dataset.backdrop = chapter.backdrop;
+    panel.append(...sections.slice(starts[index], starts[index] + chapter.scenes.length));
+    return panel;
+  });
+  track.replaceChildren(...chapterPanels);
   segments.replaceChildren(...bars);
   const links = lists.map(list => chapters.map((chapter, index) => {
     const button = element("button", "chapter");

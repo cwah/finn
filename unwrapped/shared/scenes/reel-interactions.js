@@ -172,6 +172,10 @@ export function collectibleCarousel(cards, year) {
   panel.dataset.sceneInteraction = "";
   let selected = 0;
   let flipped = false;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const stack = element("div");
+  stack.className = "collectible-stack";
+  stack.dataset.layered = String(cards.length > 1);
 
   const card = element("div");
   card.className = "collectible-card";
@@ -196,18 +200,58 @@ export function collectibleCarousel(cards, year) {
   controls.className = "collectible-controls";
   const previous = button("Previous card", () => move(-1));
   const flip = button("Flip card", () => {
+    const outgoing = takeCurrentCard();
     flipped = !flipped;
     update();
+    if (outgoing) {
+      animateOutgoing(outgoing, [
+        { transform: "rotateY(0deg)" },
+        { transform: "rotateY(90deg)" },
+      ], { duration: 170, easing: "ease-in" });
+      card.animate([
+        { transform: "rotateY(-90deg)" },
+        { transform: "rotateY(0deg)" },
+      ], { duration: 200, delay: 170, fill: "backwards", easing: "ease-out" });
+    }
   });
   flip.setAttribute("aria-pressed", "false");
   const next = button("Next card", () => move(1));
   controls.append(previous, flip, next);
-  panel.append(card, controls, status);
+  previous.disabled = next.disabled = cards.length < 2;
+  stack.append(card);
+  panel.append(stack, controls, status);
+
+  function takeCurrentCard() {
+    stack.querySelector(".collectible-outgoing")?.remove();
+    card.getAnimations().forEach(animation => animation.cancel());
+    if (reducedMotion.matches) return null;
+    const outgoing = card.cloneNode(true);
+    outgoing.classList.add("collectible-outgoing");
+    outgoing.setAttribute("aria-hidden", "true");
+    stack.append(outgoing);
+    return outgoing;
+  }
+
+  function animateOutgoing(outgoing, frames, options) {
+    const animation = outgoing.animate(frames, options);
+    animation.onfinish = () => outgoing.remove();
+  }
 
   function move(offset) {
+    const outgoing = takeCurrentCard();
     selected = (selected + offset + cards.length) % cards.length;
     flipped = false;
     update();
+    if (outgoing) {
+      animateOutgoing(outgoing, [
+        { transform: "translateX(0) rotate(0)", opacity: 1 },
+        { transform: `translateX(${offset * -49}%) rotate(${offset * -13}deg)`, opacity: 0 },
+      ], { duration: 320, easing: "ease-in" });
+      card.animate([
+        { transform: `translateX(${offset * 12}px) translateY(10px) rotate(${offset * 4}deg) scale(.96)` },
+        { transform: "none" },
+      ], { duration: 330, easing: "ease-out" });
+    }
   }
 
   function update() {
@@ -223,43 +267,273 @@ export function collectibleCarousel(cards, year) {
   return panel;
 }
 
+function sequenceControls(panel, count, label, interval, render) {
+  panel.dataset.sceneInteraction = "";
+  let index = 0;
+  let timer;
+  let started = false;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const controls = element("div");
+  controls.className = "collectible-controls";
+  const previous = button("Previous", () => { pause(); show(index - 1); });
+  const play = button("Play " + label, () => {
+    if (timer) pause();
+    else {
+      if (index === count - 1) show(0);
+      start();
+    }
+  });
+  const next = button("Next", () => { pause(); show(index + 1); });
+  controls.append(previous, play, next);
+
+  function show(position) {
+    index = Math.max(0, Math.min(position, count - 1));
+    render(index, !reducedMotion.matches);
+    previous.disabled = index === 0;
+    next.disabled = index === count - 1;
+    if (next.disabled) pause();
+  }
+
+  function start() {
+    started = true;
+    timer = setInterval(() => show(index + 1), interval);
+    play.textContent = "Pause " + label;
+  }
+
+  function pause() {
+    clearInterval(timer);
+    timer = undefined;
+    play.textContent = index === count - 1 ? "Replay " + label : "Play " + label;
+  }
+
+  show(0);
+  if (count > 1) {
+    new IntersectionObserver(([entry]) => {
+      if (entry.intersectionRatio < 0.85) pause();
+      else if (!started && !reducedMotion.matches) start();
+    }, { threshold: 0.85 }).observe(panel);
+    reducedMotion.addEventListener("change", () => { if (reducedMotion.matches) pause(); });
+  } else {
+    controls.hidden = true;
+  }
+  return controls;
+}
+
+export function diaperFlipClock(times) {
+  const panel = element("div");
+  panel.className = "diaper-clock";
+  const clock = element("div");
+  clock.className = "flip-clock";
+  clock.setAttribute("aria-hidden", "true");
+  const tiles = Array.from({ length: 4 }, () => {
+    const tile = element("span");
+    tile.className = "flip-digit";
+    return tile;
+  });
+  const meridiem = element("span");
+  meridiem.className = "flip-meridiem";
+  clock.append(tiles[0], tiles[1], element("span", ":"), tiles[2], tiles[3], meridiem);
+  const status = element("p");
+  status.className = "diaper-clock-status";
+  status.setAttribute("role", "status");
+  const controls = sequenceControls(panel, times.length, "clock", 1800, (index, animate) => {
+    const [hours, minutes] = times[index].split(":");
+    const hour = Number(hours) % 12 || 12;
+    const suffix = Number(hours) < 12 ? "AM" : "PM";
+    const digits = String(hour).padStart(2, "0") + minutes;
+    tiles.forEach((tile, offset) => {
+      const before = tile.dataset.digit;
+      const digit = digits[offset];
+      if (digit === before) return;
+      tile.dataset.digit = digit;
+      const face = element("span", digit);
+      face.className = "flip-face";
+      tile.replaceChildren(face);
+      if (animate && before !== undefined) {
+        for (const [name, value] of [["flip-old-bottom", before], ["flip-away", before], ["flip-in", digit]]) {
+          const flap = element("span", value);
+          flap.className = "flip-face " + name;
+          tile.append(flap);
+          flap.addEventListener("animationend", () => flap.remove(), { once: true });
+        }
+      }
+    });
+    meridiem.textContent = suffix;
+    status.textContent = "Change " + (index + 1) + " of " + times.length + " · " + hour + ":" + minutes + " " + suffix;
+  });
+  panel.append(clock, status, controls);
+  return panel;
+}
+
 export function milestoneTimeline(milestones, formatDate) {
   const panel = element("div");
   panel.className = "milestone-panel";
-  panel.dataset.sceneInteraction = "";
+  const route = element("div");
+  route.className = "milestone-route";
+  route.setAttribute("aria-hidden", "true");
+  const path = element("div");
+  path.className = "milestone-path";
+  const dates = milestones.map(item => Date.parse(item.date));
+  const span = dates.at(-1) - dates[0] || 1;
+  const markers = dates.map(date => {
+    const marker = element("i");
+    marker.style.left = (date - dates[0]) / span * 100 + "%";
+    path.append(marker);
+    return marker;
+  });
+  const endpoints = element("div");
+  endpoints.className = "milestone-endpoints";
+  endpoints.append(element("span", formatDate(milestones[0].date)), element("span", formatDate(milestones.at(-1).date)));
+  route.append(path, endpoints);
+  const viewport = element("div");
+  viewport.className = "milestone-viewport";
   const timeline = element("ol");
   timeline.className = "milestone-timeline";
-  const showHighlights = milestones.some(item => item.highlight) && milestones.some(item => !item.highlight);
-  const additional = [];
-  for (const { date, title, note, highlight } of milestones) {
+  const rows = milestones.map(({ date, title }) => {
     const row = element("li");
-    if (showHighlights && !highlight) {
-      row.hidden = true;
-      additional.push(row);
-    }
     const stamp = element("time", formatDate(date));
     stamp.dateTime = date;
-    const entry = element("details");
-    entry.append(element("summary", title), element("p", note));
-    row.append(stamp, entry);
+    row.append(stamp, element("h3", title));
     timeline.append(row);
-  }
-  if (showHighlights) {
-    let expanded = false;
-    const showAll = "Show all " + milestones.length + " milestones";
-    const toggle = button(showAll, () => {
-      expanded = !expanded;
-      additional.forEach(row => { row.hidden = !expanded; });
-      toggle.textContent = expanded ? "Show highlights" : showAll;
-      toggle.setAttribute("aria-expanded", String(expanded));
+    return row;
+  });
+  viewport.append(timeline);
+  const status = element("p");
+  status.className = "milestone-status";
+  status.setAttribute("role", "status");
+  const controls = sequenceControls(panel, rows.length, "timeline", 2700, index => {
+    path.style.setProperty("--progress", (dates[index] - dates[0]) / span * 100 + "%");
+    markers.forEach((marker, offset) => {
+      marker.classList.toggle("reached", offset <= index);
+      marker.classList.toggle("current", offset === index);
     });
-    timeline.id = "finnbook-milestone-list";
-    toggle.className = "milestone-toggle";
-    toggle.setAttribute("aria-controls", timeline.id);
-    toggle.setAttribute("aria-expanded", "false");
-    panel.append(toggle);
+    rows.forEach((row, offset) => row.setAttribute("aria-hidden", String(offset !== index)));
+    status.textContent = "Milestone " + (index + 1) + " of " + rows.length + " · " + milestones[index].title;
+  });
+  panel.append(route, viewport, controls, status);
+  return panel;
+}
+
+export function artworkGallery(works, formatDate) {
+  const panel = element("div");
+  panel.className = "artwork-gallery";
+  panel.dataset.sceneInteraction = "";
+  const hint = element("p", "Drag to explore. Tap a frame for a closer look.");
+  hint.className = "artwork-hint";
+  const viewport = element("div");
+  viewport.className = "artwork-viewport";
+  viewport.tabIndex = 0;
+  viewport.setAttribute("role", "group");
+  viewport.setAttribute("aria-label", "Artwork wall. Use arrow keys to pan.");
+  const wall = element("div");
+  wall.className = "artwork-wall";
+  viewport.append(wall);
+
+  const dialog = element("dialog");
+  dialog.className = "artwork-viewer";
+  dialog.setAttribute("aria-labelledby", "artwork-viewer-title");
+  const close = button("Close artwork", () => dialog.close());
+  close.autofocus = true;
+  const image = element("img");
+  const title = element("h3");
+  title.id = "artwork-viewer-title";
+  const date = element("time");
+  dialog.append(close, image, title, date);
+  dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
+
+  const finishes = ["brass", "ebony", "oak", "pearl", "rose"];
+  function fitRow(row) {
+    row.style.gridTemplateColumns = [...row.children].map(frame =>
+      "minmax(0, " + frame.style.getPropertyValue("--artwork-ratio") + "fr)"
+    ).join(" ");
   }
-  panel.append(timeline);
+
+  const frames = works.map((work, index) => {
+    const frame = button("", () => {
+      image.src = work.src;
+      image.alt = work.alt;
+      title.textContent = work.title;
+      date.hidden = !work.createdOn;
+      if (work.createdOn) {
+        date.dateTime = work.createdOn;
+        date.textContent = formatDate(work.createdOn);
+      }
+      dialog.showModal();
+    });
+    frame.className = "artwork-frame";
+    frame.dataset.finish = finishes[index % finishes.length];
+    frame.setAttribute("aria-label", work.title);
+    const thumbnail = element("img");
+    const hasSize = work.width > 0 && work.height > 0;
+    frame.style.setProperty("--artwork-ratio", hasSize ? work.width / work.height : 1);
+    if (!hasSize) {
+      thumbnail.addEventListener("load", () => {
+        frame.style.setProperty("--artwork-ratio", thumbnail.naturalWidth / thumbnail.naturalHeight);
+        fitRow(frame.parentElement);
+      }, { once: true });
+    }
+    thumbnail.src = work.src;
+    thumbnail.alt = "";
+    thumbnail.draggable = false;
+    frame.append(thumbnail);
+    return frame;
+  });
+  const rowCount = Math.ceil(frames.length / 4);
+  for (let index = 0; index < rowCount; index += 1) {
+    const row = element("div");
+    row.className = "artwork-row";
+    const start = Math.round(index * frames.length / rowCount);
+    const end = Math.round((index + 1) * frames.length / rowCount);
+    row.append(...frames.slice(start, end));
+    fitRow(row);
+    wall.append(row);
+  }
+
+  let drag;
+  let suppressClick = false;
+  viewport.addEventListener("pointerdown", event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    suppressClick = false;
+    drag = {
+      id: event.pointerId, x: event.clientX, y: event.clientY,
+      left: viewport.scrollLeft, top: viewport.scrollTop, moved: false,
+    };
+  });
+  viewport.addEventListener("pointermove", event => {
+    if (drag?.id !== event.pointerId) return;
+    const x = event.clientX - drag.x;
+    const y = event.clientY - drag.y;
+    if (!drag.moved && Math.hypot(x, y) < 6) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      suppressClick = true;
+      viewport.setPointerCapture(event.pointerId);
+      viewport.classList.add("dragging");
+    }
+    viewport.scrollLeft = drag.left - x;
+    viewport.scrollTop = drag.top - y;
+  });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    viewport.addEventListener(type, event => {
+      if (drag?.id !== event.pointerId) return;
+      if (type === "lostpointercapture" && event.target !== viewport) return;
+      drag = undefined;
+      viewport.classList.remove("dragging");
+    });
+  }
+  viewport.addEventListener("click", event => {
+    if (!suppressClick || event.detail === 0) return;
+    event.stopPropagation();
+    suppressClick = false;
+  }, true);
+  viewport.addEventListener("keydown", event => {
+    const arrows = { ArrowLeft: [-100, 0], ArrowRight: [100, 0], ArrowUp: [0, -100], ArrowDown: [0, 100] };
+    const distance = arrows[event.key];
+    if (!distance) return;
+    event.preventDefault();
+    viewport.scrollBy(...distance);
+  });
+  panel.append(hint, viewport, dialog);
   return panel;
 }
 
