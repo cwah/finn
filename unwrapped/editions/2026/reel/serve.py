@@ -14,10 +14,15 @@ ASSETS = {
     "/": (REEL / "index.html", "text/html; charset=utf-8"),
     "/reel.css": (REEL / "reel.css", "text/css; charset=utf-8"),
     "/reel.js": (REEL / "reel.js", "text/javascript; charset=utf-8"),
+    "/demo-data.js": (REEL / "demo-data.js", "text/javascript; charset=utf-8"),
+    "/north-america.js": (REEL / "north-america.js", "text/javascript; charset=utf-8"),
     "/shared/reel-player.js": (SHARED / "reel-player.js", "text/javascript; charset=utf-8"),
+    "/shared/reel-interactions.js": (SHARED / "reel-interactions.js", "text/javascript; charset=utf-8"),
+    "/shared/reel-charts.js": (SHARED / "reel-charts.js", "text/javascript; charset=utf-8"),
     "/theme/tokens.css": (THEME / "tokens.css", "text/css; charset=utf-8"),
     "/theme/grain.png": (THEME / "grain.png", "image/png"),
     "/theme/foil.webp": (THEME / "foil.webp", "image/webp"),
+    "/theme/hours-with-mom.webp": (THEME / "hours-with-mom.webp", "image/webp"),
 }
 for font in ("anton", "special-gothic-expanded-one", "dm-sans"):
     ASSETS[f"/theme/fonts/{font}.ttf"] = (THEME / "fonts" / f"{font}.ttf", "font/ttf")
@@ -27,6 +32,9 @@ def preview_data():
     data = {}
     for name, path in (
         ("snapshot", EDITION / "data" / "snapshot.json"),
+        ("rhythm", EDITION / "data" / "rhythm.json"),
+        ("milestones", EDITION / "data" / "finnbook-milestones.json"),
+        ("photography", EDITION / "data" / "photo-summary.json"),
         ("tripit", EDITION / "data" / "travel" / "stats.json"),
     ):
         try:
@@ -38,6 +46,7 @@ def preview_data():
 
 class PreviewHandler(BaseHTTPRequestHandler):
     include_private_data = False
+    demo_snapshot = b"{}"
 
     def log_message(self, *args):
         pass
@@ -53,6 +62,8 @@ class PreviewHandler(BaseHTTPRequestHandler):
         if route == "/preview-data.json":
             body = preview_data() if self.include_private_data else b"{}"
             content_type = "application/json"
+        elif route == "/demo-stats.json":
+            body, content_type = self.demo_snapshot, "application/json"
         elif route in ASSETS and ASSETS[route][0].is_file():
             path, content_type = ASSETS[route]
             body = path.read_bytes()
@@ -76,8 +87,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8767)
+    parser.add_argument("--show-approved-demo-stats", action="store_true")
+    parser.add_argument("--show-approved-demo-rhythm", action="store_true")
     args = parser.parse_args()
     PreviewHandler.include_private_data = args.host in {"localhost", "127.0.0.1"}
+    demo = {}
+    if args.show_approved_demo_stats:
+        path = EDITION / "data" / "approved-demo-stats.json"
+        demo = json.loads(path.read_text())
+    if args.show_approved_demo_rhythm:
+        path = EDITION / "data" / "approved-demo-rhythm.json"
+        demo["rhythm"] = json.loads(path.read_text())
+    PreviewHandler.demo_snapshot = json.dumps(demo).encode()
     with ThreadingHTTPServer((args.host, args.port), PreviewHandler) as server:
         server.serve_forever()
 

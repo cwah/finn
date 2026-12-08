@@ -1,0 +1,180 @@
+function create(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function canvasGraph(width, height, description) {
+  const canvas = create("canvas", "reel-chart");
+  canvas.width = width * 2;
+  canvas.height = height * 2;
+  canvas.setAttribute("role", "img");
+  canvas.setAttribute("aria-label", description);
+  const ctx = canvas.getContext("2d");
+  ctx.scale(2, 2);
+  return { canvas, ctx };
+}
+
+function controls(choices, onChange) {
+  const row = create("div", "collectible-controls");
+  const items = choices.map(([label, value]) => {
+    const button = create("button", "", label);
+    button.type = "button";
+    button.addEventListener("click", () => {
+      mark(value);
+      onChange(value);
+    });
+    row.append(button);
+    return [button, value];
+  });
+  function mark(value) {
+    for (const [button, item] of items) button.setAttribute("aria-pressed", String(item === value));
+  }
+  mark(choices[0][1]);
+  return row;
+}
+
+function sphericalArc(origin, destination) {
+  const radians = Math.PI / 180;
+  const vector = ([lat, lon]) => [Math.cos(lat * radians) * Math.cos(lon * radians), Math.cos(lat * radians) * Math.sin(lon * radians), Math.sin(lat * radians)];
+  const start = vector(origin), stop = vector(destination);
+  const angle = Math.acos(Math.max(-1, Math.min(1, start.reduce((total, value, i) => total + value * stop[i], 0))));
+  return Array.from({ length: 33 }, (_, i) => {
+    const fraction = i / 32;
+    if (angle < 1e-9) return origin;
+    const [x, y, z] = start.map((value, j) => (value * Math.sin((1 - fraction) * angle) + stop[j] * Math.sin(fraction * angle)) / Math.sin(angle));
+    return [Math.atan2(z, Math.hypot(x, y)) / radians, Math.atan2(y, x) / radians];
+  });
+}
+
+export function flightMap(map, outlines) {
+  const panel = create("div", "flight-map");
+  panel.dataset.sceneInteraction = "";
+  const width = 360, height = 184;
+  const { canvas, ctx } = canvasGraph(width, height, "Flight routes linking San Francisco, Vancouver and Chicago.");
+  const label = create("p", "chart-readout");
+  label.setAttribute("role", "status");
+  const routes = map.routes.map(route => {
+    const names = route.endpoints.map(code => map.airports[code].name);
+    const caption = names.includes("San Francisco") ? names.find(name => name !== "San Francisco") : names.join(" and ");
+    return { ...route, caption, arc: sphericalArc(...route.endpoints.map(code => map.airports[code].coordinates)) };
+  });
+  const points = ([lat, lon]) => [(lon + 132) * width / 51, (54 - lat) * height / 21];
+  function path(pointsOnMap) {
+    ctx.beginPath();
+    pointsOnMap.forEach((point, i) => {
+      const [x, y] = points(point);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+  }
+
+  function draw(selected) {
+    ctx.fillStyle = "#141827";
+    ctx.fillRect(0, 0, width, height);
+    for (const ring of outlines) {
+      path(ring.map(([longitude, latitude]) => [latitude, longitude]));
+      ctx.closePath();
+      ctx.fillStyle = "#272744";
+      ctx.fill();
+      ctx.strokeStyle = "#8586aa70";
+      ctx.lineWidth = 0.75;
+      ctx.stroke();
+    }
+    routes.forEach((route, i) => {
+      path(route.arc);
+      ctx.lineWidth = selected === i ? 3.5 : 2;
+      ctx.strokeStyle = i === 0 ? "#c5ffff" : "#ff968b";
+      ctx.globalAlpha = selected === -1 || selected === i ? 1 : 0.22;
+      ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
+    for (const { name, coordinates } of Object.values(map.airports)) {
+      const [x, y] = points(coordinates);
+      ctx.beginPath();
+      ctx.arc(x, y, 3.5, 0, 2 * Math.PI);
+      ctx.fillStyle = "#fff9f2";
+      ctx.fill();
+      ctx.font = "700 11px sans-serif";
+      ctx.textAlign = name === "Chicago" ? "right" : "left";
+      ctx.fillText(name, x + (name === "Chicago" ? -7 : 7), y - 8);
+    }
+    if (selected === -1) {
+      label.textContent = routes.length === 1 ? "One route" : routes.length + " routes";
+    } else {
+      const route = routes[selected];
+      label.textContent = route.endpoints.map(code => map.airports[code].name).join(" ↔ ") + " · " + route.flights + (route.flights === 1 ? " flight" : " flights");
+    }
+  }
+  panel.append(canvas, controls([["All routes", -1], ...routes.map(({ caption }, i) => [caption, i])], draw), label);
+  draw(-1);
+  return panel;
+}
+
+const monthName = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
+const shortMonth = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" });
+const rate = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+
+export function overnightTrend(months) {
+  const panel = create("div", "overnight-trend");
+  panel.dataset.sceneInteraction = "";
+  const width = 360, height = 136;
+  const { canvas, ctx } = canvasGraph(width, height, "Monthly overnight milk feeds per day with a logged milk feed. Select a month to hear the value.");
+  const outcome = create("p", "chart-readout");
+  outcome.setAttribute("role", "status");
+  const select = create("select", "");
+  const picker = create("label", "", "Month");
+  picker.append(select);
+  const ceiling = Math.max(1, Math.ceil(Math.max(...months.map(month => month.feeds / month.loggedDays))));
+  const baseline = height - 20;
+  const plot = { left: 27, right: 350, top: 8 };
+  const step = (plot.right - plot.left) / months.length;
+  months.forEach((row, index) => {
+    const prettyMonth = monthName.format(new Date(row.month + "-15T12:00:00Z"));
+    const option = create("option", "", prettyMonth);
+    option.value = index;
+    select.append(option);
+  });
+
+  function draw(index) {
+    ctx.clearRect(0, 0, width, height);
+    ctx.font = "11px sans-serif";
+    ctx.fillStyle = "#d8d2eb";
+    ctx.strokeStyle = "#8f89ab50";
+    ctx.textAlign = "left";
+    for (const level of [0, ceiling / 2, ceiling]) {
+      const y = baseline - (baseline - plot.top) * level / ceiling;
+      ctx.beginPath();
+      ctx.moveTo(plot.left, y);
+      ctx.lineTo(plot.right, y);
+      ctx.stroke();
+      ctx.fillText(level, 2, y + 4);
+    }
+    months.forEach((row, i) => {
+      const value = row.feeds / row.loggedDays;
+      const h = Math.max(2, value / ceiling * (baseline - plot.top));
+      const x = plot.left + step * i + step * 0.17;
+      ctx.fillStyle = i === index ? "#c5ffff" : "#a7a1faa0";
+      ctx.fillRect(x, baseline - h, step * 0.66, h);
+      if (i % 3 === 0 || i === months.length - 1) {
+        ctx.fillStyle = "#d8d2eb";
+        ctx.fillText(shortMonth.format(new Date(row.month + "-15T12:00:00Z")), x, height - 4);
+      }
+    });
+    const row = months[index];
+    const feeds = row.feeds === 1 ? " overnight feed across " : " overnight feeds across ";
+    outcome.textContent = select.options[index].textContent + " · " + rate.format(row.feeds / row.loggedDays) + " per logged day. " + row.feeds + feeds + row.loggedDays + " logged days.";
+    select.value = index;
+  }
+  select.addEventListener("change", () => draw(Number(select.value)));
+  canvas.addEventListener("click", event => {
+    const rect = canvas.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width * width;
+    const index = Math.floor((x - plot.left) / step);
+    if (months[index]) draw(index);
+  });
+  panel.append(canvas, picker, outcome);
+  draw(Math.max(0, months.length - 2));
+  return panel;
+}
