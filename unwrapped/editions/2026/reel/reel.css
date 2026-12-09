@@ -100,6 +100,7 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
 }
 
 .track {
+  --film-grain: url("/theme/grain.png");
   position: relative;
   container-type: size;
   height: 100%;
@@ -198,16 +199,18 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
   --tile-y: 50%;
   --wash: #56333e;
 }
-.scene::after {
+.scene::after,
+.artwork-wall::before,
+.collectible-card::after {
   content: "";
   position: absolute;
-  z-index: 1;
   inset: 0;
   pointer-events: none;
   opacity: .19;
-  background: url("/theme/grain.png") repeat;
+  background: var(--film-grain) repeat;
   mix-blend-mode: soft-light;
 }
+.scene::after { z-index: -3; }
 .scene-copy { width: 100%; overflow-wrap: anywhere; text-align: center; }
 .scene-label { margin: 0 0 8px; color: var(--accent); text-transform: uppercase; }
 .scene-title {
@@ -216,7 +219,6 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
   letter-spacing: -.064em;
   color: var(--accent);
   text-shadow: .75px 0 .5px #ff70645c, -.75px 0 .5px #81f3ff52;
-  filter: blur(.2px);
 }
 .scene-title span { display: block; }
 .scene-description { margin: 10px 0 0; line-height: 1.35; font-weight: 600; }
@@ -232,13 +234,13 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
 .birth-scene::before {
   content: "";
   position: absolute;
-  z-index: -1;
+  z-index: -4;
   inset: 0;
   background: repeating-linear-gradient(#281f2ca8 0 10px, #110e17d9 10px 12px, #4c405079 12px 13px);
   box-shadow: inset 0 0 70px #09061070;
   pointer-events: none;
 }
-.birth-scene .scene-copy { max-width: 410px; filter: blur(.55px); }
+.birth-scene .scene-copy { max-width: 410px; }
 .birth-scene .scene-label:empty { display: none; }
 .birth-scene .scene-title,
 .birth-scene .scene-description {
@@ -249,7 +251,6 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
   color: var(--periwinkle);
   font: 400 clamp(1.45rem, 6vw, 2.75rem)/1.1 var(--font-heading);
   letter-spacing: .025em;
-  filter: none;
 }
 .birth-scene .scene-description { margin-top: 18px; letter-spacing: .09em; }
 .birth-scene .stat-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 12px; margin-top: 30px; }
@@ -324,7 +325,6 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
   letter-spacing: -.05em;
   transform: skewX(var(--wordmark-slant)) scaleX(var(--wordmark-scale-x));
   text-shadow: 1px 0 #ff856aa6, -1px 0 #80d9f2a6, 0 4px 25px #15151d;
-  filter: blur(.2px);
 }
 .cover .scene-title { font-size: clamp(2rem, 3.8vw, 3.85rem); }
 .travel .prism { transform: translate(31%, -47%) rotate(-32deg); }
@@ -574,11 +574,11 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
   inset: 0;
   border: 1px solid #e3bad2a0;
   border-radius: 12px;
-  background: linear-gradient(145deg, #494866, #252337 60%, #855878);
+  background: linear-gradient(145deg, #494866dc, #252337dc 60%, #855878dc), var(--film-grain);
   transform: translate(13px, 10px) rotate(6deg);
 }
 .collectible-stack[data-layered="true"]::after {
-  background: linear-gradient(145deg, #5f425c, #302637 55%, #664c85);
+  background: linear-gradient(145deg, #5f425cdc, #302637dc 55%, #664c85dc), var(--film-grain);
   transform: translate(-10px, 7px) rotate(-5deg);
 }
 .collectible-card {
@@ -603,6 +603,7 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
   inset: 0;
   pointer-events: none;
 }
+.collectible-card::after { z-index: 1; opacity: .24; }
 .collectible-year {
   position: absolute;
   inset: 0 0 0 auto;
@@ -823,6 +824,8 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
 .artwork-viewport.dragging, .artwork-viewport.dragging .artwork-frame { cursor: grabbing; }
 .artwork-wall {
   --artwork-gap: clamp(15px, 4.5cqw, 24px);
+  position: relative;
+  isolation: isolate;
   display: grid;
   gap: var(--artwork-gap);
   align-content: start;
@@ -834,6 +837,7 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
     radial-gradient(ellipse at 82% 59%, #74536a, transparent 57%), #382b40;
   user-select: none;
 }
+.artwork-wall::before { z-index: -1; }
 .artwork-row {
   display: grid;
   align-items: start;
@@ -1199,7 +1203,7 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
 .scene[data-backdrop="clouds"]::before {
   content: "";
   position: absolute;
-  z-index: -1;
+  z-index: -4;
   inset: 0;
   background: linear-gradient(180deg, #16213b10 15%, #171f3833 46%, #131a2ed4 76%, #131a2e 100%),
     url("/theme/first-takeoff-clouds.webp") center / cover no-repeat;

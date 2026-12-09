@@ -10,6 +10,8 @@ Each main scene gives the viewer something specific to discover. Travel miles ge
 
 The reel uses chapter-specific colors, original iridescent illustrations, and recurring background shapes that carry across adjacent scenes. Layout follows the content. The birth scene uses a letterboard, the gallery uses a pannable wall with frames sized to the artwork, and the collectibles use a browsable stack. Swipe, keyboard, and visible controls provide ways to navigate, and reduced-motion preferences limit animation. Numeric quiz choices stay sorted for easy comparison. The record-side quiz uses the natural choices for that question.
 
+Film grain and haze belong to the scene background so text, artwork, and controls stay crisp. Collectibles also have a separate grain layer clipped to each card. The texture moves with the card as it flips or slides, giving each card a printed finish.
+
 ## How the evidence is gathered
 
 | Source | Automated processing | Manual review |
