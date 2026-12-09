@@ -16,3 +16,17 @@ python3 unwrapped/shared/pipeline/photos/summarize_takeout.py "/path/to/extracte
 ```
 
 The scan counts exact byte duplicates once, uses Takeout capture dates or EXIF when Pillow is installed, and reports files with missing or conflicting dates separately. Keep the exported sidecars beside their files. Install FFmpeg locally if you want video runtime, and check the number of videos with duration before interpreting the total. The output also reports photographed days and their percentage, busiest dates and photos with the daycare filename marker. The JSON carries no filenames, faces, or locations. Photographer attribution, people in photos, expressions, activities, and near-duplicates require additional review.
+
+## Diagnose missing capture dates
+
+Add `--undated-report` to the same scan to write a separate private JSON file. You can also run this on a folder downloaded from Photos. The scanner checks embedded EXIF dates if there are no usable sidecars.
+
+```sh
+python3 unwrapped/shared/pipeline/photos/summarize_takeout.py "/path/to/downloaded/Photos" \
+  unwrapped/editions/2026/data/photo-summary.json --year 2026 \
+  --undated-report unwrapped/editions/2026/data/photo-undated-report.json
+```
+
+The report lists paths relative to the export and the result of each date check. It distinguishes missing sidecars, unreadable or invalid JSON, missing or invalid `photoTakenTime.timestamp`, and missing, invalid, or unreadable EXIF `DateTimeOriginal`. It also shows when Pillow is unavailable or when the scanner skipped embedded video dates. Files with at least one usable date in their exact-duplicate group stay out of the report, as do groups with conflicting dates. An undated group lists every physical copy and marks copies with `duplicateOf`, so the file list can be longer than the deduplicated `undatedMedia` count.
+
+Keep the report in the ignored edition data directory or outside the repo. The report contains private filenames, and the scanner writes it with owner-only access. The aggregate JSON format stays the same.

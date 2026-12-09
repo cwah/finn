@@ -1,4 +1,4 @@
-"""Scan an extracted Google Photos Takeout locally and write only aggregate statistics."""
+"""Scan a local photo export and optionally report files without capture dates."""
 
 import argparse
 from collections import Counter
@@ -11,6 +11,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 from zoneinfo import ZoneInfo
 
 try:
@@ -27,25 +28,59 @@ def by_content(path):
         return hashlib.file_digest(stream, "sha256").digest()
 
 
-def capture_date(path, zone):
+def sidecar_capture_date(path, zone):
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None, "missing_sidecar"
+    except OSError:
+        return None, "unreadable_sidecar"
+    except ValueError:
+        return None, "invalid_json"
+    try:
+        timestamp = data["photoTakenTime"]["timestamp"]
+    except KeyError:
+        return None, "missing_photo_taken_timestamp"
+    except TypeError:
+        return None, "invalid_photo_taken_timestamp"
+    try:
+        return datetime.fromtimestamp(int(timestamp), zone).date(), None
+    except (OSError, ValueError, TypeError, OverflowError):
+        return None, "invalid_photo_taken_timestamp"
+
+
+def exif_capture_date(path):
+    if path.suffix.lower() not in PHOTO_EXTENSIONS:
+        return None, "embedded_video_date_not_checked"
+    if Image is None:
+        return None, "pillow_unavailable"
+    try:
+        with Image.open(path) as img:
+            exif = img.getexif()
+            original = exif.get_ifd(34665)
+            captured = original.get(36867) or exif.get(36867)
+    except (OSError, ValueError, TypeError, SyntaxError):
+        return None, "image_or_exif_unreadable"
+    if not captured:
+        return None, "missing_datetime_original" if exif else "missing_exif"
+    try:
+        return datetime.strptime(captured, "%Y:%m:%d %H:%M:%S").date(), None
+    except (ValueError, TypeError):
+        return None, "invalid_datetime_original"
+
+
+def capture_date(path, zone, diagnostics=None):
     for suffix in (".supplemental-metadata.json", ".json"):
-        try:
-            sidecar = path.with_name(path.name + suffix)
-            data = json.loads(sidecar.read_text(encoding="utf-8"))
-            return datetime.fromtimestamp(int(data["photoTakenTime"]["timestamp"]), zone).date()
-        except (OSError, ValueError, KeyError, TypeError, OverflowError):
-            continue
-    if Image and path.suffix.lower() in PHOTO_EXTENSIONS:
-        try:
-            with Image.open(path) as img:
-                exif = img.getexif()
-                original = exif.get_ifd(34665)
-                captured = original.get(36867) or exif.get(36867)
-                if captured:
-                    return datetime.strptime(captured, "%Y:%m:%d %H:%M:%S").date()
-        except (OSError, ValueError, TypeError, SyntaxError):
-            pass
-    return None
+        sidecar = path.with_name(path.name + suffix)
+        day, reason = sidecar_capture_date(sidecar, zone)
+        if day is not None:
+            return day
+        if diagnostics is not None:
+            diagnostics[suffix] = reason
+    day, reason = exif_capture_date(path)
+    if diagnostics is not None and reason is not None:
+        diagnostics["exif"] = reason
+    return day
 
 
 def video_seconds(path, ffprobe):
@@ -63,7 +98,7 @@ def video_seconds(path, ffprobe):
         return None
 
 
-def summarize(root, year, through, zone, ffprobe, daycare_marker):
+def summarize(root, year, through, zone, ffprobe, daycare_marker, undated_files=None):
     start = date(year, 1, 1)
     groups = {}
     scanned = 0
@@ -77,14 +112,22 @@ def summarize(root, year, through, zone, ffprobe, daycare_marker):
             fingerprint = by_content(path)
             kind = "photo" if extension in PHOTO_EXTENSIONS else "video"
             group = groups.get(fingerprint)
-            day = capture_date(path, zone)
+            diagnostics = {} if undated_files is not None else None
+            day = capture_date(path, zone, diagnostics)
             daycare = kind == "photo" and daycare_marker in path.name.lower()
             if group is None:
-                groups[fingerprint] = {"path": path, "kind": kind, "days": {day} if day else set(), "daycare": daycare}
+                group = {"path": path, "kind": kind, "days": {day} if day else set(), "daycare": daycare}
+                groups[fingerprint] = group
             else:
                 if day:
                     group["days"].add(day)
                 group["daycare"] |= daycare
+            if day is None and diagnostics is not None:
+                group.setdefault("undated_files", []).append({
+                    "path": path.relative_to(root).as_posix(),
+                    "kind": kind,
+                    "dateChecks": diagnostics,
+                })
             if scanned % 1000 == 0:
                 print(f"Scanned {scanned:,} media files", file=sys.stderr)
 
@@ -95,6 +138,11 @@ def summarize(root, year, through, zone, ffprobe, daycare_marker):
         days = item["days"]
         if len(days) != 1:
             totals["dateConflicts" if days else "undatedMedia"] += 1
+            if not days and undated_files is not None:
+                copies = sorted(item["undated_files"], key=lambda record: record["path"])
+                for duplicate in copies[1:]:
+                    duplicate["duplicateOf"] = copies[0]["path"]
+                undated_files.extend(copies)
             continue
         day = next(iter(days))
         if not start <= day <= through:
@@ -128,6 +176,18 @@ def summarize(root, year, through, zone, ffprobe, daycare_marker):
     }
 
 
+def write_json(path, data):
+    stream = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False)
+    temporary = Path(stream.name)
+    try:
+        with stream:
+            json.dump(data, stream, indent=2)
+            stream.write("\n")
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("export", type=Path, help="Directory containing extracted Takeout media and sidecars")
@@ -136,20 +196,26 @@ def main():
     parser.add_argument("--timezone", default="America/Los_Angeles")
     parser.add_argument("--through", type=date.fromisoformat)
     parser.add_argument("--daycare-marker", default="onecore")
+    parser.add_argument("--undated-report", type=Path, help="Optional private JSON report of undated files and date checks")
     args = parser.parse_args()
     if not args.export.is_dir():
         parser.error("export must be an extracted directory")
+    if args.undated_report is not None and args.undated_report.resolve() == args.output.resolve():
+        parser.error("--undated-report must use a different path from the aggregate output")
     zone = ZoneInfo(args.timezone)
     today = datetime.now(zone).date()
     through = args.through or min(today, date(args.year, 12, 31))
     if not date(args.year, 1, 1) <= through <= date(args.year, 12, 31):
         parser.error("through must fall in the selected year")
-    output = summarize(args.export, args.year, through, zone, shutil.which("ffprobe"), args.daycare_marker.lower())
-    temporary = args.output.with_suffix(args.output.suffix + ".tmp")
-    with open(temporary, "w", opener=lambda filename, flags: os.open(filename, flags, 0o600)) as stream:
-        json.dump(output, stream, indent=2)
-        stream.write("\n")
-    os.replace(temporary, args.output)
+    undated_files = [] if args.undated_report is not None else None
+    output = summarize(args.export, args.year, through, zone, shutil.which("ffprobe"),
+                       args.daycare_marker.lower(), undated_files)
+    if args.undated_report is not None:
+        write_json(args.undated_report, {
+            "undatedMedia": output["undatedMedia"],
+            "files": sorted(undated_files, key=lambda record: record["path"]),
+        })
+    write_json(args.output, output)
 
 
 if __name__ == "__main__":

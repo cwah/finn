@@ -4,19 +4,21 @@ Finn Unwrapped is a private, mobile-first year-in-review. This document records 
 
 ## How the story is told
 
-The reel follows chapters about arrival, family and photography, adventures, food, daily rhythm, caregiving, and milestones. Grouping related scenes makes it easier to follow the story. A first-food quiz leads into food rankings, and a busiest-day clock sits alongside the broader diaper recap.
+The reel follows chapters about arrival, family and photography, adventures, food, daily rhythm, caregiving, and milestones. Grouping related scenes makes it easier to follow the story. A first-food quiz leads into food rankings. The demo moves the busiest camera day, first-flight destination, food variety, and busiest diaper day into collectibles. The daycare camera roll and separate feeding recap are hidden in the demo so those chapters move more quickly.
 
-Each main scene gives the viewer something specific to discover. Travel miles get a route map because the route gives the distance context. A local-time clock makes daily rhythms easier to explore by month. Sleep quizzes work for memorable extremes, while a trend chart shows how overnight feeding changes over time. Familiar comparisons make cumulative durations, distances, and amounts easier to picture. The receipt and collectibles bring selected highlights back at the end.
+Each main scene gives the viewer something specific to discover. Travel miles get a route map on a cloud backdrop, and a local-time clock makes daily rhythms easier to explore by month. The longest nap uses a flip clock that starts slowing about three quarters of the way to the final duration. The overnight feed chart shows change over time. The pumping scene uses the share of elapsed hours since the start of the edition year to put recorded pumping time in context. The bottle scene and card transition from a bottle to a seal to make the milk-volume analogy visible. Reduced-motion mode shows both illustrations together. The receipt and collectibles bring selected highlights back at the end.
 
 The reel uses chapter-specific colors, original iridescent illustrations, and recurring background shapes that carry across adjacent scenes. Layout follows the content. The birth scene uses a letterboard, the gallery uses a pannable wall with frames sized to the artwork, and the collectibles use a browsable stack. Swipe, keyboard, and visible controls provide ways to navigate, and reduced-motion preferences limit animation. Numeric quiz choices stay sorted for easy comparison. The record-side quiz uses the natural choices for that question.
 
 Film grain and haze belong to the scene background so text, artwork, and controls stay crisp. Collectibles also have a separate grain layer clipped to each card. The texture moves with the card as it flips or slides, giving each card a printed finish.
 
+Chapter tiles crop square artwork within their bounds as the layout changes. Keeping the source proportions prevents illustrations from stretching on wider screens.
+
 ## How the evidence is gathered
 
 | Source | Automated processing | Manual review |
 | --- | --- | --- |
-| Care logs via Finn MCP | Aggregate timestamped sleep, feeding, diaper, and pumping records at a snapshot cutoff. Normalize food labels and count distinct meals when ranking foods. | Review coverage and confirm how logging habits changed. Define what counts as a nap, an overnight feed, or active nursing. |
+| Care logs via Finn MCP | Aggregate timestamped sleep, feeding, diaper, and pumping records at a snapshot cutoff. Normalize food labels and count distinct meals when ranking foods. Retrieve measurements from the first growth entry on the birth day. | Review coverage and confirm how logging habits changed. Define what counts as a nap, an overnight feed, or active nursing. Confirm separately that the growth entry timestamp matches the birth time. |
 | TripIt calendar export | Parse trip headers, exclude cancellations, separate completed and future trips, and calculate distances from confirmed flown segments. | Verify which trips the child joined, which segments were flown, and any trips missing from the calendar. |
 | Local media export | Scan a curated folder in place. Deduplicate exact file copies and read capture dates from sidecars or embedded metadata. Read video duration when the tools and metadata are available. | Review the folder’s scope, resolve questionable dates, and verify who appears, who took the media, and which footage belongs in the subject-specific runtime. |
 | Finnbook and family input | Sort selected milestone entries by event date and display them in sequence. | Confirm the event date, choose milestones relevant to the story, and explicitly mark family-supplied additions. |
@@ -24,9 +26,9 @@ Film grain and haze belong to the scene background so text, artwork, and control
 
 ## How incomplete records are handled
 
-- **Coverage comes with the figure.** Use the edition’s local calendar for daily and monthly groupings, account for daylight saving in rhythm calculations, and use the relevant denominator for rates and percentages. Preserve how many sessions contribute to each pumping total since a session may have volume, duration, or both. Flag missing or conflicting media dates separately from dated counts.
+- **Coverage comes with the figure.** Use the edition’s local calendar for daily and monthly groupings, account for daylight saving in rhythm calculations, and use the relevant denominator for rates and percentages. Preserve how many sessions contribute to each pumping total since a session may have volume, duration, or both. Flag missing or conflicting media dates separately from dated counts. An opt-in local report lists date checks and relative paths for undated files, including duplicate copies. The aggregate format omits filenames.
 - **Unknown values stay visible as unknown when the scene calls for them.** Photo attribution and subject-specific runtime can appear as pending. Verified zeroes can appear as zero. A group image can count toward several people featured, while each file can have at most one credited photographer. Demo fixtures are labeled as test data.
-- **Estimates are labeled where they appear.** When home diaper logging changed, the reel kept the logged baseline and estimated missing wet-only changes for complete days after the cutoff using separate weekday and weekend assumptions. The receipt carries the estimate label. The busiest-day clock uses recorded timestamps, including when several days share the peak.
+- **Estimates are labeled where they appear.** When home diaper logging changed, the reel kept the logged baseline and estimated missing wet-only changes for complete days after the cutoff using separate weekday and weekend assumptions. The receipt and daily average carry the estimate label. The diaper collectible gives one recorded peak date, its logged count, and the estimated daily average to put the peak in context.
 - **Travel status controls inclusion.** Only completed trips count toward the completed total, and only confirmed flown segments contribute air miles. Road trips can contribute destinations. Upcoming and in-progress travel stay separate.
 
 ## Why this stack

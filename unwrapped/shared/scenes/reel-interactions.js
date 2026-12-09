@@ -319,9 +319,7 @@ function sequenceControls(panel, count, label, interval, render) {
   return controls;
 }
 
-export function diaperFlipClock(times) {
-  const panel = element("div");
-  panel.className = "diaper-clock";
+function flipClock() {
   const clock = element("div");
   clock.className = "flip-clock";
   clock.setAttribute("aria-hidden", "true");
@@ -330,17 +328,9 @@ export function diaperFlipClock(times) {
     tile.className = "flip-digit";
     return tile;
   });
-  const meridiem = element("span");
-  meridiem.className = "flip-meridiem";
-  clock.append(tiles[0], tiles[1], element("span", ":"), tiles[2], tiles[3], meridiem);
-  const status = element("p");
-  status.className = "diaper-clock-status";
-  status.setAttribute("role", "status");
-  const controls = sequenceControls(panel, times.length, "clock", 1800, (index, animate) => {
-    const [hours, minutes] = times[index].split(":");
-    const hour = Number(hours) % 12 || 12;
-    const suffix = Number(hours) < 12 ? "AM" : "PM";
-    const digits = String(hour).padStart(2, "0") + minutes;
+  clock.append(tiles[0], tiles[1], element("span", ":"), tiles[2], tiles[3]);
+  function show(hours, minutes, animate) {
+    const digits = String(hours).padStart(2, "0") + String(minutes).padStart(2, "0");
     tiles.forEach((tile, offset) => {
       const before = tile.dataset.digit;
       const digit = digits[offset];
@@ -358,10 +348,86 @@ export function diaperFlipClock(times) {
         }
       }
     });
-    meridiem.textContent = suffix;
-    status.textContent = "Change " + (index + 1) + " of " + times.length + " · " + hour + ":" + minutes + " " + suffix;
+  }
+  return { clock, show };
+}
+
+export function napFlipClock(total, date) {
+  const panel = element("div");
+  panel.className = "nap-clock";
+  panel.dataset.sceneInteraction = "";
+  const { clock, show } = flipClock();
+  const status = element("p");
+  status.className = "nap-clock-status";
+  status.setAttribute("role", "status");
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const slowAt = Math.min(total - 1, Math.round(total * .75));
+  const fastStep = Math.max(1, Math.ceil(slowAt / 15));
+  let minutes = 0;
+  let timer;
+  let played = false;
+
+  const controls = element("div");
+  controls.className = "collectible-controls";
+  const play = button("Play nap clock", () => {
+    if (timer !== undefined) pause();
+    else start();
   });
+  controls.append(play);
   panel.append(clock, status, controls);
+
+  function render(animate) {
+    const hours = Math.floor(minutes / 60);
+    const remainder = minutes % 60;
+    show(hours, remainder, animate);
+    status.textContent = minutes === total
+      ? hours + (hours === 1 ? " hour " : " hours ") + remainder + (remainder === 1 ? " minute" : " minutes") +
+        (date ? " · " + date : "")
+      : "Hours and minutes";
+  }
+
+  function pause() {
+    clearTimeout(timer);
+    timer = undefined;
+    play.textContent = minutes === total ? "Replay nap clock" : "Play nap clock";
+  }
+
+  function tick() {
+    const slowing = Math.max(0, (minutes - slowAt) / (total - slowAt));
+    minutes = minutes < slowAt ? Math.min(slowAt, minutes + fastStep)
+      : Math.min(total, minutes + Math.max(1, Math.round(fastStep * (1 - slowing))));
+    const progress = Math.max(0, (minutes - slowAt) / (total - slowAt));
+    const pace = Math.round(85 + 570 * progress ** 2);
+    clock.style.setProperty("--flip-half", Math.floor(pace * .4) + "ms");
+    render(true);
+    if (minutes === total) pause();
+    else timer = setTimeout(tick, pace);
+  }
+
+  function start() {
+    played = true;
+    if (minutes === total) {
+      minutes = 0;
+      render(false);
+    }
+    play.textContent = "Pause nap clock";
+    timer = setTimeout(tick, 200);
+  }
+
+  function setMotion() {
+    if (motion.matches) {
+      minutes = total;
+      pause();
+    }
+    controls.hidden = motion.matches || total === 0;
+    render(false);
+  }
+  setMotion();
+  motion.addEventListener("change", setMotion);
+  new IntersectionObserver(([entry]) => {
+    if (entry.intersectionRatio < .85) pause();
+    else if (!played && !motion.matches && total > 0) start();
+  }, { threshold: .85 }).observe(panel);
   return panel;
 }
 
@@ -666,13 +732,10 @@ export function foodRanking(foods) {
   const panel = element("div");
   panel.className = "food-ranking";
   panel.dataset.sceneInteraction = "";
-  const list = element("ol");
+  const list = element("ul");
   list.className = "ranking-list";
-  let rank = 0;
-  const rows = foods.map(([name, meals], index) => {
-    if (foods[index - 1]?.[1] !== meals) rank = index + 1;
+  const rows = foods.map(([name, meals]) => {
     const row = element("li");
-    row.value = rank;
     row.append(element("span", name), element("strong", String(meals)));
     const bar = element("meter");
     bar.max = foods[0][1];

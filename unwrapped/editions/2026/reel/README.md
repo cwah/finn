@@ -10,7 +10,7 @@ The Rhythm Explorer has a month selector and a time slider that also responds to
 
 Bottle Service estimates a harp seal pup’s total nursing intake at roughly 48 L. The calculation extrapolates a mean intake of 3.7 kg/day over a typical 13-day nursing period and assumes about 1 kg/L for this comparison. [Harp seal lactation study](https://doi.org/10.1086/physzool.69.3.30164220)
 
-The diaper stack starts with the logged total. When the snapshot specifies a home wet-diaper logging cutoff, the reel adds an estimated two wet-only diapers per weekday and 4.5 per weekend day for the complete days after that cutoff. Weekdays use assumed daycare attendance. The stack assumes a folded thickness of 0.2 inches per diaper. Change of Plans uses only recorded times from a peak day.
+The diaper stack starts with the logged total. When the snapshot specifies a home wet-diaper logging cutoff, the reel adds an estimated two wet-only diapers per weekday and 4.5 per weekend day for the complete days after that cutoff. Weekdays use assumed daycare attendance. The stack assumes a folded thickness of 0.2 inches per diaper. The diaper collectible divides the total by the calendar days from birth through the diaper snapshot date for its daily average. Its peak count and date come from the log.
 
 The milestone scene uses the ignored `../data/finnbook-milestones.json` with `source` set to `Finnbook` and an `items` array of verified `date` and `title` values. Use the event date when the post identifies one and keep raw captions local. Mark milestones supplied directly by the family with `evidence: "family"`. These display alongside selected Finnbook milestone entries.
 

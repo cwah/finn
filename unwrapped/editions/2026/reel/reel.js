@@ -1,7 +1,7 @@
 import { mountReel } from "/shared/reel-player.js";
 import {
-  rhythmExplorer, collectibleCarousel, milestoneTimeline, diaperFlipClock, artworkGallery, yearReceipt, nursingRecord,
-  metricSwitcher, foodRanking, statTiles,
+  rhythmExplorer, collectibleCarousel, milestoneTimeline, artworkGallery, yearReceipt, nursingRecord,
+  metricSwitcher, foodRanking, napFlipClock, statTiles,
 } from "/shared/reel-interactions.js";
 import { flightMap, overnightTrend } from "/shared/reel-charts.js";
 import { northAmerica } from "/north-america.js";
@@ -10,6 +10,7 @@ const number = new Intl.NumberFormat("en-US");
 const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 const answerOrder = new Intl.Collator("en-US", { numeric: true });
 const percent = new Intl.NumberFormat("en-US", { style: "percent" });
+const precisePercent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
 const format = value => Number.isFinite(value) ? number.format(value) : null;
 const demo = new URLSearchParams(location.search).get("demo") === "1";
 const fixtures = demo ? await import("/demo-data.js") : null;
@@ -22,16 +23,13 @@ const dateLabel = iso => new Intl.DateTimeFormat("en-US", {
   timeZone: snapshot?.timezone ?? "America/Los_Angeles", dateStyle: "medium",
 }).format(new Date(iso));
 const calendarDate = day => dateLabel(day + "T12:00:00Z");
-const shortDate = day => calendarDate(day).replace(/, \d{4}$/, "");
-const photoScanLabel = photography?.through ? "Photo scan through " + calendarDate(photography.through) : "Photography & supporting cast";
+const photoScanLabel = "Photography & supporting cast";
 const photoAttribution = photography?.byPhotographer;
 const attributedTotal = Number.isFinite(photoAttribution?.mom) && Number.isFinite(photoAttribution?.dad)
   ? photoAttribution.mom + photoAttribution.dad : null;
 const mediaCount = value => format(value) ?? "Pending";
 const videoSeconds = photography?.finnVideoRuntimeSeconds;
-const source = sample ? "Test data" : snapshot?.asOf
-  ? "Recorded through " + dateLabel(snapshot.asOf)
-  : "Recorded snapshot";
+const source = sample ? "Test data" : "";
 
 const { food, sleep, care } = snapshot ?? {};
 const firstFood = food?.first?.split(" · ")[0];
@@ -57,38 +55,32 @@ const gardenCategories = [
 ];
 const nursingTotal = care?.nursingLeftHours + care?.nursingRightHours;
 const nursingLeft = care?.nursingLeftPercent ?? (nursingTotal > 0 ? Math.round(1000 * care.nursingLeftHours / nursingTotal) / 10 : null);
+const nursingAnswers = ["Side A · Left", "Side B · Right", "A tie"];
+const nursingWinner = nursingAnswers[nursingLeft === 50 ? 2 : nursingLeft > 50 ? 0 : 1];
+const nearlyTied = nursingLeft !== 50 && Math.abs(nursingLeft - 50) <= 1;
 const nursingHours = care?.nursingHours;
 const nursingLifeCopy = Number.isFinite(care?.nursingLifeShare)
   ? "About " + percent.format(care.nursingLifeShare) + " of Finn’s life so far." : "";
 const bottleGallons = care?.bottleLiters / 3.785411784;
 const pumping = care?.pumping;
-const pumpingMetrics = [
-  Number.isFinite(pumping?.volumeMl) && {
-    label: "Milk pumped", value: decimal.format(pumping.volumeMl / 3785.411784),
-    caption: "US gallons of milk pumped" + (pumping.sessionsWithVolume < pumping.sessions
-      ? " across " + format(pumping.sessionsWithVolume) + " sessions with a recorded volume" : ""),
-  },
-  Number.isFinite(pumping?.durationSeconds) && {
-    label: "Time pumping", value: decimal.format(pumping.durationSeconds / 3600),
-    caption: "hours pumping across " + format(pumping.sessionsWithDuration) + " timed sessions",
-  },
-].filter(Boolean);
+const yearStart = Date.parse("2026-01-01T00:00:00-08:00");
+const pumpingYearSeconds = (Date.parse(snapshot?.foodCareAsOf ?? snapshot?.asOf) - yearStart) / 1000;
+const pumpingYearShare = pumpingYearSeconds > 0 && Number.isFinite(pumping?.durationSeconds)
+  ? pumping.durationSeconds / pumpingYearSeconds : null;
 // Extrapolate the measured 3.7 kg/day over 13 nursing days and use about 1 kg/L.
 const harpSealNursingLiters = 3.7 * 13;
 const sealMilkComparison = "That’s roughly " + decimal.format(care?.bottleLiters / harpSealNursingLiters) +
   " times the milk a harp seal pup drinks before weaning.";
 const peakDiaperDates = care?.peakDiaperDates ?? [];
-const peakDiaperCopy = care?.peakDiapers == null ? "" : " Peak of " + format(care.peakDiapers) +
-  (peakDiaperDates.length ? " on " + new Intl.ListFormat("en-US").format(peakDiaperDates.map(shortDate)) + "." : " in a single day.");
-const diaperPeakDay = care?.diaperPeakDay;
-const diaperLoggingNote = care?.diaperWetLoggingChange
-  ? "Home stopped logging wet-only diapers after " + shortDate(care.diaperWetLoggingChange) + ". Daycare kept logging them." : "";
+const peakDiaperDay = care?.diaperPeakDay?.date ?? peakDiaperDates[0];
+const estimateDiapers = Boolean(care?.diaperWetLoggingChange);
 const diapersLogged = care?.diapers;
-const snapshotDay = snapshot?.asOf && new Intl.DateTimeFormat("en-CA", {
+const diaperAsOf = care?.diaperAsOf ?? snapshot?.asOf;
+const snapshotDay = diaperAsOf && new Intl.DateTimeFormat("en-CA", {
   timeZone: snapshot.timezone ?? "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit",
-}).format(new Date(snapshot.asOf));
+}).format(new Date(diaperAsOf));
 let missingWetDiapers = 0;
-if (diaperLoggingNote && snapshotDay) {
+if (estimateDiapers && snapshotDay) {
   // Count complete local calendar days. UTC keeps this date-only loop independent of DST.
   const cutoff = new Date(care.diaperWetLoggingChange + "T00:00:00Z");
   const through = new Date(snapshotDay + "T00:00:00Z");
@@ -106,6 +98,8 @@ const rhythmMonths = recordedRhythm ? rhythm.months : fixtures?.demoMonths;
 const flightDetails = Number.isFinite(tripit?.flownSegments)
   ? format(tripit.flownSegments) + " flights"
   : "";
+const firstFlightDestination = tripit?.firstFlight?.route?.split("→").at(-1).trim();
+const photoPeak = photography?.mostPhotographedDay;
 const feedingModes = [
   ["Nursing", format(care?.nursingSessions)], ["Bottles", format(care?.bottles)], ["Solids", format(food?.solidMeals)],
 ].filter(([, value]) => value != null);
@@ -119,6 +113,8 @@ const datedItems = milestones?.source === "Finnbook"
     .sort((a, b) => a.date.localeCompare(b.date))
   : [];
 const birthDate = datedItems.find(item => item.title === "Birth")?.date;
+const diaperDays = (Date.parse(snapshotDay) - Date.parse(birthDate)) / 86400000 + 1;
+const diaperAverage = diaperTotal != null && diaperDays > 0 ? decimal.format(diaperTotal / diaperDays) : null;
 const birthMeasurements = [
   ["Weight", snapshot?.birthStats?.weight], ["Length", snapshot?.birthStats?.length],
   ["Head circumference", snapshot?.birthStats?.headCircumference], ["Time", snapshot?.birthStats?.time],
@@ -127,23 +123,21 @@ const birthMeasurements = [
 const cards = [];
 if (tripit?.completedTrips != null) cards.push({
   title: "Little Voyager", art: "travel", caption: format(tripit.completedTrips) + " completed trips",
-  detail: flightDetails || "Upcoming trips are counted separately.",
+  detail: [firstFlightDestination && "First flight to " + firstFlightDestination + ".", flightDetails && flightDetails + " in total."]
+    .filter(Boolean).join(" ") || "Trips completed this year.",
+});
+if (photoPeak) cards.push({
+  title: "In Focus", art: "camera", caption: format(photoPeak.count) + " photos in one day",
+  detail: "Total photos: pending\nVideo runtime: pending",
 });
 if (firstFood) cards.push({
-  title: "Tiny Taster", art: "food", caption: food.first,
-  detail: "First food in the log.",
+  title: "Tiny Taster", art: "food",
+  caption: Number.isFinite(food.namedLabels) ? format(food.namedLabels) + " different foods tried" : food.first,
+  detail: "First food: " + food.first + ".",
 });
 if (longest) cards.push({
   title: "Moon Chaser", art: "sleep", caption: sleep.longest,
   detail: "Longest recorded sleep.",
-});
-if (tripit?.greatCircleMiles != null) cards.push({
-  title: "Frequent Flyer", art: "travel", caption: format(tripit.greatCircleMiles) + " miles in the air",
-  detail: flightDetails + " through this snapshot.",
-});
-if (napMinutes != null) cards.push({
-  title: "Nap Champion", art: "sleep", caption: duration(napMinutes),
-  detail: "Longest recorded nap within the 9 a.m. to 7 p.m. window.",
 });
 if (food?.mostNamedFoodsMeal) cards.push({
   title: "Little Explorer", art: "star", caption: format(food.mostNamedFoodsMeal.count) + " foods in one meal",
@@ -153,13 +147,16 @@ if (Number.isFinite(nursingHours)) cards.push({
   title: "Hours with Mom", art: "mom", caption: decimal.format(nursingHours) + " hours of active nursing",
   detail: nursingLifeCopy || "All the recorded active nursing time.",
 });
-if (care?.peakDiapers != null || (care?.diapers != null && !diaperLoggingNote)) cards.push({
-  title: "Quick Change", art: "hello", caption: care.peakDiapers != null
-    ? format(care.peakDiapers) + " changes on a peak day" : format(care.diapers) + " logged diaper changes",
-  detail: diaperLoggingNote || "From the diaper log.",
+if (care?.peakDiapers != null || (care?.diapers != null && !estimateDiapers)) cards.push({
+  title: "Diaper Duty", art: "hello", caption: care.peakDiapers != null
+    ? format(care.peakDiapers) + " diaper changes on a peak day" : format(care.diapers) + " logged diaper changes",
+  detail: [
+    peakDiaperDay && "Peak day: " + calendarDate(peakDiaperDay) + ".",
+    diaperAverage && (estimateDiapers ? "Estimated average: " : "Average: ") + diaperAverage + " changes per day.",
+  ].filter(Boolean).join("\n") || "From the diaper log.",
 });
 if (Number.isFinite(bottleGallons)) cards.push({
-  title: "Bottle Service", art: "seal", caption: decimal.format(bottleGallons) + " US gallons logged in bottles",
+  title: "Bottle Service", art: "bottle", caption: decimal.format(bottleGallons) + " US gallons of milk Finn drank from bottles",
   detail: sealMilkComparison,
 });
 const artworkCount = artwork?.source === "FinnArt"
@@ -170,7 +167,7 @@ if (artworkCount > 0) cards.push({
 });
 const receiptRows = [
   ["Sleep", sleep?.hours, "h"], ["Feeds", care?.feeds, ""], ["Nursing", nursingHours, "h"],
-  [diaperLoggingNote ? "Estimated diaper changes" : "Logged diaper changes", diaperTotal, ""],
+  [estimateDiapers ? "Estimated diaper changes" : "Logged diaper changes", diaperTotal, ""],
   ["Solids meals", food?.solidMeals, ""],
   ["Completed trips", tripit?.completedTrips, ""],
 ].filter(([, value]) => Number.isFinite(value))
@@ -212,10 +209,10 @@ addChapter("Everybody loves Finn", "coral", "star", "rose", [
       ...(photography.videos > 0 ? [["Dated videos", format(photography.videos)]] : []),
     ]) : undefined,
   },
-  photography?.mostPhotographedDay && {
+  !demo && photoPeak && {
     id: "photo-peak", kind: "stamp-stat", heading: "The busiest|camera day.",
-    value: format(photography.mostPhotographedDay.count), copy: "photos taken on the busiest recorded day",
-    label: new Intl.ListFormat("en-US").format(photography.mostPhotographedDay.dates.map(calendarDate)),
+    value: format(photoPeak.count), copy: "photos taken on the busiest recorded day",
+    label: new Intl.ListFormat("en-US").format(photoPeak.dates.map(calendarDate)),
   },
   {
     id: "photo-company", kind: "plate-scene photo-breakdown", heading: "In the|frame.",
@@ -246,7 +243,7 @@ addChapter("Everybody loves Finn", "coral", "star", "rose", [
     interaction: !Number.isFinite(videoSeconds) && Number.isFinite(photography?.videoRuntimeSeconds)
       ? () => statTiles([["Exported video runtime", runtime(photography.videoRuntimeSeconds)]]) : undefined,
   },
-  photography?.daycarePhotos > 0 && {
+  !demo && photography?.daycarePhotos > 0 && {
     id: "daycare-photos", kind: "stamp-stat", heading: "The daycare|camera roll.",
     label: photoScanLabel,
     value: format(photography.daycarePhotos), copy: "photos identified by the daycare filename marker",
@@ -260,12 +257,12 @@ addChapter("Little legs, big adventures", "periwinkle", "travel", "blue", [
     value: format(tripit.completedTrips), copy: "completed trips",
   },
   flightDetails && {
-    id: "flight-miles", kind: "map-scene",
+    id: "flight-miles", kind: "map-scene", backdrop: "clouds",
     heading: "Miles in|the air.", value: format(tripit.greatCircleMiles),
     copy: "miles across " + flightDetails + " · " + Math.round(tripit.greatCircleMiles / 24901 * 100) + "% of the way around Earth",
     interaction: tripit.map?.routes?.length ? () => flightMap(tripit.map, northAmerica) : undefined,
   },
-  tripit?.firstFlight && {
+  !demo && tripit?.firstFlight && {
     id: "first-flight", kind: "split-stat", backdrop: "clouds",
     heading: "First logged|takeoff.", label: dateLabel(tripit.firstFlight.date + "T12:00:00Z"),
     copy: tripit.firstFlight.route,
@@ -287,7 +284,7 @@ addChapter("A taste of everything", "lime", "food", "green", [
     heading: "On repeat.", copy: "Foods logged in the most meals.",
     interaction: () => foodRanking(food.topFoods.map(([name, meals]) => [foodLabel(name), meals])),
   },
-  food?.namedLabels != null && {
+  !demo && food?.namedLabels != null && {
     id: "food-passport", kind: "stamp-stat",
     heading: "A taste of|everything.", value: format(food.namedLabels), copy: "different named foods in the log",
   },
@@ -311,7 +308,7 @@ addChapter("A taste of everything", "lime", "food", "green", [
     copy: "A few unexpected foods from the log.",
     interaction: () => statTiles(food.adventureFoods.map(name => [foodLabel(name), ""])),
   },
-  food?.mostNamedFoodsMeal && {
+  !demo && food?.mostNamedFoodsMeal && {
     id: "food-mixed-meal", kind: "plate-scene",
     heading: "A very full|plate.", copy: format(food.mostNamedFoodsMeal.count) + " named foods in one logged meal.",
     interaction: () => statTiles(food.mostNamedFoodsMeal.foods.map(name => [foodLabel(name), ""])),
@@ -343,15 +340,10 @@ addChapter("Around the Clock", "periwinkle", "sleep", "midnight", [
     ], 1),
   },
   napMinutes != null && {
-    id: "longest-nap", kind: "question",
-    heading: "How long was|Finn’s longest nap?", label: sample ? source : "The long nap",
+    id: "longest-nap", kind: "comparison-scene",
+    heading: "Finn’s|longest nap.",
     copy: "Counting naps that started and ended between 9 a.m. and 7 p.m.",
-    quiz: {
-      answers: [napMinutes > 49 ? napMinutes - 49 : napMinutes + 19, napMinutes, napMinutes + 47, napMinutes + 74]
-        .sort((a, b) => a - b).map(duration),
-      correct: duration(napMinutes),
-      explanation: napDate ? "Finn took that nap on " + calendarDate(napDate) + "." : undefined,
-    },
+    interaction: () => napFlipClock(napMinutes, napDate ? calendarDate(napDate) : null),
   },
   sleep?.overnightByMonth?.length && {
     id: "overnight", kind: "night-scene", art: "sleep",
@@ -378,8 +370,10 @@ addChapter("Made with Love", "coral", "care", "burgundy", [
     id: "nursing", kind: "question nursing-quiz",
     heading: "Side A|or Side B?", copy: "Which side logged more active nursing time?",
     quiz: {
-      answers: ["Side A · Left", "Side B · Right", "A tie"],
-      correct: nursingLeft === 50 ? "A tie" : nursingLeft > 50 ? "Side A · Left" : "Side B · Right",
+      answers: nursingAnswers,
+      correct: nursingWinner,
+      alsoCorrect: nearlyTied ? ["A tie"] : [],
+      explanation: nearlyTied ? "It was within one percentage point of an even split." : undefined,
       visual: nursingRecord(nursingLeft, care),
     },
   },
@@ -389,56 +383,29 @@ addChapter("Made with Love", "coral", "care", "burgundy", [
     value: decimal.format(nursingHours),
     copy: "hours of active nursing time." + (nursingLifeCopy ? " " + nursingLifeCopy : ""),
   },
-  pumpingMetrics.length && {
+  Number.isFinite(pumpingYearShare) && {
     id: "pumping", kind: "comparison-scene",
     heading: "Milk in|the making.",
     graphic: "/theme/breast-pump.webp",
-    copy: format(pumping.sessions) + " logged pumping sessions",
-    interaction: () => metricSwitcher(pumpingMetrics),
+    value: precisePercent.format(pumpingYearShare),
+    copy: "of Mom’s year so far spent pumping.",
   },
-  care?.feeds != null && {
+  !demo && care?.feeds != null && {
     id: "feed-mix", kind: "interactive-scene",
     heading: "Feeding|recap.",
-    interaction: () => yearReceipt([["Logged feeds", format(care.feeds)], ...feedingModes], snapshot?.asOf ? dateLabel(snapshot.asOf) : null,
+    interaction: () => yearReceipt([["Logged feeds", format(care.feeds)], ...feedingModes], null,
       { title: "On the Menu", shareScene: "feed-mix" }),
   },
   Number.isFinite(bottleGallons) && {
-    id: "bottles", kind: "split-stat", art: "seal",
+    id: "bottles", kind: "split-stat", art: "bottle",
     heading: "Bottle|service.", value: decimal.format(bottleGallons),
-    copy: "US gallons logged in bottles. " + sealMilkComparison,
+    copy: "US gallons of milk Finn drank from bottles. " + sealMilkComparison,
   },
   diaperTotal > 0 && {
     id: "diaper-stack", kind: "comparison-scene diaper-stack-scene",
     heading: "The diaper|stack.", value: format(diaperTotal),
-    copy: (diaperLoggingNote ? "diapers Finn went through (estimated)." : "diapers Finn went through (logged).") +
+    copy: (estimateDiapers ? "diapers Finn went through (estimated)." : "diapers Finn went through (logged).") +
       " Stacked flat, they’d be roughly " + format(diaperStackFeet) + diaperStackComparison,
-    interaction: () => {
-      const details = document.createElement("p");
-      details.className = "diaper-stack-method";
-      details.textContent = "Assumes 0.2 inches per folded diaper." + (diaperLoggingNote ? " " +
-        format(diapersLogged) + " logged, plus an estimate for wet-only changes at home after " +
-        shortDate(care.diaperWetLoggingChange) + ". The estimate assumes weekday daycare attendance." : "");
-      return details;
-    },
-  },
-  diaperPeakDay?.times?.length ? {
-    id: "care", kind: "interactive-scene diaper-day-scene",
-    heading: "Change|of plans.", label: calendarDate(diaperPeakDay.date),
-    copy: format(diaperPeakDay.times.length) + " logged changes on a day tied for the busiest.",
-    interaction: () => {
-      const panel = diaperFlipClock(diaperPeakDay.times);
-      if (diaperLoggingNote) {
-        const note = document.createElement("p");
-        note.className = "diaper-coverage";
-        note.textContent = diaperLoggingNote;
-        panel.append(note);
-      }
-      return panel;
-    },
-  } : care?.diapers != null && {
-    id: "care", kind: "comparison-scene",
-    heading: "Change|of plans.", value: diaperLoggingNote ? null : format(care.diapers),
-    copy: diaperLoggingNote || ("logged diaper changes." + peakDiaperCopy),
   },
 ]);
 
@@ -460,7 +427,7 @@ addChapter("Look at you now", "periwinkle", "star", "violet", [
   receiptRows.length && {
     id: "receipt", kind: "interactive-scene",
     heading: "The year,|itemized.", accent: "lime",
-    interaction: () => yearReceipt(receiptRows, snapshot?.asOf ? dateLabel(snapshot.asOf) : null,
+    interaction: () => yearReceipt(receiptRows, null,
       { shareScene: "receipt", copyReceipt: true }),
   },
 ]);

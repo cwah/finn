@@ -5,13 +5,14 @@ function element(tag, className, text) {
   return result;
 }
 
-function makeQuiz({ answers, correct, explanation, visual }) {
+function makeQuiz({ answers, correct, alsoCorrect = [], explanation, visual }) {
   const quiz = element("div", "scene-quiz");
   quiz.dataset.sceneInteraction = "";
   const choices = element("div", "quiz-answers");
   const result = element("p", "quiz-feedback");
   result.setAttribute("role", "status");
   if (visual) quiz.append(visual.node);
+  const accepted = new Set([correct, ...alsoCorrect]);
 
   for (const option of answers) {
     const answer = element("button", "answer", option);
@@ -22,10 +23,10 @@ function makeQuiz({ answers, correct, explanation, visual }) {
       quiz.classList.add("answered");
       answer.setAttribute("aria-pressed", "true");
       for (const choice of choices.children) {
-        choice.classList.toggle("correct-answer", choice.textContent === correct);
+        choice.classList.toggle("correct-answer", accepted.has(choice.textContent));
         choice.setAttribute("aria-disabled", "true");
       }
-      result.textContent = (option === correct ? "That’s right. " : "Answer: " + correct + ". ") + (explanation ?? "");
+      result.textContent = (accepted.has(option) ? "That’s right. " : "Answer: " + correct + ". ") + (explanation ?? "");
       visual?.reveal();
     });
     choices.append(answer);
