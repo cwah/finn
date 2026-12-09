@@ -30,6 +30,7 @@ ASSETS = {
     "/theme/little-artist.webp": (THEME / "little-artist.webp", "image/webp"),
     "/theme/gallery-oak.webp": (THEME / "gallery-oak.webp", "image/webp"),
     "/theme/vintage-film-camera.webp": (THEME / "vintage-film-camera.webp", "image/webp"),
+    "/theme/collectible-film-camera.webp": (THEME / "collectible-film-camera.webp", "image/webp"),
     "/theme/first-takeoff-clouds.webp": (THEME / "first-takeoff-clouds.webp", "image/webp"),
 }
 for font in ("anton", "special-gothic-expanded-one", "dm-sans"):

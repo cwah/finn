@@ -69,12 +69,19 @@ export function rhythmExplorer(months, { demo = false } = {}) {
   panel.dataset.sceneInteraction = "";
   let selectedMonth = demo ? 0 : months.length - 1;
   let selectedBin = 24;
+  let handPosition = selectedBin;
+  let pointerId = null;
+  let pendingHand = handPosition;
+  let frame = 0;
 
   const chart = element("canvas");
   chart.width = 640;
   chart.height = 640;
-  chart.setAttribute("role", "img");
-  chart.setAttribute("aria-label", "24-hour clock, midnight at the top, then 6 AM, noon and 6 PM clockwise. Use the time slider to inspect values.");
+  chart.tabIndex = 0;
+  chart.setAttribute("role", "slider");
+  chart.setAttribute("aria-label", "Time of day on a 24-hour clock");
+  chart.setAttribute("aria-valuemin", "0");
+  chart.setAttribute("aria-valuemax", String(BINS - 1));
 
   const legend = element("ul");
   legend.className = "rhythm-legend";
@@ -98,14 +105,7 @@ export function rhythmExplorer(months, { demo = false } = {}) {
   const monthLabel = element("label", "Month");
   monthLabel.append(month);
 
-  const time = element("input");
-  time.type = "range";
-  time.min = 0;
-  time.max = BINS - 1;
-  time.value = selectedBin;
-  const timeLabelElement = element("label", "Time of day");
-  timeLabelElement.append(time);
-  controls.append(monthLabel, timeLabelElement);
+  controls.append(monthLabel);
 
   const timeValue = element("strong");
   timeValue.className = "rhythm-time";
@@ -128,8 +128,8 @@ export function rhythmExplorer(months, { demo = false } = {}) {
     const bins = months[selectedMonth].bins;
     const bin = bins[selectedBin];
     const label = timeLabel(selectedBin);
-    time.setAttribute("aria-valuetext", label);
-    time.value = selectedBin;
+    chart.setAttribute("aria-valuetext", label);
+    chart.setAttribute("aria-valuenow", String(selectedBin));
     timeValue.textContent = label;
     if (demo) {
       readout.textContent = bin.observedDays
@@ -141,25 +141,61 @@ export function rhythmExplorer(months, { demo = false } = {}) {
         : "No sleep coverage";
       readout.textContent = label + " · " + sleep + " · " + bin.milk + " milk, " + bin.solids + " solids";
     }
-    drawClock(chart, bins, selectedBin);
+    drawClock(chart, bins, handPosition);
   }
 
   month.addEventListener("change", () => {
     selectedMonth = Number(month.value);
     update();
   });
-  time.addEventListener("input", () => {
-    selectedBin = Number(time.value);
-    update();
-  });
-  chart.addEventListener("click", event => {
+  function clockPoint(event) {
     const rect = chart.getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width - 0.5;
     const y = (event.clientY - rect.top) / rect.height - 0.5;
-    const radius = Math.hypot(x, y);
+    return { radius: Math.hypot(x, y), position: ((Math.atan2(y, x) - ANGLE_ORIGIN) / SLICE + BINS) % BINS };
+  }
+
+  function moveHand(position) {
+    pendingHand = position;
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      handPosition = pendingHand;
+      const bin = Math.round(handPosition) % BINS;
+      if (bin === selectedBin) {
+        drawClock(chart, months[selectedMonth].bins, handPosition);
+        return;
+      }
+      selectedBin = bin;
+      update();
+    });
+  }
+
+  chart.addEventListener("pointerdown", event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    const { radius, position } = clockPoint(event);
     if (radius < 0.18 || radius > 0.405) return;
-    const angle = Math.atan2(y, x) - ANGLE_ORIGIN;
-    selectedBin = (Math.round(angle / SLICE) + BINS) % BINS;
+    pointerId = event.pointerId;
+    chart.setPointerCapture(pointerId);
+    chart.classList.add("sweeping");
+    moveHand(position);
+  });
+  chart.addEventListener("pointermove", event => {
+    if (event.pointerId !== pointerId) return;
+    const { radius, position } = clockPoint(event);
+    if (radius >= 0.1) moveHand(position);
+  });
+  chart.addEventListener("lostpointercapture", () => {
+    pointerId = null;
+    chart.classList.remove("sweeping");
+  });
+  chart.addEventListener("keydown", event => {
+    const moves = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -4, PageUp: 4,
+      Home: -BINS, End: BINS };
+    if (!Object.hasOwn(moves, event.key)) return;
+    event.preventDefault();
+    selectedBin = Math.max(0, Math.min(BINS - 1, selectedBin + moves[event.key]));
+    handPosition = selectedBin;
     update();
   });
   update();

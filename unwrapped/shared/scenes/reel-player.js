@@ -62,7 +62,15 @@ function makeScene(scene) {
     graphic.alt = "";
     graphic.loading = "lazy";
     graphic.width = graphic.height = 512;
-    copy.append(graphic);
+    if (scene.graphicEffect === "film-reels") {
+      const camera = element("div", "scene-graphic film-camera");
+      graphic.className = "";
+      camera.style.setProperty("--camera-image", `url("${scene.graphic}")`);
+      camera.append(graphic, element("span", "film-reel film-reel-left"), element("span", "film-reel film-reel-right"));
+      copy.append(camera);
+    } else {
+      copy.append(graphic);
+    }
   }
   if (scene.value != null) copy.append(element("p", "stat-value", scene.value));
   if (scene.copy) copy.append(element("p", "scene-description", scene.copy));

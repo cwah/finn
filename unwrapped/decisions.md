@@ -6,11 +6,19 @@ Finn Unwrapped is a private, mobile-first year-in-review. This document records 
 
 The reel follows chapters about arrival, family and photography, adventures, food, daily rhythm, caregiving, and milestones. Grouping related scenes makes it easier to follow the story. A first-food quiz leads into food rankings. The demo moves the busiest camera day, first-flight destination, food variety, and busiest diaper day into collectibles. The daycare camera roll and separate feeding recap are hidden in the demo so those chapters move more quickly.
 
-Each main scene gives the viewer something specific to discover. Travel miles get a route map on a cloud backdrop, and a local-time clock makes daily rhythms easier to explore by month. The longest nap uses a flip clock that starts slowing about three quarters of the way to the final duration. The overnight feed chart shows change over time. The pumping scene uses the share of elapsed hours since the start of the edition year to put recorded pumping time in context. The bottle scene and card transition from a bottle to a seal to make the milk-volume analogy visible. Reduced-motion mode shows both illustrations together. The receipt and collectibles bring selected highlights back at the end.
+Travel miles get a route map on a cloud backdrop. The receipt and collectibles bring selected highlights back at the end. The overnight feed chart sits in the caregiving chapter and uses its coral palette.
+
+Learning to Sleep charts the monthly median of each night’s longest continuous stretch. It uses a consistent overnight window and merges overlapping or touching records while preserving gaps. Nights without logged sleep and incomplete overnight windows stay out of the calculation. This shows how a typical long stretch changes over time. The longest nap has its own flip clock that starts slowing about three quarters of the way to the final duration.
+
+A Day on Repeat lets viewers sweep directly around the clock by touch or mouse, with arrow keys available when the clock has focus. The hand moves continuously while the readout follows the nearest recorded quarter-hour bin. Keeping the control on the clock makes the time and the highlighted rings easier to read together.
+
+Milk in the Making uses one switcher for recorded hours, equivalent days, and pumped volume in US gallons. The views keep time and volume easy to compare without crowding the scene. Pumped volume comes from pumping sessions. Bottle Service uses the volume logged as fed.
 
 The reel uses chapter-specific colors, original iridescent illustrations, and recurring background shapes that carry across adjacent scenes. Layout follows the content. The birth scene uses a letterboard, the gallery uses a pannable wall with frames sized to the artwork, and the collectibles use a browsable stack. Swipe, keyboard, and visible controls provide ways to navigate, and reduced-motion preferences limit animation. Numeric quiz choices stay sorted for easy comparison. The record-side quiz uses the natural choices for that question.
 
 Film grain and haze belong to the scene background so text, artwork, and controls stay crisp. Collectibles also have a separate grain layer clipped to each card. The texture moves with the card as it flips or slides, giving each card a printed finish.
+
+Illustrations follow the story each scene tells. All That Sleep Adds Up uses the moon. Bottle Service uses a larger seal placed slightly right of center to recall the milk-volume comparison, and its collectible uses the original foil bottle. In Focus uses a vintage still camera to represent photography. Finn in Motion uses the pink movie camera, with only its two reels rotating in opposite directions. The camera stays static in reduced-motion mode. Feathered edges blend artwork from the illustration sheet into the background and hide the tile boundaries.
 
 Chapter tiles crop square artwork within their bounds as the layout changes. Keeping the source proportions prevents illustrations from stretching on wider screens.
 

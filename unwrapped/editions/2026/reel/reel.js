@@ -3,14 +3,13 @@ import {
   rhythmExplorer, collectibleCarousel, milestoneTimeline, artworkGallery, yearReceipt, nursingRecord,
   metricSwitcher, foodRanking, napFlipClock, statTiles,
 } from "/shared/reel-interactions.js";
-import { flightMap, overnightTrend } from "/shared/reel-charts.js";
+import { flightMap, nighttimeSleepTrend, overnightTrend } from "/shared/reel-charts.js";
 import { northAmerica } from "/north-america.js";
 
 const number = new Intl.NumberFormat("en-US");
 const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 const answerOrder = new Intl.Collator("en-US", { numeric: true });
 const percent = new Intl.NumberFormat("en-US", { style: "percent" });
-const precisePercent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 });
 const format = value => Number.isFinite(value) ? number.format(value) : null;
 const demo = new URLSearchParams(location.search).get("demo") === "1";
 const fixtures = demo ? await import("/demo-data.js") : null;
@@ -61,12 +60,19 @@ const nearlyTied = nursingLeft !== 50 && Math.abs(nursingLeft - 50) <= 1;
 const nursingHours = care?.nursingHours;
 const nursingLifeCopy = Number.isFinite(care?.nursingLifeShare)
   ? "About " + percent.format(care.nursingLifeShare) + " of Finn’s life so far." : "";
-const bottleGallons = care?.bottleLiters / 3.785411784;
+const litersPerGallon = 3.785411784;
+const bottleGallons = care?.bottleLiters / litersPerGallon;
 const pumping = care?.pumping;
-const yearStart = Date.parse("2026-01-01T00:00:00-08:00");
-const pumpingYearSeconds = (Date.parse(snapshot?.foodCareAsOf ?? snapshot?.asOf) - yearStart) / 1000;
-const pumpingYearShare = pumpingYearSeconds > 0 && Number.isFinite(pumping?.durationSeconds)
-  ? pumping.durationSeconds / pumpingYearSeconds : null;
+const pumpingHours = Number.isFinite(pumping?.durationSeconds) ? pumping.durationSeconds / 3600 : null;
+const pumpingMetrics = [
+  pumpingHours !== null && { label: "Hours", value: decimal.format(pumpingHours), caption: "recorded hours pumping" },
+  pumpingHours !== null && { label: "Days", value: decimal.format(pumpingHours / 24), caption: "days of pumping, back to back" },
+  Number.isFinite(pumping?.volumeMl) && {
+    label: "Milk pumped", value: decimal.format(pumping.volumeMl / (1000 * litersPerGallon)),
+    caption: "US gallons of milk pumped" + (pumping.sessionsWithVolume < pumping.sessions
+      ? " across " + format(pumping.sessionsWithVolume) + " sessions with a recorded volume" : ""),
+  },
+].filter(Boolean);
 // Extrapolate the measured 3.7 kg/day over 13 nursing days and use about 1 kg/L.
 const harpSealNursingLiters = 3.7 * 13;
 const sealMilkComparison = "That’s roughly " + decimal.format(care?.bottleLiters / harpSealNursingLiters) +
@@ -156,7 +162,7 @@ if (care?.peakDiapers != null || (care?.diapers != null && !estimateDiapers)) ca
   ].filter(Boolean).join("\n") || "From the diaper log.",
 });
 if (Number.isFinite(bottleGallons)) cards.push({
-  title: "Bottle Service", art: "bottle", caption: decimal.format(bottleGallons) + " US gallons of milk Finn drank from bottles",
+  title: "Bottle Service", art: "foil-bottle", caption: decimal.format(bottleGallons) + " US gallons of milk Finn drank from bottles",
   detail: sealMilkComparison,
 });
 const artworkCount = artwork?.source === "FinnArt"
@@ -238,6 +244,7 @@ addChapter("Everybody loves Finn", "coral", "star", "rose", [
     id: "video-runtime", kind: "photo-scene film-scene", heading: "Finn in|motion.",
     label: Number.isFinite(videoSeconds) ? photoScanLabel : "Runtime pending",
     graphic: "/theme/vintage-film-camera.webp",
+    graphicEffect: "film-reels",
     value: Number.isFinite(videoSeconds) ? runtime(videoSeconds) : undefined,
     copy: Number.isFinite(videoSeconds) ? "of video footage featuring Finn." : "Total runtime awaits a scan of the videos featuring Finn.",
     interaction: !Number.isFinite(videoSeconds) && Number.isFinite(photography?.videoRuntimeSeconds)
@@ -303,20 +310,10 @@ addChapter("A taste of everything", "lime", "food", "green", [
       ["❤️ Loved", food.loved.map(foodLabel).join(" · ")], ["😐 Meh", food.meh.map(foodLabel).join(" · ")],
     ]),
   },
-  food?.adventureFoods?.length && {
-    id: "food-adventures", kind: "plate-scene", heading: "A little|adventurous.",
-    copy: "A few unexpected foods from the log.",
-    interaction: () => statTiles(food.adventureFoods.map(name => [foodLabel(name), ""])),
-  },
   !demo && food?.mostNamedFoodsMeal && {
     id: "food-mixed-meal", kind: "plate-scene",
     heading: "A very full|plate.", copy: format(food.mostNamedFoodsMeal.count) + " named foods in one logged meal.",
     interaction: () => statTiles(food.mostNamedFoodsMeal.foods.map(name => [foodLabel(name), ""])),
-  },
-  food?.allergenEntries?.length && {
-    id: "food-intros", kind: "plate-scene", heading: "First tastes|on record.",
-    copy: "First named entries for common allergen foods.",
-    interaction: () => statTiles(food.allergenEntries.map(({ food, date }) => [foodLabel(food), dateLabel(date + "T12:00:00Z").replace(/, \d{4}$/, "")])),
   },
 ]);
 
@@ -331,7 +328,7 @@ addChapter("Around the Clock", "periwinkle", "sleep", "midnight", [
     },
   },
   sleep?.hours != null && {
-    id: "sleep", kind: "comparison-scene",
+    id: "sleep", kind: "comparison-scene", art: "sleep",
     heading: "All that sleep|adds up.",
     interaction: () => metricSwitcher([
       { label: "Hours", value: format(sleep.hours), caption: "hours of recorded sleep" },
@@ -345,27 +342,26 @@ addChapter("Around the Clock", "periwinkle", "sleep", "midnight", [
     copy: "Counting naps that started and ended between 9 a.m. and 7 p.m.",
     interaction: () => napFlipClock(napMinutes, napDate ? calendarDate(napDate) : null),
   },
-  sleep?.overnightByMonth?.length && {
-    id: "overnight", kind: "night-scene", art: "sleep",
-    heading: "The night|shift.",
-    copy: "Milk feeds from midnight to 4:59 a.m., per day with a milk entry.",
-    interaction: () => overnightTrend(sleep.overnightByMonth),
-  },
-  sleep?.firstThresholds && {
-    id: "sleep-steps", kind: "plate-scene", heading: "Learning|to sleep.",
-    copy: "The first recorded sleeps to reach each length.",
-    interaction: () => statTiles(Object.entries(sleep.firstThresholds).filter(([, date]) => date)
-      .map(([length, date]) => [length.replace("h", " hours"), dateLabel(date + "T12:00:00Z").replace(/, \d{4}$/, "")])),
+  sleep?.longestNighttimeByMonth?.length && {
+    id: "sleep-steps", kind: "comparison-scene", heading: "Learning|to sleep.",
+    copy: "The monthly median of each night’s longest sleep stretch, from 7 p.m. to 9 a.m.",
+    interaction: () => nighttimeSleepTrend(sleep.longestNighttimeByMonth),
   },
   rhythmMonths?.length && {
     id: "rhythm", kind: "interactive-scene",
     heading: "A day|on repeat.", label: recordedRhythm ? source : "Test data",
-    copy: "Pick a month. Tap the clock to explore.",
+    copy: "Pick a month. Drag the hand around the clock.",
     interaction: () => rhythmExplorer(rhythmMonths, { demo: !recordedRhythm }),
   },
 ]);
 
 addChapter("Made with Love", "coral", "care", "burgundy", [
+  sleep?.overnightByMonth?.length && {
+    id: "overnight", kind: "comparison-scene",
+    heading: "The night|shift.",
+    copy: "Milk feeds from midnight to 4:59 a.m., per day with a milk entry.",
+    interaction: () => overnightTrend(sleep.overnightByMonth),
+  },
   Number.isFinite(nursingLeft) && {
     id: "nursing", kind: "question nursing-quiz",
     heading: "Side A|or Side B?", copy: "Which side logged more active nursing time?",
@@ -383,12 +379,11 @@ addChapter("Made with Love", "coral", "care", "burgundy", [
     value: decimal.format(nursingHours),
     copy: "hours of active nursing time." + (nursingLifeCopy ? " " + nursingLifeCopy : ""),
   },
-  Number.isFinite(pumpingYearShare) && {
+  pumpingMetrics.length && {
     id: "pumping", kind: "comparison-scene",
     heading: "Milk in|the making.",
     graphic: "/theme/breast-pump.webp",
-    value: precisePercent.format(pumpingYearShare),
-    copy: "of Mom’s year so far spent pumping.",
+    interaction: () => metricSwitcher(pumpingMetrics),
   },
   !demo && care?.feeds != null && {
     id: "feed-mix", kind: "interactive-scene",
@@ -397,7 +392,7 @@ addChapter("Made with Love", "coral", "care", "burgundy", [
       { title: "On the Menu", shareScene: "feed-mix" }),
   },
   Number.isFinite(bottleGallons) && {
-    id: "bottles", kind: "split-stat", art: "bottle",
+    id: "bottles", kind: "split-stat", art: "seal",
     heading: "Bottle|service.", value: decimal.format(bottleGallons),
     copy: "US gallons of milk Finn drank from bottles. " + sealMilkComparison,
   },

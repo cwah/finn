@@ -6,7 +6,7 @@ Scroll vertically, swipe, use the arrow keys, or use the on-screen controls. The
 
 Open `/?demo=1` for the interactive demo. It uses synthetic fixtures by default. Run with `--show-approved-demo-stats` to load the separately prepared `../data/approved-demo-stats.json` snapshot on an authenticated preview. The separate `--show-approved-demo-rhythm` flag loads only the prepared monthly aggregate file when approved for that destination. The full local snapshot and original rhythm file stay on the localhost-only route.
 
-The Rhythm Explorer has a month selector and a time slider that also responds to taps on the clock. Each month has 96 quarter-hour bins. Recorded chapters can also include collectible cards, the nursing record, a milestone timeline, and the year receipt, depending on source coverage.
+The Rhythm Explorer has a month selector and a draggable clock hand. The hand moves continuously and the readout uses the nearest quarter-hour bin. Use the arrow keys when the clock has focus. Recorded chapters can also include collectible cards, the nursing record, a milestone timeline, and the year receipt, depending on source coverage.
 
 Bottle Service estimates a harp seal pup’s total nursing intake at roughly 48 L. The calculation extrapolates a mean intake of 3.7 kg/day over a typical 13-day nursing period and assumes about 1 kg/L for this comparison. [Harp seal lactation study](https://doi.org/10.1086/physzool.69.3.30164220)
 

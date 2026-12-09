@@ -117,16 +117,43 @@ const shortMonth = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: 
 const rate = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
 export function overnightTrend(months) {
-  const panel = create("div", "overnight-trend");
+  return monthlyBars(months, {
+    description: "Monthly overnight milk feeds per day with a logged milk feed. Select a month to hear the value.",
+    metric: month => month.feeds / month.loggedDays,
+    detail: month => {
+      const feeds = month.feeds === 1 ? " overnight feed across " : " overnight feeds across ";
+      return rate.format(month.feeds / month.loggedDays) + " per logged day. " + month.feeds + feeds + month.loggedDays + " logged days.";
+    },
+    initial: Math.max(0, months.length - 2),
+    barColors: { selected: "#ff968b", regular: "#ff968b8c" },
+  });
+}
+
+export function nighttimeSleepTrend(months) {
+  return monthlyBars(months, {
+    description: "Monthly median of the longest continuous sleep stretch per night. Select a month to hear the value.",
+    metric: month => month.medianLongestHours,
+    detail: month => rate.format(month.medianLongestHours) + " hours median · " + month.loggedNights +
+      (month.loggedNights === 1 ? " logged night" : " logged nights"),
+    axisLabel: value => value + "h",
+    initial: months.length - 1,
+  });
+}
+
+function monthlyBars(months, {
+  description, metric, detail, axisLabel = String, initial,
+  barColors = { selected: "#c5ffff", regular: "#a7a1faa0" },
+}) {
+  const panel = create("div", "monthly-trend");
   panel.dataset.sceneInteraction = "";
   const width = 360, height = 136;
-  const { canvas, ctx } = canvasGraph(width, height, "Monthly overnight milk feeds per day with a logged milk feed. Select a month to hear the value.");
+  const { canvas, ctx } = canvasGraph(width, height, description);
   const outcome = create("p", "chart-readout");
   outcome.setAttribute("role", "status");
   const select = create("select", "");
   const picker = create("label", "", "Month");
   picker.append(select);
-  const ceiling = Math.max(1, Math.ceil(Math.max(...months.map(month => month.feeds / month.loggedDays))));
+  const ceiling = Math.max(1, Math.ceil(Math.max(...months.map(metric))));
   const baseline = height - 20;
   const plot = { left: 27, right: 350, top: 8 };
   const step = (plot.right - plot.left) / months.length;
@@ -149,22 +176,20 @@ export function overnightTrend(months) {
       ctx.moveTo(plot.left, y);
       ctx.lineTo(plot.right, y);
       ctx.stroke();
-      ctx.fillText(level, 2, y + 4);
+      ctx.fillText(axisLabel(level), 2, y + 4);
     }
     months.forEach((row, i) => {
-      const value = row.feeds / row.loggedDays;
+      const value = metric(row);
       const h = Math.max(2, value / ceiling * (baseline - plot.top));
       const x = plot.left + step * i + step * 0.17;
-      ctx.fillStyle = i === index ? "#c5ffff" : "#a7a1faa0";
+      ctx.fillStyle = i === index ? barColors.selected : barColors.regular;
       ctx.fillRect(x, baseline - h, step * 0.66, h);
       if (i % 3 === 0 || i === months.length - 1) {
         ctx.fillStyle = "#d8d2eb";
         ctx.fillText(shortMonth.format(new Date(row.month + "-15T12:00:00Z")), x, height - 4);
       }
     });
-    const row = months[index];
-    const feeds = row.feeds === 1 ? " overnight feed across " : " overnight feeds across ";
-    outcome.textContent = select.options[index].textContent + " · " + rate.format(row.feeds / row.loggedDays) + " per logged day. " + row.feeds + feeds + row.loggedDays + " logged days.";
+    outcome.textContent = select.options[index].textContent + " · " + detail(months[index]);
     select.value = index;
   }
   select.addEventListener("change", () => draw(Number(select.value)));
@@ -175,6 +200,6 @@ export function overnightTrend(months) {
     if (months[index]) draw(index);
   });
   panel.append(canvas, picker, outcome);
-  draw(Math.max(0, months.length - 2));
+  draw(initial);
   return panel;
 }
