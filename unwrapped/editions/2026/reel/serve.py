@@ -51,6 +51,12 @@ def preview_data():
             data[name] = json.loads(path.read_text())
         except (FileNotFoundError, json.JSONDecodeError):
             continue
+    try:
+        recap = json.loads((EDITION / "data" / "photo-recap.json").read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        recap = None
+    if isinstance(recap, dict):
+        data.setdefault("photography", {})["byPhotographerPhotos"] = recap
     return json.dumps(data).encode()
 
 

@@ -16,6 +16,27 @@ function canvasGraph(width, height, description) {
   return { canvas, ctx };
 }
 
+export function photoCountBars(counts) {
+  const chart = create("dl", "photo-count-bars");
+  chart.hidden = true;
+  const max = Math.max(...counts.map(([, count]) => count));
+  const number = new Intl.NumberFormat("en-US");
+  for (const [label, count] of counts) {
+    const row = create("div", "photo-count-row");
+    const name = create("dt", "", label);
+    const value = create("dd", "", number.format(count) + " photos");
+    const track = create("div", "photo-count-track");
+    track.setAttribute("aria-hidden", "true");
+    const bar = create("span", "photo-count-fill");
+    bar.style.width = (count / max * 100) + "%";
+    bar.style.animationDuration = (count / max * 1050) + "ms";
+    track.append(bar);
+    row.append(name, value, track);
+    chart.append(row);
+  }
+  return { node: chart, afterAnswers: true, reveal: () => { chart.hidden = false; } };
+}
+
 function controls(choices, onChange) {
   const row = create("div", "collectible-controls");
   const items = choices.map(([label, value]) => {

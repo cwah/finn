@@ -177,16 +177,9 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
 [data-scene="hello"] { --tile-x: 0%; --tile-y: 0%; --wash: #4b2b55; }
 #travel, [data-scene="travel"] { --tile-x: 50%; --tile-y: 0%; --wash: #2a2e76; --rim: #334e43; }
 #food, [data-scene="food"] { --tile-x: 100%; --tile-y: 0%; --wash: #274932; --rim: #51292e; --wash-x: 20%; }
-#sleep, [data-scene="sleep"] { --tile-x: 0%; --tile-y: 100%; --wash: #43327d; --rim: #251f4f; }
+[data-scene="sleep"] { --tile-x: 0%; --tile-y: 100%; --wash: #43327d; --rim: #251f4f; }
 [data-scene="care"] { --tile-x: 50%; --tile-y: 100%; --wash: #56333e; --rim: #2b2b4b; --wash-x: 17%; }
 [data-scene="star"] { --tile-x: 100%; --tile-y: 100%; --wash: #303b68; --rim: #382e56; }
-[data-scene="seal"] {
-  --foil-image: url("/theme/seal-plush.webp");
-  --foil-size: contain;
-  --tile-x: 50%;
-  --tile-y: 50%;
-  --wash: #263557;
-}
 [data-scene="foil-bottle"] { --tile-x: 50%; --tile-y: 100%; --wash: #263557; }
 [data-scene="camera"] {
   --foil-image: url("/theme/collectible-film-camera.webp");
@@ -640,7 +633,6 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
 }
 [data-scene="camera"] .collectible-art,
 [data-scene="artist"] .collectible-art,
-[data-scene="seal"] .collectible-art,
 [data-scene="mom"] .collectible-art { mask-image: none; }
 [data-scene="camera"] .collectible-art { opacity: .85; }
 .flipped .collectible-art { display: none; }
@@ -1042,18 +1034,6 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
   margin-right: 0;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
-#bottles.split-stat .scene-art {
-  width: 100%;
-  height: clamp(145px, calc(75dvh - 270px), 310px);
-  aspect-ratio: auto;
-  margin-right: 0;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-}
-#bottles.split-stat .foil-object {
-  width: min(calc(100% + 24px), 425px);
-  transform: translateX(clamp(8px, 3cqw, 16px));
-}
-#bottles .prism, #bottles .flare { display: none; }
 #travel.split-stat .foil-object {
   mask-image: linear-gradient(90deg, transparent, #000 12% 88%, transparent),
     linear-gradient(transparent, #000 12% 88%, transparent);
@@ -1174,6 +1154,43 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
   padding-inline: 14px;
 }
 .photo-breakdown .stat-tiles dd { font: 700 1rem/1.2 var(--font-body); }
+.photo-quiz .quiz-answers { grid-template-columns: 1fr 1fr; }
+.photo-quiz .answer { text-align: center; }
+.photo-count-bars {
+  width: min(100%, 320px);
+  margin: 20px auto 0;
+  text-align: left;
+}
+.photo-count-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px 12px;
+  margin-top: 12px;
+  font-weight: 700;
+}
+.photo-count-row dd { margin: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+.photo-count-track {
+  grid-column: 1 / -1;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #ffffff20;
+}
+.photo-count-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--coral);
+}
+.photo-count-row:nth-child(2) .photo-count-fill { background: var(--periwinkle); }
+@media (prefers-reduced-motion: no-preference) {
+  .photo-count-bars:not([hidden]) .photo-count-fill {
+    transform-origin: left;
+    animation-name: photo-count-grow;
+    animation-timing-function: linear;
+  }
+  @keyframes photo-count-grow { from { transform: scaleX(0); } }
+}
 .film-scene .scene-copy { position: relative; }
 .film-scene .scene-graphic {
   position: static;
@@ -1238,23 +1255,6 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
   background: #201e2b;
   color: var(--paper);
 }
-#sleep {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 10px;
-}
-#sleep .scene-art {
-  position: relative;
-  inset: auto;
-  width: min(74%, 32dvh, 265px);
-  height: auto;
-  aspect-ratio: 1;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  mix-blend-mode: screen;
-}
-#sleep .foil-object { width: 100%; }
-#sleep .prism, #sleep .flare { opacity: .27; }
 #food-awards .stat-tiles { grid-template-columns: 1fr; }
 #food-awards .stat-tiles div { flex-direction: column; padding: 10px; align-items: flex-start; text-align: left; }
 #food-awards .stat-tiles dd { font: 700 .8rem/1.35 var(--font-body); white-space: normal; }

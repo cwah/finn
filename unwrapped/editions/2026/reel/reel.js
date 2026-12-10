@@ -3,7 +3,7 @@ import {
   rhythmExplorer, collectibleCarousel, milestoneTimeline, artworkGallery, yearReceipt, nursingRecord,
   metricSwitcher, foodRanking, napFlipClock, statTiles,
 } from "/shared/reel-interactions.js";
-import { flightMap, nighttimeSleepTrend, overnightTrend } from "/shared/reel-charts.js";
+import { flightMap, nighttimeSleepTrend, overnightTrend, photoCountBars } from "/shared/reel-charts.js";
 import { northAmerica } from "/north-america.js";
 
 const number = new Intl.NumberFormat("en-US");
@@ -23,11 +23,16 @@ const dateLabel = iso => new Intl.DateTimeFormat("en-US", {
 }).format(new Date(iso));
 const calendarDate = day => dateLabel(day + "T12:00:00Z");
 const photoScanLabel = "Photography & supporting cast";
-const photoAttribution = photography?.byPhotographer;
-const attributedTotal = Number.isFinite(photoAttribution?.mom) && Number.isFinite(photoAttribution?.dad)
-  ? photoAttribution.mom + photoAttribution.dad : null;
+const hasPhotoScan = Number.isFinite(photography?.photos);
+const photoAttribution = photography?.byPhotographerPhotos;
+const photographerCounts = [["Mom", photoAttribution?.mom], ["Dad", photoAttribution?.dad]];
+const hasPhotographerCounts = photographerCounts.every(([, count]) => Number.isInteger(count) && count >= 0);
+const photoQuizWinner = hasPhotographerCounts && photoAttribution.mom !== photoAttribution.dad
+  ? (photoAttribution.mom > photoAttribution.dad ? "Mom" : "Dad") : null;
 const mediaCount = value => format(value) ?? "Pending";
 const videoSeconds = photography?.finnVideoRuntimeSeconds;
+const familyPhotoCounts = [["Mom", photography?.withPeople?.mom], ["Dad", photography?.withPeople?.dad],
+  ["Babka", photography?.withPeople?.babka]];
 const source = sample ? "Test data" : "";
 
 const { food, sleep, care } = snapshot ?? {};
@@ -119,6 +124,10 @@ const datedItems = milestones?.source === "Finnbook"
     .sort((a, b) => a.date.localeCompare(b.date))
   : [];
 const birthDate = datedItems.find(item => item.title === "Birth")?.date;
+const sleepHours = sleep?.hours;
+const sleepCutoff = sleep?.totalAsOf ?? snapshot?.asOf;
+const elapsedLifeHours = (Date.parse(sleepCutoff) - Date.parse(snapshot?.birthStats?.birthAt)) / 3600000;
+const sleepLifeShare = elapsedLifeHours > 0 ? sleepHours / elapsedLifeHours : null;
 const diaperDays = (Date.parse(snapshotDay) - Date.parse(birthDate)) / 86400000 + 1;
 const diaperAverage = diaperTotal != null && diaperDays > 0 ? decimal.format(diaperTotal / diaperDays) : null;
 const birthMeasurements = [
@@ -134,16 +143,22 @@ if (tripit?.completedTrips != null) cards.push({
 });
 if (photoPeak) cards.push({
   title: "In Focus", art: "camera", caption: format(photoPeak.count) + " photos in one day",
-  detail: "Total photos: pending\nVideo runtime: pending",
+  detail: [
+    "Dated photos: " + mediaCount(photography.photos),
+    "Video runtime: " + (Number.isFinite(videoSeconds) ? runtime(videoSeconds) : "pending"),
+  ].join("\n"),
 });
 if (firstFood) cards.push({
   title: "Tiny Taster", art: "food",
   caption: Number.isFinite(food.namedLabels) ? format(food.namedLabels) + " different foods tried" : food.first,
   detail: "First food: " + food.first + ".",
 });
-if (longest) cards.push({
-  title: "Moon Chaser", art: "sleep", caption: sleep.longest,
-  detail: "Longest recorded sleep.",
+if (Number.isFinite(sleepHours)) cards.push({
+  title: "Moon Chaser", art: "sleep", caption: format(sleepHours) + " hours of sleep logged",
+  detail: [
+    "Equivalent to " + decimal.format(sleepHours / (24 * 7)) + " weeks of sleep.",
+    Number.isFinite(sleepLifeShare) && "About " + percent.format(sleepLifeShare) + " of Finn’s life spent asleep, based on the sleep log.",
+  ].filter(Boolean).join("\n"),
 });
 if (food?.mostNamedFoodsMeal) cards.push({
   title: "Little Explorer", art: "star", caption: format(food.mostNamedFoodsMeal.count) + " foods in one meal",
@@ -205,10 +220,10 @@ addChapter("Everybody loves Finn", "coral", "star", "rose", [
   {
     id: "paparazzi", kind: "photo-scene",
     heading: "Everybody|loves Finn.", label: photoScanLabel,
-    copy: photography ? (
-      photography.undatedMedia > 0 ? format(photography.undatedMedia) + " files without a readable date were left out of these totals." : null
+    copy: hasPhotoScan ? (
+      photography.undatedMedia > 0 ? format(photography.undatedMedia) + " unique items without a readable date were left out of these totals." : null
     ) : "Photo stats are waiting for the local photo scan.",
-    interaction: photography ? () => statTiles([
+    interaction: hasPhotoScan ? () => statTiles([
       ["Dated photos", format(photography.photos)],
       ["Days photographed", format(photography.photographedDays)],
       ["Calendar days photographed", decimal.format(photography.photographedDayPercent) + "%"],
@@ -223,22 +238,24 @@ addChapter("Everybody loves Finn", "coral", "star", "rose", [
   {
     id: "photo-company", kind: "plate-scene photo-breakdown", heading: "In the|frame.",
     label: "The supporting cast",
-    copy: "Photos and videos with Finn. A group shot can count for more than one person.",
-    interaction: () => statTiles([
-      ["With Mom", mediaCount(photography?.withPeople?.mom)],
-      ["With Dad", mediaCount(photography?.withPeople?.dad)],
-      ["With Babka", mediaCount(photography?.withPeople?.babka)],
-    ]),
+    copy: familyPhotoCounts.some(([, count]) => Number.isFinite(count))
+      ? "Photos and videos with Finn. A group shot can count for more than one person."
+      : "Counts are pending review of who appears with Finn in each photo or video.",
+    interaction: () => statTiles(familyPhotoCounts.map(([name, count]) => ["With " + name, mediaCount(count)])),
   },
   {
-    id: "photo-credit", kind: "plate-scene photo-breakdown", heading: "Behind|the camera.",
+    id: "photo-credit", kind: photoQuizWinner ? "question photo-quiz" : "plate-scene photo-breakdown",
+    heading: "Behind|the camera.",
     label: "The family camera roll",
-    copy: "Photos and videos taken by Mom and Dad.",
-    interaction: () => statTiles([
-      ["Taken by Mom", mediaCount(photoAttribution?.mom)],
-      ["Taken by Dad", mediaCount(photoAttribution?.dad)],
-      ["Mom + Dad total", mediaCount(attributedTotal)],
-    ]),
+    copy: photoQuizWinner ? "Who took more photos of Finn?" : "Photos taken by Mom and Dad.",
+    quiz: photoQuizWinner ? {
+      answers: photographerCounts.map(([name]) => name),
+      correct: photoQuizWinner,
+      visual: photoCountBars(photographerCounts),
+    } : undefined,
+    interaction: photoQuizWinner ? undefined : () => statTiles(photographerCounts.map(([name, count]) => [
+      "Taken by " + name, mediaCount(count),
+    ])),
   },
   {
     id: "video-runtime", kind: "photo-scene film-scene", heading: "Finn in|motion.",
@@ -246,7 +263,9 @@ addChapter("Everybody loves Finn", "coral", "star", "rose", [
     graphic: "/theme/vintage-film-camera.webp",
     graphicEffect: "film-reels",
     value: Number.isFinite(videoSeconds) ? runtime(videoSeconds) : undefined,
-    copy: Number.isFinite(videoSeconds) ? "of video footage featuring Finn." : "Total runtime awaits a scan of the videos featuring Finn.",
+    copy: Number.isFinite(videoSeconds) ? "of video footage featuring Finn."
+      : photography?.videos === 0 ? "The local scan found no dated videos. Finn’s total video runtime is still pending."
+        : "Total runtime awaits a review of the videos featuring Finn.",
     interaction: !Number.isFinite(videoSeconds) && Number.isFinite(photography?.videoRuntimeSeconds)
       ? () => statTiles([["Exported video runtime", runtime(photography.videoRuntimeSeconds)]]) : undefined,
   },
@@ -327,15 +346,6 @@ addChapter("Around the Clock", "periwinkle", "sleep", "midnight", [
       explanation: "Longest recorded stretch: " + sleep.longest + ".",
     },
   },
-  sleep?.hours != null && {
-    id: "sleep", kind: "comparison-scene", art: "sleep",
-    heading: "All that sleep|adds up.",
-    interaction: () => metricSwitcher([
-      { label: "Hours", value: format(sleep.hours), caption: "hours of recorded sleep" },
-      { label: "Days", value: decimal.format(sleep.hours / 24), caption: "full days of sleep, back to back" },
-      { label: "Weeks", value: decimal.format(sleep.hours / (24 * 7)), caption: "weeks of sleep, back to back" },
-    ], 1),
-  },
   napMinutes != null && {
     id: "longest-nap", kind: "comparison-scene",
     heading: "Finn’s|longest nap.",
@@ -390,11 +400,6 @@ addChapter("Made with Love", "coral", "care", "burgundy", [
     heading: "Feeding|recap.",
     interaction: () => yearReceipt([["Logged feeds", format(care.feeds)], ...feedingModes], null,
       { title: "On the Menu", shareScene: "feed-mix" }),
-  },
-  Number.isFinite(bottleGallons) && {
-    id: "bottles", kind: "split-stat", art: "seal",
-    heading: "Bottle|service.", value: decimal.format(bottleGallons),
-    copy: "US gallons of milk Finn drank from bottles. " + sealMilkComparison,
   },
   diaperTotal > 0 && {
     id: "diaper-stack", kind: "comparison-scene diaper-stack-scene",

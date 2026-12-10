@@ -18,7 +18,9 @@ The reel uses chapter-specific colors, original iridescent illustrations, and re
 
 Film grain and haze belong to the scene background so text, artwork, and controls stay crisp. Collectibles also have a separate grain layer clipped to each card. The texture moves with the card as it flips or slides, giving each card a printed finish.
 
-Illustrations follow the story each scene tells. All That Sleep Adds Up uses the moon. Bottle Service uses a larger seal placed slightly right of center to recall the milk-volume comparison, and its collectible uses the original foil bottle. In Focus uses a vintage still camera to represent photography. Finn in Motion uses the pink movie camera, with only its two reels rotating in opposite directions. The camera stays static in reduced-motion mode. Feathered edges blend artwork from the illustration sheet into the background and hide the tile boundaries.
+Illustrations follow the story each scene tells. Moon Chaser uses the moon and carries the sleep total, its equivalent in weeks, and the share of elapsed life covered by logged sleep. Bottle Service appears as a collectible with the original foil bottle. In Focus uses a vintage still camera to represent photography. Finn in Motion uses the pink movie camera, with only its two reels rotating in opposite directions. The camera stays static in reduced-motion mode. Feathered edges blend artwork from the illustration sheet into the background and hide the tile boundaries.
+
+Behind the Camera uses photo counts reported separately by each contributor. After the viewer guesses, bars grow from a shared baseline in proportion to each count. The separate counts preserve what each account’s recap actually reported. [Google Photos Recap](https://photos.app.goo.gl/recap)
 
 Chapter tiles crop square artwork within their bounds as the layout changes. Keeping the source proportions prevents illustrations from stretching on wider screens.
 

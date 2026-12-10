@@ -1,5 +1,9 @@
 # Photo pipeline
 
+## Photographer counts from Google Photos Recap
+
+For Behind the Camera, open Google Photos Recap while signed in to each contributor’s account. Record the count shown for photos of the subject, and check that both accounts report the same year and media type. This is a manual source for the quiz. The local reel reads `mom` and `dad` from the ignored edition `data/photo-recap.json`, separately from the scan output. An approved demo can include those counts under `photography.byPhotographerPhotos`. [Google Photos Recap](https://photos.app.goo.gl/recap)
+
 Extract capture dates, GPS, camera, video duration, and contributor metadata locally when available. Preserve originals and filenames. Record raw and deduplicated counts separately, detect exact and near duplicates, and cache classification of representative images and video frames by content hash.
 
 Classify activity, expression, toy, setting, and clothing. Validate a sample of classifications and require independent evidence for parent attribution. Protect unrelated children’s identities. The 2026 edition uses `onecore` in filenames to identify daycare media.

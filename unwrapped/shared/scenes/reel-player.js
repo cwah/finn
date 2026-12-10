@@ -11,7 +11,7 @@ function makeQuiz({ answers, correct, alsoCorrect = [], explanation, visual }) {
   const choices = element("div", "quiz-answers");
   const result = element("p", "quiz-feedback");
   result.setAttribute("role", "status");
-  if (visual) quiz.append(visual.node);
+  if (visual && !visual.afterAnswers) quiz.append(visual.node);
   const accepted = new Set([correct, ...alsoCorrect]);
 
   for (const option of answers) {
@@ -32,6 +32,7 @@ function makeQuiz({ answers, correct, alsoCorrect = [], explanation, visual }) {
     choices.append(answer);
   }
   quiz.append(choices, result);
+  if (visual?.afterAnswers) quiz.append(visual.node);
   return quiz;
 }
 
