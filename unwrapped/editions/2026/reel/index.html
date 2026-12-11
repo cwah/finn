@@ -42,7 +42,13 @@
         <div class="player-meta">
           <span id="scene-count" aria-live="polite"></span>
           <div class="player-options">
-            <button class="sound-toggle" type="button" aria-label="Sound" aria-pressed="false" hidden>Sound off</button>
+            <button class="sound-toggle" type="button" aria-label="Sound" aria-pressed="false" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 9h4l5-4v14l-5-4H3z"/>
+                <path class="sound-waves" d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>
+                <path class="sound-muted" d="m16 10 5 5m0-5-5 5"/>
+              </svg>
+            </button>
             <button class="chapter-toggle" type="button">Chapters <span aria-hidden="true">↗</span></button>
           </div>
         </div>

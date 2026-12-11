@@ -22,7 +22,8 @@ SOUND_ASSETS = {
     "shushing": "shushing.mp3",
     "lullabies": "lullabies.mp3",
     "pumping": "pump-from-27s.mp3",
-    "closing": "closing.mp3",
+    "care": "you-are-the-best-thing.mp3",
+    "pump-music": "pump-up-the-jam.mp3",
 }
 SHARED = EDITION.parents[1] / "shared" / "scenes"
 ASSETS = {
@@ -31,6 +32,8 @@ ASSETS = {
     "/reel.css": (REEL / "reel.css", "text/css; charset=utf-8"),
     "/reel.js": (REEL / "reel.js", "text/javascript; charset=utf-8"),
     "/reel-effects.js": (REEL / "reel-effects.js", "text/javascript; charset=utf-8"),
+    "/reel-soundtrack.js": (REEL / "reel-soundtrack.js", "text/javascript; charset=utf-8"),
+    "/finnale.js": (REEL / "finnale.js", "text/javascript; charset=utf-8"),
     "/demo-data.js": (REEL / "demo-data.js", "text/javascript; charset=utf-8"),
     "/north-america.js": (REEL / "north-america.js", "text/javascript; charset=utf-8"),
     "/shared/reel-player.js": (SHARED / "reel-player.js", "text/javascript; charset=utf-8"),
@@ -97,7 +100,8 @@ def preview_data():
     if portraits:
         photography = data.setdefault("photography", {})
         photography["castPhotos"] = {**(photography.get("castPhotos") or {}), **portraits}
-    for key, filename in (("sunFace", "sun-face.webp"), ("wrappingPhoto", "wrapping-photo.webp")):
+    for key, filename in (("sunFace", "sun-face.webp"), ("wrappingPhoto", "wrapping-photo.webp"),
+                          ("finnaleNow", "finnale-now.webp")):
         try:
             image = (CURATED / filename).read_bytes()
         except FileNotFoundError:
@@ -107,11 +111,17 @@ def preview_data():
 
 
 def available_sounds():
-    return {
+    audio = CURATED / "audio"
+    sounds = {
         f"/reel-audio/{cue}.mp3": CURATED / "audio" / filename
         for cue, filename in SOUND_ASSETS.items()
-        if (CURATED / "audio" / filename).is_file()
+        if (audio / filename).is_file()
     }
+    adventure = next((audio / filename for filename in ("upside-down.mp3", "send-me-on-my-way.mp3")
+                      if (audio / filename).is_file()), None)
+    if adventure:
+        sounds["/reel-audio/adventure.mp3"] = adventure
+    return sounds
 
 
 class PreviewHandler(BaseHTTPRequestHandler):

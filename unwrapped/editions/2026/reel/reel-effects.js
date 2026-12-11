@@ -1,4 +1,5 @@
 const tau = Math.PI * 2;
+const effectsLevel = .9;
 const tone = cycles => Math.sin(tau * cycles);
 const decay = (time, rate) => time < 0 ? 0 : Math.exp(-time * rate);
 
@@ -8,6 +9,15 @@ function envelope(time, duration, attack = .025, release = .06) {
 
 // Original sound effects, synthesized locally without any family recordings.
 const sounds = {
+  cabin: {
+    duration: .75,
+    gain: .15,
+    sample(time) {
+      const chime = (elapsed, pitch) => (tone(pitch * elapsed) + .25 * tone(pitch * 2.01 * elapsed)) *
+        decay(elapsed, 7);
+      return chime(time, 780) + .8 * chime(time - .18, 620);
+    },
+  },
   film: {
     duration: 4,
     gain: .19,
@@ -88,13 +98,14 @@ const sounds = {
         decay(time, 18);
     },
   },
-  "card-flip": {
-    duration: .23,
-    gain: .16,
-    sample(time, grit, air) {
-      const flick = Math.exp(-((time - .05) ** 2) / .0006);
-      return (.85 * grit + .5 * air) * flick + (.55 * air + .3 * tone(160 * time)) *
-        decay(time - .115, 37);
+  sparkle: {
+    duration: 1.04,
+    gain: .085,
+    sample(time) {
+      const note = (elapsed, pitch) => (tone(pitch * elapsed) + .23 * tone(pitch * 2.02 * elapsed)) *
+        decay(elapsed, 10);
+      return note(time, 784) + .55 * note(time - .11, 987.77) +
+        .74 * note(time - .42, 1174.66) + .46 * note(time - .54, 1567.98);
     },
   },
 };
@@ -126,7 +137,7 @@ export function createReelEffects() {
         const time = index / sampleRate;
         const grit = Math.random() * 2 - 1;
         air += .14 * (grit - air);
-        samples[index] = sound.gain * sound.sample(time, grit, air) *
+        samples[index] = effectsLevel * sound.gain * sound.sample(time, grit, air) *
           envelope(time, sound.duration, .003, .013);
       }
       buffers.set(name, buffer);
@@ -141,6 +152,7 @@ export function createReelEffects() {
     }, { once: true });
     playing.add(source);
     source.start(context.currentTime + delay);
+    return source.buffer.duration / rate;
   }
 
   function stop() {
@@ -148,5 +160,14 @@ export function createReelEffects() {
     playing.clear();
   }
 
-  return { resume, play, stop, get ready() { return context?.state === "running"; } };
+  function connectMedia(media) {
+    if (!context?.createMediaElementSource) return null;
+    const gain = context.createGain();
+    gain.gain.value = media.volume;
+    context.createMediaElementSource(media).connect(gain).connect(context.destination);
+    media.volume = 1;
+    return gain.gain;
+  }
+
+  return { resume, play, stop, connectMedia, get ready() { return context?.state === "running"; } };
 }

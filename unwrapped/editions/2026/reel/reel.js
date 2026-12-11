@@ -2,11 +2,13 @@ import { mountReel } from "/shared/reel-player.js";
 import {
   rhythmExplorer, collectibleCarousel, milestoneTimeline, artworkGallery, yearReceipt, nursingRecord,
   metricSwitcher, foodRanking, flavorUniverse, dreamDial, signatureSleepStyles, napFlipClock, familyPhotoTiles, statTiles,
-  pinnedPhotoChoices, polaroidSpread, polaroidPile, foodReactionGame,
+  pinnedPhotoChoices, polaroidSpread, polaroidPile, foodReactionGame, heartIcon,
 } from "/shared/reel-interactions.js";
 import { flightMap, nighttimeSleepTrend, overnightTrend, photoCountBars } from "/shared/reel-charts.js";
 import { northAmerica } from "/north-america.js";
 import { createReelEffects } from "/reel-effects.js";
+import { createReelSoundtrack } from "/reel-soundtrack.js";
+import { finnaleDeck } from "/finnale.js";
 
 const number = new Intl.NumberFormat("en-US");
 const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
@@ -435,6 +437,13 @@ addChapter("A taste of everything", "lime", "food", "green", [
   },
 ]);
 
+const sleepEraOrder = new Map([
+  "the tiny burrito", "the starfish", "velcro baby", "the head tilt", "frequent snoozer", "downward finn",
+].map((title, index) => [title, index]));
+const sleepEraRank = group => sleepEraOrder.get(group?.title?.toLowerCase()) ?? sleepEraOrder.size;
+const orderedSleepEras = Array.isArray(sleepStyles)
+  ? [...sleepStyles].sort((a, b) => sleepEraRank(a) - sleepEraRank(b)) : sleepStyles;
+
 addChapter("Around the clock", "periwinkle", "sleep", "midnight", [
   sleepLifeShare !== null && {
     id: "longest-sleep", kind: "interactive-scene dream-scene",
@@ -444,7 +453,7 @@ addChapter("Around the clock", "periwinkle", "sleep", "midnight", [
   (sleepLifeShare !== null || sleepStyles?.length) && {
     id: "sleep-eras", aliases: ["signature-sleep-styles"], kind: "interactive-scene sleep-styles-scene", edgeArrows: true,
     heading: "Finn’s Sleep|Eras",
-    interaction: () => signatureSleepStyles(sleepStyles),
+    interaction: () => signatureSleepStyles(orderedSleepEras),
   },
   rhythmMonths?.length && {
     id: "rhythm", kind: "interactive-scene", edgeArrows: true,
@@ -526,17 +535,14 @@ function fannMessage() {
       <span class="fann-avatar" aria-hidden="true">F</span>
       <div><strong>Finn</strong> <span class="fann-verified" role="img" aria-label="Verified artist">✓</span>
         <span class="fann-artist-label">Exclusive Fann message</span></div>
-      <button class="fann-heart" type="button" aria-label="Heart Finn’s message" aria-pressed="false">
-        <svg viewBox="0 0 32 28" aria-hidden="true" focusable="false">
-          <path d="M16 25C13.5 23.6 2.5 17.5 2.5 10.2 2.5 3.2 11.2.7 16 6.6 20.8.7 29.5 3.2 29.5 10.2 29.5 17.5 18.5 23.6 16 25Z"/>
-        </svg>
-      </button>
+      <button class="fann-heart" type="button" aria-label="Heart Finn’s message" aria-pressed="false"></button>
     </div>
     <p class="fann-credit">Translated from fluent baby.<span hidden>Recorded exclusively for Finn Unwrapped 2026.</span></p>
   `;
   const video = message.querySelector("video");
   const credit = message.querySelector(".fann-credit span");
   const heart = message.querySelector(".fann-heart");
+  heart.append(heartIcon());
   let active = false;
   heart.addEventListener("click", () => {
     heart.setAttribute("aria-pressed", String(heart.getAttribute("aria-pressed") === "false"));
@@ -557,6 +563,76 @@ function fannMessage() {
   return message;
 }
 
+function finnaleCards() {
+  const row = (label, value) => ({ label, value });
+  const foodPhoto = photography?.offMenuPhotos?.find(photo => photo.src);
+  const sleepPhotos = (sleepStyles ?? []).flatMap(group => group.photos ?? []).filter(photo => photo.src);
+  const sleepPhoto = sleepPhotos.find(photo => photo.width > photo.height) ?? sleepPhotos[0];
+  const strip = photography?.wrappingPhoto
+    ? { src: photography.wrappingPhoto, alt: "Finn and his parents in a photobooth" }
+    : familyPhotos.find(photo => photo.src);
+  const milestonePhoto = title => {
+    const item = datedItems.find(entry => entry.title === title);
+    const photo = item && photography?.milestonePhotos?.[item.date]?.[title];
+    return typeof photo === "string" ? { src: photo, alt: title } : photo;
+  };
+  const recent = photography?.finnaleNow
+    ? { src: photography.finnaleNow, alt: "Finn with his parents by the Golden Gate Bridge", position: "62% 50%" }
+    : familyPhotos.find(photo => photo.src);
+  const portraits = [milestonePhoto("Birth"), recent]
+    .filter(photo => photo?.src);
+  const mostServed = (food?.topFoods ?? []).filter(([name, times]) => name && Number.isFinite(times))
+    .sort((a, b) => b[1] - a[1]);
+  const tiedFoods = new Map();
+  for (const [name, times] of mostServed) {
+    if (times < (mostServed[4]?.[1] ?? 0)) break;
+    if (!tiedFoods.has(times)) tiedFoods.set(times, []);
+    tiedFoods.get(times).push(name);
+  }
+  const mediaTotal = [parentMedia?.photos, parentMedia?.videos].every(Number.isFinite)
+    ? format(parentMedia.photos + parentMedia.videos) : null;
+  const keyMilestones = new Set(["Birth", "Starting to smile", "First roll from front to back",
+    "First solid food", "First crawl", "First tooth"]);
+  const shortDate = day => new Intl.DateTimeFormat("en-US", {
+    month: "short", day: "numeric", timeZone: "UTC",
+  }).format(new Date(day + "T12:00:00Z"));
+  return [
+    {
+      key: "dining", title: "Finn Dining", value: format(food?.namedLabels),
+      caption: "different foods tried", photos: [foodPhoto],
+      rows: [...tiedFoods].map(([times, names]) => row(names.join(" · "), format(times) + "×")),
+    },
+    {
+      key: "dreamland", title: "Dreamland",
+      value: sleepLifeShare === null ? null : sleepLifeShare + "%",
+      caption: "of his life asleep (estimated)", photos: [sleepPhoto],
+      rows: [
+        row("Estimated hours asleep", estimatedSleepHours),
+        row("Longest nighttime sleep", longest || null),
+        row("Longest nap", Number.isFinite(napMinutes) ? duration(napMinutes) : null),
+      ],
+    },
+    {
+      key: "paparazzi", title: "Paparazzi",
+      value: mediaTotal ?? format(parentPhotoTotal), caption: mediaTotal ? "photos and videos by parents" : "photos by parents",
+      photos: [strip],
+      rows: [
+        row("Life photographed", lifePhotographed === null ? null : percent.format(lifePhotographed)),
+        row("Photos on busiest day", format(photoPeak?.count)),
+        row("Film runtime", Number.isFinite(shownVideoSeconds) ? runtime(shownVideoSeconds) : null),
+      ],
+    },
+    {
+      key: "time-machine", title: "Time Machine", value: datedItems.length ? "2026" : null,
+      caption: "a year of firsts", photos: portraits,
+      rows: datedItems.filter(item => keyMilestones.has(item.title)).map(item => row(item.title, shortDate(item.date))),
+    },
+  ].filter(card => card.value !== null && card.photos[0]?.src)
+    .map(card => ({ ...card, rows: card.rows.filter(item => item.value !== null) }));
+}
+
+const finale = sample ? [] : finnaleCards();
+
 addChapter("Look at Finn now", "periwinkle", "star", "violet", [
   datedItems.length && {
     id: "milestones", kind: "interactive-scene", edgeArrows: true,
@@ -575,8 +651,7 @@ addChapter("Look at Finn now", "periwinkle", "star", "violet", [
   receiptRows.length && {
     id: "receipt", kind: "interactive-scene",
     heading: "The year,|itemized.", accent: "lime",
-    interaction: () => yearReceipt(receiptRows, null,
-      { shareScene: "receipt", copyReceipt: true }),
+    interaction: () => yearReceipt(receiptRows, null, { shareScene: "receipt" }),
   },
   hasFannMessage && {
     id: "top-finn-fanns", kind: "fann-reveal", accent: "lime", art: false,
@@ -587,94 +662,101 @@ addChapter("Look at Finn now", "periwinkle", "star", "violet", [
     id: "fann-message", kind: "fann-message-scene", art: false,
     heading: "Exclusive Fann message", interaction: fannMessage,
   },
+  finale.length && {
+    id: "finnale", kind: "interactive-scene finnale-scene",
+    heading: "The Finnale", interaction: () => finnaleDeck(finale),
+  },
 ]);
 
 function reelSound(paths) {
   const toggle = document.querySelector(".sound-toggle");
-  const available = new Set(Array.isArray(paths) ? paths : []);
   if (!toggle) return;
 
   const effects = createReelEffects();
-  const entryEffects = { "finn-in-motion": "film", travel: "propellers" };
-  const cues = {
-    hello: "opening", unwrap: "opening", birth: "opening",
-    "longest-sleep": "shushing", "sleep-eras": "lullabies",
-    pumping: "pumping", receipt: "closing", "top-finn-fanns": "closing",
+  const entryEffects = { "finn-in-motion": "film", airtime: "propellers", "nursing-total": "sparkle" };
+  const musicByChapter = {
+    intro: "opening", rose: "opening", blue: "adventure", green: "adventure",
+    midnight: "lullabies", burgundy: "care", violet: "care",
+  };
+  const musicByScene = {
+    "longest-sleep": "shushing", pumping: "pump-music",
+    "top-finn-fanns": "opening", "fann-message": "message", finnale: "opening",
   };
   const preference = "finn-unwrapped-sound";
-  const audio = new Audio();
-  audio.preload = "none";
   let enabled = false;
-  let cue = "";
+  let playbackBlocked = false;
   let video;
-  let blocked = false;
-  let playAttempt = 0;
   let activeSection;
+  let activeChapter;
   let entryEffect;
   let entryPlayed = false;
+  let unlocking = Promise.resolve();
+  const soundtrack = createReelSoundtrack(paths, async stillCurrent => {
+    await unlocking;
+    if (stillCurrent() && activeSection?.id === "travel") return effects.play("cabin");
+  }, blocked => {
+    playbackBlocked = blocked;
+    updateButton();
+  });
   try { enabled = localStorage.getItem(preference) === "on"; } catch {}
+  soundtrack.setEnabled(enabled);
 
   function updateButton() {
-    toggle.textContent = enabled ? "Sound on" : "Sound off";
-    toggle.setAttribute("aria-pressed", String(enabled));
-  }
-
-  function playCue() {
-    if (!enabled || !cue || audio.ended || !audio.paused || document.hidden) return;
-    const attempt = ++playAttempt;
-    blocked = false;
-    audio.play().catch(error => {
-      if (attempt === playAttempt) blocked = error.name === "NotAllowedError";
-    });
+    toggle.title = playbackBlocked ? "Play sound" : enabled ? "Sound on" : "Sound off";
+    toggle.setAttribute("aria-pressed", String(enabled && !playbackBlocked));
   }
 
   function playEntryEffect() {
     if (!enabled || document.hidden || !effects.ready || !entryEffect || entryPlayed) return;
     entryPlayed = true;
-    effects.play(entryEffect);
+    effects.play(entryEffect, { delay: entryEffect === "sparkle" ? .18 : 0 });
   }
 
   function unlockEffects() {
-    if (enabled && !effects.ready) effects.resume().then(playEntryEffect);
+    if (!enabled) return;
+    if (effects.ready) soundtrack.connect(effects.connectMedia);
+    else unlocking = effects.resume().then(() => {
+      if (effects.ready) soundtrack.connect(effects.connectMedia);
+      playEntryEffect();
+    });
   }
 
   toggle.hidden = false;
   updateButton();
   toggle.addEventListener("click", () => {
-    enabled = !enabled;
+    enabled = playbackBlocked || !enabled;
     try { localStorage.setItem(preference, enabled ? "on" : "off"); } catch {}
     updateButton();
     if (video) video.muted = !enabled;
     if (enabled) {
       unlockEffects();
-      playCue();
       playEntryEffect();
-    } else {
-      playAttempt++;
-      blocked = false;
-      audio.pause();
-      effects.stop();
-    }
+    } else effects.stop();
+    soundtrack.setEnabled(enabled);
   });
-  document.addEventListener("pointerup", unlockEffects, true);
-  document.addEventListener("keydown", unlockEffects, true);
-  document.addEventListener("click", () => { if (blocked) playCue(); });
+  function retrySound(event) {
+    if (toggle.contains(event.target)) return;
+    unlockEffects();
+    soundtrack.retry();
+  }
+  document.addEventListener("pointerup", retrySound, true);
+  document.addEventListener("keydown", retrySound, true);
+  document.addEventListener("click", retrySound);
   document.addEventListener("reel:effect", event => {
     if (!enabled || document.hidden || !activeSection?.contains(event.target)) return;
     const { name, ...options } = event.detail;
     effects.play(name, options);
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      audio.pause();
-      effects.stop();
-    } else {
-      playCue();
-      playEntryEffect();
-    }
+    soundtrack.refresh();
+    if (document.hidden) effects.stop();
+    else playEntryEffect();
   });
 
   return (scene, section) => {
+    const chapter = section.parentElement.dataset.backdrop;
+    const cabin = scene === "travel" && chapter !== activeChapter;
+    activeChapter = chapter;
     activeSection = section;
     effects.stop();
     entryEffect = entryEffects[scene];
@@ -682,20 +764,10 @@ function reelSound(paths) {
     video = section.querySelector("video");
     if (video) video.muted = !enabled;
     playEntryEffect();
-    const path = `/reel-audio/${cues[scene]}.mp3`;
-    const next = available.has(path) ? path : "";
-    if (next === cue) return;
-    playAttempt++;
-    blocked = false;
-    audio.pause();
-    cue = next;
-    if (cue) {
-      audio.src = cue;
-      playCue();
-    } else {
-      audio.removeAttribute("src");
-      audio.load();
-    }
+    const cue = musicByScene[scene] ?? musicByChapter[chapter];
+    soundtrack.select(cue, {
+      cabin, pumping: scene === "pumping",
+    });
   };
 }
 

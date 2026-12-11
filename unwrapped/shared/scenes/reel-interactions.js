@@ -3,6 +3,8 @@ const CENTER = 160;
 const SLICE = 2 * Math.PI / BINS;
 const ANGLE_ORIGIN = -Math.PI / 2;
 
+export { horizontalDrag, horizontalWheel, sceneSteps };
+
 function element(tag, text) {
   const item = document.createElement(tag);
   if (text != null) item.textContent = text;
@@ -14,6 +16,36 @@ function button(text, action) {
   item.type = "button";
   item.addEventListener("click", action);
   return item;
+}
+
+export function shareButton(label, action) {
+  const item = button("", action);
+  item.classList.add("share-button");
+  const namespace = "http://www.w3.org/2000/svg";
+  const icon = document.createElementNS(namespace, "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  const mark = document.createElementNS(namespace, "path");
+  mark.setAttribute("d", "M12 16V3m-4 4 4-4 4 4M7 10H5v11h14V10h-2");
+  icon.append(mark);
+  item.append(icon, element("span", label));
+  return item;
+}
+
+function reactionIcon(pathData) {
+  const namespace = "http://www.w3.org/2000/svg";
+  const icon = document.createElementNS(namespace, "svg");
+  icon.setAttribute("viewBox", "0 0 32 28");
+  icon.setAttribute("aria-hidden", "true");
+  icon.setAttribute("focusable", "false");
+  const path = document.createElementNS(namespace, "path");
+  path.setAttribute("d", pathData);
+  icon.append(path);
+  return icon;
+}
+
+export function heartIcon() {
+  return reactionIcon("M16 25C13.5 23.6 2.5 17.5 2.5 10.2 2.5 3.2 11.2.7 16 6.6 20.8.7 29.5 3.2 29.5 10.2 29.5 17.5 18.5 23.6 16 25Z");
 }
 
 function playEffect(panel, name, options) {
@@ -468,9 +500,6 @@ export function collectibleCarousel(cards, year) {
   status.className = "collectible-status";
   status.setAttribute("role", "status");
 
-  const controls = element("div");
-  controls.className = "collectible-controls";
-  const flip = button("Flip card", flipCard);
   function flipCard() {
     const outgoing = takeCurrentCard();
     flipped = !flipped;
@@ -486,10 +515,8 @@ export function collectibleCarousel(cards, year) {
       ], { duration: 200, delay: 170, fill: "backwards", easing: "ease-out" });
     }
   }
-  flip.setAttribute("aria-pressed", "false");
-  controls.append(flip);
   stack.append(card);
-  panel.append(stack, controls, status);
+  panel.append(stack, status);
   card.addEventListener("click", flipCard);
   card.addEventListener("keydown", event => {
     if (event.key !== "Enter" && event.key !== " ") return;
@@ -532,7 +559,6 @@ export function collectibleCarousel(cards, year) {
     selected = (selected + offset + cards.length) % cards.length;
     flipped = false;
     update();
-    playEffect(panel, "card-flip");
     if (outgoing) {
       animateOutgoing(outgoing, [
         { transform: `translateX(${dx}px) rotate(0)`, opacity: 1 },
@@ -549,7 +575,6 @@ export function collectibleCarousel(cards, year) {
     const current = cards[selected];
     card.dataset.scene = current.art;
     card.classList.toggle("flipped", flipped);
-    flip.setAttribute("aria-pressed", String(flipped));
     card.setAttribute("aria-pressed", String(flipped));
     card.setAttribute("aria-label", current.title + ", flip card");
     name.textContent = current.title;
@@ -1148,7 +1173,7 @@ export function artworkGallery(works, formatDate) {
   return panel;
 }
 
-export function yearReceipt(rows, asOf, { title = "Finn Unwrapped", shareScene, copyReceipt = !shareScene } = {}) {
+export function yearReceipt(rows, asOf, { title = "Finn Unwrapped", shareScene } = {}) {
   const panel = element("div");
   panel.className = "receipt-panel";
   panel.dataset.sceneInteraction = "";
@@ -1172,31 +1197,32 @@ export function yearReceipt(rows, asOf, { title = "Finn Unwrapped", shareScene, 
   const status = element("p");
   status.className = "receipt-status";
   status.setAttribute("role", "status");
-  async function copyText(text, label) {
-    try {
-      await navigator.clipboard.writeText(text);
-      status.textContent = label + " copied.";
-    } catch {
-      status.textContent = "Couldn’t copy the " + label.toLowerCase() + ".";
-    }
-  }
-  const actions = element("div");
-  actions.className = "receipt-actions";
-  if (copyReceipt) actions.append(button("Copy receipt", () => {
-    const lines = [title, asOf && "Through " + asOf, ...rows.map(([label, value]) => label + ": " + value)];
-    return copyText(lines.filter(Boolean).join("\n"), "Receipt");
-  }));
-  if (shareScene) actions.append(button("Copy share link", () => {
+  async function shareReceipt() {
     const link = new URL(location.href);
     link.hash = shareScene;
-    return copyText(link.href, "Link");
-  }));
-  for (const action of actions.children) action.className = "receipt-copy";
-  panel.append(receipt, actions, status);
+    if (navigator.share) {
+      try {
+        await navigator.share({ title, url: link.href });
+        return;
+      } catch (error) {
+        if (error.name === "AbortError") return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(link.href);
+      status.textContent = "Link copied.";
+    } catch {
+      status.textContent = "Couldn’t copy the link.";
+    }
+  }
+  panel.append(receipt);
   if (shareScene) {
-    const access = element("p", "The link requires access to this reel.");
-    access.className = "receipt-access";
-    panel.append(access);
+    const actions = element("div");
+    actions.className = "receipt-actions";
+    const action = shareButton("Share", shareReceipt);
+    action.classList.add("receipt-copy");
+    actions.append(action);
+    panel.append(actions, status);
   }
   return panel;
 }
@@ -1506,11 +1532,12 @@ export function foodReactionGame(rounds) {
   feedback.setAttribute("role", "status");
   stack.append(card, feedback);
 
-  function choiceButton(label, symbol, isLoved) {
+  function choiceButton(label, isLoved) {
     const control = button("", () => guess(isLoved));
     control.className = "reaction-option";
     control.dataset.verdict = isLoved ? "loved" : "meh";
-    const mark = element("span", symbol);
+    const mark = element("span");
+    mark.append(isLoved ? heartIcon() : reactionIcon("M5 3 27 25M27 3 5 25"));
     mark.setAttribute("aria-hidden", "true");
     const hint = element("span", isLoved ? "Swipe right" : "Swipe left");
     hint.className = "reaction-direction";
@@ -1520,8 +1547,8 @@ export function foodReactionGame(rounds) {
   }
   const options = element("div");
   options.className = "reaction-options";
-  const meh = choiceButton("Meh", "×", false);
-  const loved = choiceButton("Loved", "♥", true);
+  const meh = choiceButton("Meh", false);
+  const loved = choiceButton("Loved", true);
   options.append(meh, loved);
   const replay = button("Play again", () => {
     index = scored = 0;

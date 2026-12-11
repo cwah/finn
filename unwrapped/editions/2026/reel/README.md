@@ -6,15 +6,17 @@ Scroll vertically, swipe, use the arrow keys, or use the on-screen controls. The
 
 The localhost reel adds the Top 1% reveal and exclusive message at the end of Look at Finn now when both `../assets/curated/finn_message_edit.mp4` and `finn_message_edit.vtt` are present in the curated directory. Open `#top-finn-fanns` to watch both scenes. The message autoplays when its scene opens, with muted playback when browser policy requires it and manual playback when the viewer prefers reduced motion. The optional `finn_message_poster.jpg` in that directory shows a frame before playback. For a hosted preview, transfer these three ignored files directly to its curated directory and enable `--show-approved-fann-message` only on a preview protected by authentication or an SSH tunnel. The flag enables only the message media.
 
-Sound starts off. The Sound control remembers the viewer’s choice, and scene cues stop when the viewer leaves their part of the reel. The finale video uses its original audio and captions. Mechanical sounds and interaction cues are synthesized in the browser. The localhost server looks for the processed MP3 cues in the ignored `../assets/curated/audio/` directory. An authenticated hosted preview or SSH tunnel can serve them with `--show-approved-audio`.
+Sound starts off. The speaker control remembers the viewer’s choice. Tracks continue across adjacent scenes that share a cue. The cabin chime precedes the adventure music. Mechanical sounds and interaction cues are synthesized in the browser. The finale video plays with its original audio and captions, between two scenes that use The Happy Song. The localhost server looks for the processed MP3 cues in the ignored `../assets/curated/audio/` directory. An authenticated hosted preview or SSH tunnel can serve them with `--show-approved-audio`.
 
 | File | Placement |
 | --- | --- |
-| `opening.mp3` | The cover, unwrap, and birth scenes |
-| `shushing.mp3` | Dream dial |
-| `lullabies.mp3` | Finn’s sleep eras |
-| `pump-from-27s.mp3` | Milk in the making |
-| `closing.mp3` | The year, itemized and the Top 1% reveal |
+| `opening.mp3` | The Happy Song from the cover through photography, then during the Top 1% reveal and the Finnale |
+| `upside-down.mp3` or `send-me-on-my-way.mp3` | Travel and dining, following the cabin chime. Upside Down takes priority when both files are present. |
+| `shushing.mp3` | Dream dial, on its own |
+| `lullabies.mp3` | Sleep eras, Finn Standard Time, and the rest of the sleep chapter |
+| `you-are-the-best-thing.mp3` | From the night shift at 0:02 through the final chapter until the Top 1% reveal, with a break for pumping |
+| `pump-up-the-jam.mp3` | Music override during Milk in the making |
+| `pump-from-27s.mp3` | Pump recording layered over the music override |
 
 For the pumping cue, export from 27 seconds onward. For the lullaby, start about 13 seconds into the source and reduce background noise. Strip source metadata before copying the processed files into the curated directory. Keep source recordings and the ZIP outside the checkout.
 

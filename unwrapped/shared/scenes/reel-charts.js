@@ -74,48 +74,96 @@ function sphericalArc(origin, destination) {
   });
 }
 
-export function flightMap(map, outlines) {
+function albers(latitude, longitude) {
+  // Standard parallels for the contiguous U.S. keep the map familiar at this scale.
+  const radians = Math.PI / 180;
+  const first = 29.5 * radians;
+  const n = (Math.sin(first) + Math.sin(45.5 * radians)) / 2;
+  const c = Math.cos(first) ** 2 + 2 * n * Math.sin(first);
+  const radius = Math.sqrt(c - 2 * n * Math.sin(latitude * radians)) / n;
+  const angle = n * (longitude + 96) * radians;
+  return [radius * Math.sin(angle), radius * Math.cos(angle)];
+}
+
+export function flightMap(map, geography) {
   const panel = create("div", "flight-map");
-  const width = 360, height = 184;
+  const width = 380, height = 226;
   const routeNames = map.routes.map(route => route.endpoints.map(code => map.airports[code].name).join(" and "));
-  const { canvas, ctx } = canvasGraph(width, height, "Flight routes between " + routeNames.join("; ") + ".");
-  const points = ([lat, lon]) => [(lon + 132) * width / 51, (54 - lat) * height / 21];
-  function path(pointsOnMap) {
-    ctx.beginPath();
-    pointsOnMap.forEach((point, i) => {
+  const { canvas, ctx } = canvasGraph(width, height, "Map of the contiguous United States and neighboring areas. Flight routes between " +
+    routeNames.join("; ") + ".");
+  const project = ([longitude, latitude]) => albers(latitude, longitude);
+  const airports = Object.values(map.airports);
+  const routes = map.routes.map(route =>
+    sphericalArc(...route.endpoints.map(code => map.airports[code].coordinates)).map(([lat, lon]) => albers(lat, lon)));
+  const fit = [
+    ...geography.countries.USA.flatMap(([outer]) => outer.map(project)),
+    ...routes.flat(),
+    ...airports.map(({ coordinates }) => albers(...coordinates)),
+  ];
+  const xs = fit.map(([x]) => x);
+  const ys = fit.map(([, y]) => y);
+  const xMin = Math.min(...xs), xMax = Math.max(...xs);
+  const yMin = Math.min(...ys), yMax = Math.max(...ys);
+  const topPadding = 32;
+  const bottomPadding = 12;
+  const scale = Math.min((width - 34) / (xMax - xMin), (height - topPadding - bottomPadding) / (yMax - yMin));
+  const mapCenterY = (height + topPadding - bottomPadding) / 2;
+  const points = ([x, y]) => [
+    width / 2 + (x - (xMin + xMax) / 2) * scale,
+    mapCenterY + (y - (yMin + yMax) / 2) * scale,
+  ];
+  function trace(line) {
+    line.forEach((point, i) => {
       const [x, y] = points(point);
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     });
   }
+  function polygons(shapes, fill, stroke) {
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = .75;
+    for (const rings of shapes) {
+      ctx.beginPath();
+      for (const ring of rings) {
+        trace(ring.map(project));
+        ctx.closePath();
+      }
+      ctx.fill("evenodd");
+      ctx.stroke();
+    }
+  }
 
   function draw() {
     ctx.fillStyle = "#141827";
     ctx.fillRect(0, 0, width, height);
-    for (const ring of outlines) {
-      path(ring.map(([longitude, latitude]) => [latitude, longitude]));
-      ctx.closePath();
-      ctx.fillStyle = "#272744";
-      ctx.fill();
-      ctx.strokeStyle = "#8586aa70";
-      ctx.lineWidth = 0.75;
-      ctx.stroke();
+    for (const [code, shapes] of Object.entries(geography.countries)) {
+      if (code !== "USA") polygons(shapes, "#202136", "#8586aa58");
     }
-    map.routes.forEach((route, i) => {
-      path(sphericalArc(...route.endpoints.map(code => map.airports[code].coordinates)));
+    polygons(geography.countries.USA, "#303053", "#9597bc92");
+    ctx.beginPath();
+    for (const line of geography.states) trace(line.map(project));
+    ctx.strokeStyle = "#9597bc6b";
+    ctx.lineWidth = .65;
+    ctx.stroke();
+    polygons(geography.lakes, "#141827", "#8586aa70");
+    routes.forEach((route, i) => {
+      ctx.beginPath();
+      trace(route);
       ctx.lineWidth = 2;
       ctx.strokeStyle = i === 0 ? "#c5ffff" : "#ff968b";
       ctx.stroke();
     });
-    for (const { name, coordinates } of Object.values(map.airports)) {
-      const [x, y] = points(coordinates);
+    for (const { name, coordinates } of airports) {
+      const [x, y] = points(albers(...coordinates));
       ctx.beginPath();
       ctx.arc(x, y, 3.5, 0, 2 * Math.PI);
       ctx.fillStyle = "#fff9f2";
       ctx.fill();
       ctx.font = "700 11px sans-serif";
-      ctx.textAlign = name === "Chicago" ? "right" : "left";
-      ctx.fillText(name, x + (name === "Chicago" ? -7 : 7), y - 8);
+      const alignRight = name === "Chicago" || x + ctx.measureText(name).width + 8 > width;
+      ctx.textAlign = alignRight ? "right" : "left";
+      ctx.fillText(name, x + (alignRight ? -7 : 7), y - 8);
     }
   }
   panel.append(canvas);
