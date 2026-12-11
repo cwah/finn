@@ -19,6 +19,10 @@
         </feComponentTransfer>
         <feComposite in="SourceGraphic" in2="foil-alpha" operator="in"/>
       </filter>
+      <filter id="sun-face-soft-edge">
+        <feGaussianBlur in="SourceAlpha" stdDeviation="1.8" result="feathered-alpha"/>
+        <feComposite in="SourceGraphic" in2="feathered-alpha" operator="in"/>
+      </filter>
     </defs>
   </svg>
   <div class="layout">
@@ -37,12 +41,17 @@
         <div class="segments" aria-hidden="true"></div>
         <div class="player-meta">
           <span id="scene-count" aria-live="polite"></span>
-          <button class="chapter-toggle" type="button">Chapters <span aria-hidden="true">↗</span></button>
+          <div class="player-options">
+            <button class="sound-toggle" type="button" aria-label="Sound" aria-pressed="false" hidden>Sound off</button>
+            <button class="chapter-toggle" type="button">Chapters <span aria-hidden="true">↗</span></button>
+          </div>
         </div>
       </div>
       <div class="track" tabindex="0" aria-label="Scrollable scenes"></div>
+      <button class="edge-control edge-previous" type="button" aria-label="Previous scene" hidden>‹</button>
+      <button class="edge-control edge-next" type="button" aria-label="Next scene" hidden>›</button>
       <div class="controls">
-        <button class="control previous" type="button" aria-label="Previous scene">←</button>
+        <button class="control previous" type="button" aria-label="Previous scene">↑ Previous</button>
         <button class="control next" type="button">Start reel <span aria-hidden="true">↓</span></button>
       </div>
       <noscript>This interactive reel requires JavaScript.</noscript>
@@ -52,7 +61,7 @@
       <p class="eyebrow">JUMP TO A CHAPTER</p>
       <h2 id="chapter-rail-title">The reel</h2>
       <nav class="chapter-list" aria-label="Reel chapters"></nav>
-      <p class="key-hint">Scroll, swipe, or use <kbd>↑</kbd> <kbd>↓</kbd></p>
+      <p class="key-hint"><kbd>↑</kbd> <kbd>↓</kbd> Scenes · <kbd>←</kbd> <kbd>→</kbd> Options</p>
     </aside>
   </div>
   <dialog class="chapter-dialog" aria-labelledby="chapter-dialog-title">

@@ -18,11 +18,19 @@ The reel uses chapter-specific colors, original iridescent illustrations, and re
 
 Film grain and haze belong to the scene background so text, artwork, and controls stay crisp. Collectibles also have a separate grain layer clipped to each card. The texture moves with the card as it flips or slides, giving each card a printed finish.
 
-Illustrations follow the story each scene tells. Moon Chaser uses the moon and carries the sleep total, its equivalent in weeks, and the share of elapsed life covered by logged sleep. Bottle Service appears as a collectible with the original foil bottle. In Focus uses a vintage still camera to represent photography. Finn in Motion uses the pink movie camera, with only its two reels rotating in opposite directions. The camera stays static in reduced-motion mode. Feathered edges blend artwork from the illustration sheet into the background and hide the tile boundaries.
+Illustrations follow the story each scene tells. Moon Chaser uses the moon and shares the lifetime sleep estimate with Dream Dial. It also retains the longest continuous nighttime stretch. The estimate merges overlapping sleep intervals and fills periods with no entries using the median sleep fraction for the corresponding time of day in the same month, or the nearest month with coverage. Periods with recorded sleep keep their measured time. The reel labels the result as an estimate because gaps may include either sleep or awake time. Finn’s Sleep Eras groups curated family photos by pose or setting and presents each group in a short montage. The number of photos in a group reflects the selection and does not measure how often the style occurred. Bottle Service appears as a collectible with the original foil bottle. In Focus uses a vintage still camera to represent photography. Finn in Motion uses the pink movie camera, with only its two reels rotating in opposite directions. The camera stays static in reduced-motion mode. Feathered edges blend artwork from the illustration sheet into the background and hide the tile boundaries.
 
 Behind the Camera uses photo counts reported separately by each contributor. After the viewer guesses, bars grow from a shared baseline in proportion to each count. The separate counts preserve what each account’s recap actually reported. [Google Photos Recap](https://photos.app.goo.gl/recap)
 
 Chapter tiles crop square artwork within their bounds as the layout changes. Keeping the source proportions prevents illustrations from stretching on wider screens.
+
+## How sound supports the story
+
+Sound starts muted. A single control lets viewers opt in and remembers their choice on that browser. Music opens and closes the reel, while short cues give individual scenes their own character. Scene changes and muting stop active effects and cancel scheduled ones. The finale gives the original video audio room on its own, with captions available. The visuals, labels, and quiz feedback also work with sound off.
+
+Film and propeller sounds establish the photography and travel scenes. A pitched tone marks each planet selection, and different sounds distinguish left and right swipes in the food game. The nap clock ticks as the digits flip and slows with the animation. In the nursing quiz, the selection click and the record scratch mark separate moments, with the scratch timed to the winning record’s motion. A short cue marks each milestone change and each move through the collectible stack.
+
+The browser synthesizes the mechanical and interaction effects using Web Audio, which keeps them reusable and easy to time to interactions. The soundtrack uses separately curated music and recordings for moments that benefit from the real sound. The preview plays processed copies with matched levels and short fades. The lullaby starts about 13 seconds into the source and uses noise reduction. The pumping cue starts 27 seconds into the source to skip the noisy lead-in. Source recordings and processed copies stay in private storage outside Git. The preview server serves only the curated cues, with explicit approval required for hosted playback.
 
 ## How the evidence is gathered
 

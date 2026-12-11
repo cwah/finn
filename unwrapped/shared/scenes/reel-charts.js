@@ -61,25 +61,6 @@ export function photoCountBars(counts) {
   return { node: chart, afterAnswers: true, reveal, delayFeedback: true };
 }
 
-function controls(choices, onChange) {
-  const row = create("div", "collectible-controls");
-  const items = choices.map(([label, value]) => {
-    const button = create("button", "", label);
-    button.type = "button";
-    button.addEventListener("click", () => {
-      mark(value);
-      onChange(value);
-    });
-    row.append(button);
-    return [button, value];
-  });
-  function mark(value) {
-    for (const [button, item] of items) button.setAttribute("aria-pressed", String(item === value));
-  }
-  mark(choices[0][1]);
-  return row;
-}
-
 function sphericalArc(origin, destination) {
   const radians = Math.PI / 180;
   const vector = ([lat, lon]) => [Math.cos(lat * radians) * Math.cos(lon * radians), Math.cos(lat * radians) * Math.sin(lon * radians), Math.sin(lat * radians)];
@@ -95,16 +76,9 @@ function sphericalArc(origin, destination) {
 
 export function flightMap(map, outlines) {
   const panel = create("div", "flight-map");
-  panel.dataset.sceneInteraction = "";
   const width = 360, height = 184;
-  const { canvas, ctx } = canvasGraph(width, height, "Flight routes linking San Francisco, Vancouver and Chicago.");
-  const label = create("p", "chart-readout");
-  label.setAttribute("role", "status");
-  const routes = map.routes.map(route => {
-    const names = route.endpoints.map(code => map.airports[code].name);
-    const caption = names.includes("San Francisco") ? names.find(name => name !== "San Francisco") : names.join(" and ");
-    return { ...route, caption, arc: sphericalArc(...route.endpoints.map(code => map.airports[code].coordinates)) };
-  });
+  const routeNames = map.routes.map(route => route.endpoints.map(code => map.airports[code].name).join(" and "));
+  const { canvas, ctx } = canvasGraph(width, height, "Flight routes between " + routeNames.join("; ") + ".");
   const points = ([lat, lon]) => [(lon + 132) * width / 51, (54 - lat) * height / 21];
   function path(pointsOnMap) {
     ctx.beginPath();
@@ -115,7 +89,7 @@ export function flightMap(map, outlines) {
     });
   }
 
-  function draw(selected) {
+  function draw() {
     ctx.fillStyle = "#141827";
     ctx.fillRect(0, 0, width, height);
     for (const ring of outlines) {
@@ -127,14 +101,12 @@ export function flightMap(map, outlines) {
       ctx.lineWidth = 0.75;
       ctx.stroke();
     }
-    routes.forEach((route, i) => {
-      path(route.arc);
-      ctx.lineWidth = selected === i ? 3.5 : 2;
+    map.routes.forEach((route, i) => {
+      path(sphericalArc(...route.endpoints.map(code => map.airports[code].coordinates)));
+      ctx.lineWidth = 2;
       ctx.strokeStyle = i === 0 ? "#c5ffff" : "#ff968b";
-      ctx.globalAlpha = selected === -1 || selected === i ? 1 : 0.22;
       ctx.stroke();
     });
-    ctx.globalAlpha = 1;
     for (const { name, coordinates } of Object.values(map.airports)) {
       const [x, y] = points(coordinates);
       ctx.beginPath();
@@ -145,15 +117,9 @@ export function flightMap(map, outlines) {
       ctx.textAlign = name === "Chicago" ? "right" : "left";
       ctx.fillText(name, x + (name === "Chicago" ? -7 : 7), y - 8);
     }
-    if (selected === -1) {
-      label.textContent = routes.length === 1 ? "One route" : routes.length + " routes";
-    } else {
-      const route = routes[selected];
-      label.textContent = route.endpoints.map(code => map.airports[code].name).join(" ↔ ") + " · " + route.flights + (route.flights === 1 ? " flight" : " flights");
-    }
   }
-  panel.append(canvas, controls([["All routes", -1], ...routes.map(({ caption }, i) => [caption, i])], draw), label);
-  draw(-1);
+  panel.append(canvas);
+  draw();
   return panel;
 }
 
@@ -246,6 +212,17 @@ function monthlyBars(months, {
     outcome.textContent = select.options[index].textContent + " · " + detail(months[index]);
     select.value = index;
     draw();
+    panel.dispatchEvent(new Event("reel:options", { bubbles: true }));
+  }
+  if (months.length > 1) {
+    panel.dataset.sceneStep = "";
+    panel.sceneNavigation = {
+      label: "month",
+      anchor: canvas,
+      step: direction => selectMonth(Math.max(0, Math.min(months.length - 1, selected + direction))),
+      atStart: () => selected === 0,
+      atEnd: () => selected === months.length - 1,
+    };
   }
   function grow(now) {
     startedAt ??= now;

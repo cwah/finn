@@ -6,13 +6,29 @@ Scroll vertically, swipe, use the arrow keys, or use the on-screen controls. The
 
 The localhost reel adds the Top 1% reveal and exclusive message at the end of Look at Finn now when both `../assets/curated/finn_message_edit.mp4` and `finn_message_edit.vtt` are present in the curated directory. Open `#top-finn-fanns` to watch both scenes. The message autoplays when its scene opens, with muted playback when browser policy requires it and manual playback when the viewer prefers reduced motion. The optional `finn_message_poster.jpg` in that directory shows a frame before playback. For a hosted preview, transfer these three ignored files directly to its curated directory and enable `--show-approved-fann-message` only on a preview protected by authentication or an SSH tunnel. The flag enables only the message media.
 
+Sound starts off. The Sound control remembers the viewer’s choice, and scene cues stop when the viewer leaves their part of the reel. The finale video uses its original audio and captions. Mechanical sounds and interaction cues are synthesized in the browser. The localhost server looks for the processed MP3 cues in the ignored `../assets/curated/audio/` directory. An authenticated hosted preview or SSH tunnel can serve them with `--show-approved-audio`.
+
+| File | Placement |
+| --- | --- |
+| `opening.mp3` | The cover, unwrap, and birth scenes |
+| `shushing.mp3` | Dream dial |
+| `lullabies.mp3` | Finn’s sleep eras |
+| `pump-from-27s.mp3` | Milk in the making |
+| `closing.mp3` | The year, itemized and the Top 1% reveal |
+
+For the pumping cue, export from 27 seconds onward. For the lullaby, start about 13 seconds into the source and reduce background noise. Strip source metadata before copying the processed files into the curated directory. Keep source recordings and the ZIP outside the checkout.
+
 Open `/?demo=1` for the interactive demo. It uses synthetic fixtures by default. Run with `--show-approved-demo-stats` to load the separately prepared `../data/approved-demo-stats.json` snapshot on an authenticated preview. The separate `--show-approved-demo-rhythm` flag loads only the prepared monthly aggregate file when approved for that destination. The full local snapshot and original rhythm file stay on the localhost-only route.
 
 Finn Standard Time opens with a story that reveals sleep, milk and solids, then plays the approved monthly records in order. Explore adds a month scrubber, a draggable and keyboard-operable clock hand, and optional sleep coverage details. The sleep readout uses recorded sleep minutes divided by eligible minutes for the selected quarter-hour. Marker size increases with the recorded feed count in that slot.
 
 Finn Dining presents the total number of foods tried separately from Flavor Universe. Flavor Universe opens in Explore with the first category selected. Choose a planet or category to see foods and recorded category totals where available. Categories without verified totals show examples drawn from the food snapshot. The most-served ranking and reaction game each keep their own scenes.
 
-Moon Chaser converts the recorded sleep total into weeks. For the share of elapsed life, it uses the private `birthStats.birthAt` timestamp and the sleep total's cutoff (`sleep.totalAsOf` when present, otherwise the snapshot's `asOf`). The share describes time covered by the logs.
+Dream Dial and Moon Chaser use the private snapshot’s `sleep.lifetimeEstimateHours` and `sleep.lifetimeEstimateAsOf`. The dial compares the estimate with elapsed time from `birthStats.birthAt`; Moon Chaser also shows the longest continuous nighttime stretch when available. Generate the estimate with the Finn MCP query in `shared/pipeline/huckleberry/lifetime_sleep.sql`.
+
+Finn’s Sleep Eras reads `../data/sleep-styles.json` locally. Use an array of groups with `title`, optional `caption`, and a `photos` array of `{src, alt, width, height, position?}` objects. Order curated photos by preference. The grid shows up to six square tiles or up to four landscape tiles, using the source dimensions to prefer landscape photos for the four-tile layout. Use private, metadata-stripped image data URLs for `src`. Use `position` for an optional crop position. To display the montage on an authorized hosted preview, add the array as `sleepStyles` to the ignored approved demo snapshot.
+
+Flavor Universe reads the optional transparent `../assets/curated/sun-face.webp` for local previews. The opening Unwrap scene reads the optional `../assets/curated/wrapping-photo.webp` photo strip. For an authorized hosted preview, store the corresponding image data URLs under `photography.sunFace` and `photography.wrappingPhoto` in the ignored approved demo snapshot.
 
 Bottle Service estimates a harp seal pup’s total nursing intake at roughly 48 L. The calculation extrapolates a mean intake of 3.7 kg/day over a typical 13-day nursing period and assumes about 1 kg/L for this comparison. [Harp seal lactation study](https://doi.org/10.1086/physzool.69.3.30164220)
 

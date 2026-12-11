@@ -16,13 +16,22 @@ function button(text, action) {
   return item;
 }
 
+function playEffect(panel, name, options) {
+  panel.dispatchEvent(new CustomEvent("reel:effect", { bubbles: true, detail: { name, ...options } }));
+}
+
+function sceneSteps(panel, label, step, options = {}) {
+  panel.dataset.sceneStep = "";
+  panel.sceneNavigation = { label, step, ...options };
+}
+
 function timeLabel(index) {
   const hour = Math.floor(index / 4);
   const minute = String(index % 4 * 15).padStart(2, "0");
   return (hour % 12 || 12) + ":" + minute + (hour < 12 ? " AM" : " PM");
 }
 
-function drawClock(canvas, bins, hand, lanes, feedMax, newestOpacity = 1) {
+function drawClock(canvas, bins, hand, lanes, feedMax, newestOpacity = 1, sleepDelays = null) {
   const context = canvas.getContext("2d");
   const opacity = lane => lane === lanes ? newestOpacity : 1;
   context.setTransform(2, 0, 0, 2, 0, 0);
@@ -42,7 +51,9 @@ function drawClock(canvas, bins, hand, lanes, feedMax, newestOpacity = 1) {
     const coverage = bin.eligibleMinutes ?? bin.observedDays;
     const asleep = bin.recordedSleepMinutes ?? bin.sleepDays;
     const fraction = coverage ? Math.min(asleep / coverage, 1) : 0;
-    context.globalAlpha = opacity(1);
+    context.globalAlpha = sleepDelays
+      ? Math.max(0, Math.min(1, (newestOpacity - sleepDelays[index]) / .22))
+      : opacity(1);
     context.beginPath();
     context.arc(CENTER, CENTER, 105, angle - SLICE / 2 + .004, angle + SLICE / 2 - .004);
     context.lineWidth = 19;
@@ -142,6 +153,7 @@ export function rhythmExplorer(months, { demo = false } = {}) {
     step = 0;
     paused = false;
     fadeElapsed = 0;
+    sleepDelays = randomSleepDelays();
     render();
     (reducedMotion.matches ? nextStep : pause).focus({ preventScroll: true });
     schedule();
@@ -212,11 +224,23 @@ export function rhythmExplorer(months, { demo = false } = {}) {
   let paused = false;
   let fadeElapsed = 0;
   let fadeFrame = 0;
+  let sleepDelays = randomSleepDelays();
 
   panel.append(clock, legend, modeSlot);
 
   function laneOpacity() {
     return mode === "story" && step < 3 && !reducedMotion.matches ? fadeElapsed / fadeDuration : 1;
+  }
+
+  function randomSleepDelays() {
+    return Array.from({ length: BINS }, () => Math.random() * .78);
+  }
+
+  function drawBeat(beat) {
+    const exploring = mode === "explore";
+    const staggerSleep = mode === "story" && step === 0 && !reducedMotion.matches;
+    drawClock(chart, months[beat.index].bins, exploring ? hand : null, beat.lanes, feedMax,
+      laneOpacity(), staggerSleep ? sleepDelays : null);
   }
 
   function updateStoryControls() {
@@ -245,6 +269,7 @@ export function rhythmExplorer(months, { demo = false } = {}) {
     keys[2].inert = beat.lanes < 3;
     narrative.textContent = story ? beat.copy : "Finn’s days in one spin. Want a closer look?";
     chart.tabIndex = exploring ? 0 : -1;
+    chart.toggleAttribute("data-local-touch", exploring);
     chart.setAttribute("role", exploring ? "slider" : "img");
     chart.setAttribute("aria-label", exploring ? "Time of day on a 24-hour clock" : entry.name + " daily rhythm");
     timeValue.textContent = exploring ? timeLabel(selectedBin) : entry.name;
@@ -259,7 +284,9 @@ export function rhythmExplorer(months, { demo = false } = {}) {
     } else {
       for (const attribute of ["aria-valuemin", "aria-valuemax", "aria-valuenow", "aria-valuetext"]) chart.removeAttribute(attribute);
     }
-    drawClock(chart, entry.bins, exploring ? hand : null, beat.lanes, feedMax, laneOpacity());
+    drawBeat(beat);
+    panel.sceneNavigation.label = exploring ? "month" : "rhythm step";
+    panel.dispatchEvent(new Event("reel:options", { bubbles: true }));
   }
 
   function updateReadout() {
@@ -294,7 +321,7 @@ export function rhythmExplorer(months, { demo = false } = {}) {
       function fade(now) {
         start ??= now - fadeElapsed;
         fadeElapsed = Math.min(fadeDuration, now - start);
-        drawClock(chart, months[beat.index].bins, null, beat.lanes, feedMax, laneOpacity());
+        drawBeat(beat);
         if (fadeElapsed < fadeDuration) {
           fadeFrame = requestAnimationFrame(fade);
         } else {
@@ -386,6 +413,25 @@ export function rhythmExplorer(months, { demo = false } = {}) {
     hand = selectedBin;
     render();
   });
+  sceneSteps(panel, "rhythm step", direction => {
+    if (mode === "explore") {
+      selectedMonth = Math.max(0, Math.min(last, selectedMonth + direction));
+      render();
+    } else if (mode === "end" ? direction < 0 : step + direction >= 0) {
+      const next = mode === "end" ? beats.length - 1 : step + direction;
+      if (next === beats.length) {
+        finish();
+        return;
+      }
+      stopPlayback();
+      mode = "story";
+      step = next;
+      paused = true;
+      fadeElapsed = fadeDuration;
+      render();
+    }
+  }, { anchor: clock, atStart: () => mode === "explore" ? selectedMonth === 0 : mode === "story" && step === 0,
+    atEnd: () => mode === "explore" ? selectedMonth === last : mode === "end" });
   render();
   return panel;
 }
@@ -424,7 +470,6 @@ export function collectibleCarousel(cards, year) {
 
   const controls = element("div");
   controls.className = "collectible-controls";
-  const previous = button("Previous card", () => move(-1));
   const flip = button("Flip card", flipCard);
   function flipCard() {
     const outgoing = takeCurrentCard();
@@ -442,9 +487,7 @@ export function collectibleCarousel(cards, year) {
     }
   }
   flip.setAttribute("aria-pressed", "false");
-  const next = button("Next card", () => move(1));
-  controls.append(previous, flip, next);
-  previous.disabled = next.disabled = cards.length < 2;
+  controls.append(flip);
   stack.append(card);
   panel.append(stack, controls, status);
   card.addEventListener("click", flipCard);
@@ -454,6 +497,8 @@ export function collectibleCarousel(cards, year) {
     flipCard();
   });
   if (cards.length > 1) {
+    sceneSteps(panel, "card", move, { anchor: stack });
+    card.dataset.localTouch = "";
     horizontalDrag(card, {
       move: dx => card.style.setProperty("--collectible-drag", dx + "px"),
       release: dx => {
@@ -487,6 +532,7 @@ export function collectibleCarousel(cards, year) {
     selected = (selected + offset + cards.length) % cards.length;
     flipped = false;
     update();
+    playEffect(panel, "card-flip");
     if (outgoing) {
       animateOutgoing(outgoing, [
         { transform: `translateX(${dx}px) rotate(0)`, opacity: 1 },
@@ -514,56 +560,289 @@ export function collectibleCarousel(cards, year) {
   return panel;
 }
 
-function sequenceControls(panel, count, label, interval, render) {
+function autoplaySequence(panel, count, label, interval, render, anchor) {
   panel.dataset.sceneInteraction = "";
   let index = 0;
   let timer;
   let started = false;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-  const controls = element("div");
-  controls.className = "collectible-controls";
-  const previous = button("Previous", () => { pause(); show(index - 1); });
-  const play = button("Play " + label, () => {
-    if (timer) pause();
-    else {
-      if (index === count - 1) show(0);
-      start();
-    }
-  });
-  const next = button("Next", () => { pause(); show(index + 1); });
-  controls.append(previous, play, next);
 
   function show(position) {
     index = Math.max(0, Math.min(position, count - 1));
     render(index, !reducedMotion.matches);
-    previous.disabled = index === 0;
-    next.disabled = index === count - 1;
-    if (next.disabled) pause();
+    if (index === count - 1) pause();
+    panel.dispatchEvent(new Event("reel:options", { bubbles: true }));
   }
 
   function start() {
     started = true;
-    timer = setInterval(() => show(index + 1), interval);
-    play.textContent = "Pause " + label;
+    timer = setTimeout(tick, interval);
+  }
+
+  function tick() {
+    show(index + 1);
+    if (timer) start();
   }
 
   function pause() {
-    clearInterval(timer);
+    clearTimeout(timer);
     timer = undefined;
-    play.textContent = index === count - 1 ? "Replay " + label : "Play " + label;
+  }
+
+  function seek(position) {
+    started = true;
+    show(position);
+    pause();
   }
 
   show(0);
   if (count > 1) {
+    sceneSteps(panel, label, direction => seek(index + direction),
+      { anchor, atStart: () => index === 0, atEnd: () => index === count - 1 });
     new IntersectionObserver(([entry]) => {
       if (entry.intersectionRatio < 0.85) pause();
       else if (!started && !reducedMotion.matches) start();
     }, { threshold: 0.85 }).observe(panel);
     reducedMotion.addEventListener("change", () => { if (reducedMotion.matches) pause(); });
-  } else {
-    controls.hidden = true;
   }
-  return controls;
+  function suspend() {
+    const wasPlaying = Boolean(timer);
+    pause();
+    return () => { if (wasPlaying && !reducedMotion.matches) start(); };
+  }
+  return { suspend };
+}
+
+export function dreamDial(answer, hours, weeks) {
+  const panel = element("div");
+  panel.className = "dream-dial";
+  panel.dataset.sceneInteraction = panel.dataset.scenePlayback = "";
+  const ring = element("div");
+  ring.className = "dream-ring";
+  ring.tabIndex = 0;
+  ring.setAttribute("role", "slider");
+  ring.setAttribute("aria-label", "Your guess");
+  ring.setAttribute("aria-valuemin", "0");
+  ring.setAttribute("aria-valuemax", "100");
+  ring.innerHTML = `
+    <svg viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+      <defs><linearGradient id="dream-progress-color" x1="0" y1="0" x2="1" y2="1">
+        <stop stop-color="#bdffff"/><stop offset=".52" stop-color="#9da6ff"/><stop offset="1" stop-color="#ecb9fa"/>
+      </linearGradient></defs>
+      <circle class="dream-track" cx="100" cy="100" r="88"/>
+      <circle class="dream-progress" cx="100" cy="100" r="88" pathLength="100" transform="rotate(-90 100 100)"/>
+      <circle class="dream-handle" r="6"/>
+      <path class="dream-guess-marker" d="M0 -7 7 0 0 7 -7 0Z"/>
+    </svg>`;
+  const progress = ring.querySelector(".dream-progress");
+  const handle = ring.querySelector(".dream-handle");
+  const guessMarker = ring.querySelector(".dream-guess-marker");
+  const readout = element("span", "0%");
+  readout.setAttribute("aria-hidden", "true");
+  ring.append(readout);
+  const markers = element("div");
+  markers.className = "dream-markers";
+  const guessLabel = element("span");
+  guessLabel.className = "dream-guess-label";
+  guessLabel.hidden = true;
+  markers.append(guessLabel);
+  const hint = element("p", "Drag around the dial to guess.");
+  hint.className = "dream-hint";
+  const reveal = element("div");
+  reveal.className = "dream-reveal";
+  reveal.setAttribute("role", "status");
+  const title = element("strong", "Living the dream. Literally.");
+  const result = element("p");
+  reveal.append(title, result);
+  const lock = button("Lock in your guess", submit);
+  lock.className = "dream-lock";
+  let animation = 0;
+  let guess;
+  let selection = 0;
+  let drag;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+  function show(value) {
+    const whole = Math.round(value);
+    const theta = value * Math.PI / 50;
+    progress.setAttribute("stroke-dasharray", value + " 100");
+    handle.setAttribute("cx", 100 + 88 * Math.sin(theta));
+    handle.setAttribute("cy", 100 - 88 * Math.cos(theta));
+    ring.setAttribute("aria-valuenow", whole);
+    ring.setAttribute("aria-valuetext", whole + " percent");
+    readout.textContent = whole + "%";
+  }
+
+  function finish() {
+    cancelAnimationFrame(animation);
+    animation = 0;
+    show(answer);
+    result.textContent = "Finn spent an estimated " + answer + "% of his life asleep. " + hours +
+      " hours, or " + weeks + " weeks.";
+    panel.dataset.phase = "revealed";
+  }
+
+  function submit() {
+    if (guess !== undefined) return;
+    guess = Math.round(selection);
+    const theta = guess * Math.PI / 50;
+    guessMarker.setAttribute("transform", `translate(${100 + 88 * Math.sin(theta)} ${100 - 88 * Math.cos(theta)})`);
+    guessLabel.textContent = "Your guess: " + guess + "%";
+    guessLabel.hidden = false;
+    panel.dataset.phase = "revealing";
+    lock.disabled = true;
+    ring.tabIndex = -1;
+    ring.setAttribute("aria-disabled", "true");
+    ring.setAttribute("aria-label", "Estimated share of life asleep");
+    if (reducedMotion.matches) {
+      finish();
+      return;
+    }
+    const start = performance.now();
+    show(0);
+    function grow(now) {
+      const elapsed = now - start;
+      const value = answer > 50
+        ? (elapsed < 650 ? 50 * elapsed / 650 : 50 + (answer - 50) * Math.max(0, (elapsed - 950) / 450))
+        : answer * elapsed / 850;
+      if (value >= answer) finish();
+      else {
+        show(Math.max(0, value));
+        animation = requestAnimationFrame(grow);
+      }
+    }
+    animation = requestAnimationFrame(grow);
+  }
+
+  function update(value) {
+    selection = Math.max(0, Math.min(100, value));
+    show(selection);
+  }
+
+  function point(event) {
+    const rect = ring.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width - .5;
+    const y = (event.clientY - rect.top) / rect.height - .5;
+    return { angle: (Math.atan2(x, -y) * 50 / Math.PI + 100) % 100, radius: Math.hypot(x, y) };
+  }
+
+  ring.addEventListener("pointerdown", event => {
+    if (guess !== undefined || !event.isPrimary || event.button !== 0) return;
+    const { angle, radius } = point(event);
+    if (radius < .25 || radius > .53) return;
+    drag = { id: event.pointerId, angle };
+    ring.focus({ preventScroll: true });
+    ring.setPointerCapture(event.pointerId);
+    update(angle < 1 && selection > 50 ? 100 : angle);
+  });
+  ring.addEventListener("pointermove", event => {
+    if (drag?.id !== event.pointerId || guess !== undefined) return;
+    const { angle, radius } = point(event);
+    if (radius < .18) return;
+    const delta = (angle - drag.angle + 150) % 100 - 50;
+    drag.angle = angle;
+    update(selection + delta);
+  });
+  ring.addEventListener("lostpointercapture", () => { drag = undefined; });
+  ring.addEventListener("keydown", event => {
+    if (guess !== undefined) return;
+    const steps = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 };
+    if (!Object.hasOwn(steps, event.key) && event.key !== "Home" && event.key !== "End") return;
+    event.preventDefault();
+    update(event.key === "Home" ? 0 : event.key === "End" ? 100 : Math.round(selection) + steps[event.key]);
+  });
+  sceneSteps(panel, "guess", direction => {
+    if (guess === undefined) update(Math.round(selection) + direction);
+  }, { keyboardOnly: true });
+  panel.addEventListener("reel:leave", () => { if (animation) finish(); });
+  reducedMotion.addEventListener("change", () => { if (animation && reducedMotion.matches) finish(); });
+  show(selection);
+  panel.append(ring, markers, hint, lock, reveal);
+  return panel;
+}
+
+export function signatureSleepStyles(collection) {
+  const panel = element("div");
+  panel.className = "sleep-styles";
+  const groups = Array.isArray(collection) ? collection.filter(group =>
+    group?.title && Array.isArray(group.photos) && group.photos.some(photo => photo?.src)) : [];
+  if (!groups.length) {
+    panel.append(element("p", "Finn’s sleeping-photo collection is coming soon."));
+    return panel;
+  }
+  const slides = element("div");
+  slides.className = "sleep-styles-slides";
+  const dialog = element("dialog");
+  dialog.className = "artwork-viewer sleep-photo-viewer";
+  dialog.setAttribute("aria-label", "Sleep photo");
+  const close = button("Close photo", () => dialog.close());
+  close.autofocus = true;
+  const enlarged = element("img");
+  dialog.append(close, enlarged);
+  dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
+  let resume;
+  dialog.addEventListener("close", () => {
+    enlarged.removeAttribute("src");
+    resume?.();
+    resume = undefined;
+  });
+
+  function thumbnail(photo, title, index) {
+    const description = photo.alt ?? title;
+    const tile = button("", () => {
+      resume = suspend();
+      enlarged.src = photo.src;
+      enlarged.alt = description;
+      dialog.showModal();
+    });
+    tile.className = "sleep-photo-tile";
+    tile.setAttribute("aria-label", "Enlarge photo " + (index + 1) + ": " + description);
+    const image = element("img");
+    image.src = photo.src;
+    image.alt = "";
+    image.decoding = "async";
+    if (photo.position) image.style.objectPosition = photo.position;
+    tile.append(image);
+    return tile;
+  }
+
+  const photoGroups = groups.map(group => {
+    const slide = element("figure");
+    slide.className = "sleep-styles-slide";
+    const photos = element("div");
+    photos.className = "sleep-styles-photos";
+    const available = group.photos.filter(photo => photo?.src && !photo.mosaicOnly);
+    const square = available.length >= 6;
+    const isLandscape = photo => photo.width > photo.height;
+    const selected = square ? available.slice(0, 6)
+      : [...available.filter(isLandscape), ...available.filter(photo => !isLandscape(photo))].slice(0, 4);
+    photos.dataset.layout = square ? "square" : "landscape";
+    photos.append(...selected.map((photo, index) => thumbnail(photo, group.title, index)));
+    const caption = element("figcaption");
+    caption.append(element("strong", group.title));
+    if (group.caption) caption.append(element("span", group.caption));
+    slide.append(photos, caption);
+    return slide;
+  });
+  const mosaic = element("figure");
+  mosaic.className = "sleep-styles-slide";
+  const grid = element("div");
+  grid.className = "sleep-styles-mosaic";
+  const allPhotos = groups.flatMap(group => group.photos.filter(photo => photo?.src)
+    .map(photo => ({ photo, title: group.title })));
+  grid.append(...allPhotos.map(({ photo, title }, index) => thumbnail(photo, title, index)));
+  mosaic.append(grid, element("figcaption", "Anywhere. Anytime. Any position."));
+  const pages = [...photoGroups, mosaic];
+  slides.append(...pages);
+  const { suspend } = autoplaySequence(panel, pages.length, "sleep style", 3200, index => {
+    pages.forEach((page, position) => {
+      const selected = index === position;
+      page.dataset.selected = String(selected);
+      page.inert = !selected;
+    });
+  }, () => slides.querySelector('[data-selected="true"] > div'));
+  panel.append(slides, dialog);
+  return panel;
 }
 
 function flipClock() {
@@ -635,8 +914,10 @@ export function napFlipClock(total, date) {
       : Math.min(total, minutes + Math.max(1, Math.round(fastStep * (1 - slowing))));
     const progress = Math.max(0, (minutes - slowAt) / (total - slowAt));
     const pace = Math.round(85 + 570 * progress ** 2);
-    clock.style.setProperty("--flip-half", Math.floor(pace * .4) + "ms");
+    const half = Math.floor(pace * .4);
+    clock.style.setProperty("--flip-half", half + "ms");
     render(true);
+    playEffect(panel, "clock-flip", { delay: half / 1000 });
     if (minutes === total) pause();
     else timer = setTimeout(tick, pace);
   }
@@ -667,14 +948,19 @@ export function milestoneTimeline(milestones, formatDate, photos) {
   panel.className = "milestone-panel";
   const route = element("div");
   route.className = "milestone-route";
-  route.setAttribute("aria-hidden", "true");
   const path = element("div");
   path.className = "milestone-path";
+  path.tabIndex = 0;
+  path.setAttribute("role", "slider");
+  path.setAttribute("aria-label", "Milestone timeline");
+  path.setAttribute("aria-valuemin", "1");
+  path.setAttribute("aria-valuemax", String(milestones.length));
   const dates = milestones.map(item => Date.parse(item.date));
   const span = dates.at(-1) - dates[0] || 1;
-  const markers = dates.map(date => {
+  const positions = dates.map(date => (date - dates[0]) / span);
+  const markers = positions.map(position => {
     const marker = element("i");
-    marker.style.left = (date - dates[0]) / span * 100 + "%";
+    marker.style.left = position * 100 + "%";
     path.append(marker);
     return marker;
   });
@@ -707,16 +993,43 @@ export function milestoneTimeline(milestones, formatDate, photos) {
   const status = element("p");
   status.className = "milestone-status";
   status.setAttribute("role", "status");
-  const controls = sequenceControls(panel, rows.length, "timeline", 2700, index => {
-    path.style.setProperty("--progress", (dates[index] - dates[0]) / span * 100 + "%");
+  let selected = 0;
+  function show(index) {
+    const next = Math.max(0, Math.min(rows.length - 1, index));
+    if (next !== selected) playEffect(panel, "milestone");
+    selected = next;
+    const { date, title } = milestones[selected];
+    path.setAttribute("aria-valuenow", String(selected + 1));
+    path.setAttribute("aria-valuetext", formatDate(date) + ", " + title);
+    path.style.setProperty("--progress", positions[selected] * 100 + "%");
     markers.forEach((marker, offset) => {
-      marker.classList.toggle("reached", offset <= index);
-      marker.classList.toggle("current", offset === index);
+      marker.classList.toggle("reached", offset <= selected);
+      marker.classList.toggle("current", offset === selected);
     });
-    rows.forEach((row, offset) => row.setAttribute("aria-hidden", String(offset !== index)));
-    status.textContent = "Milestone " + (index + 1) + " of " + rows.length;
+    rows.forEach((row, offset) => row.setAttribute("aria-hidden", String(offset !== selected)));
+    status.textContent = "Milestone " + (selected + 1) + " of " + rows.length;
+    panel.dispatchEvent(new Event("reel:options", { bubbles: true }));
+  }
+  path.addEventListener("click", event => {
+    const bounds = path.getBoundingClientRect();
+    const point = (event.clientX - bounds.left) / bounds.width;
+    const nearest = positions.reduce((closest, position, index) =>
+      Math.abs(position - point) < Math.abs(positions[closest] - point) ? index : closest, 0);
+    const next = selected + 1;
+    const sameDate = positions[selected] === positions[nearest] && positions[next] === positions[nearest];
+    show(sameDate ? next : nearest);
   });
-  panel.append(route, viewport, controls, status);
+  path.addEventListener("keydown", event => {
+    const targets = { Home: 0, End: rows.length - 1, ArrowDown: selected - 1, ArrowUp: selected + 1 };
+    if (!Object.hasOwn(targets, event.key)) return;
+    event.preventDefault();
+    show(targets[event.key]);
+  });
+  if (rows.length > 1) sceneSteps(panel, "milestone", direction => show(selected + direction), {
+    anchor: viewport, atStart: () => selected === 0, atEnd: () => selected === rows.length - 1,
+  });
+  show(0);
+  panel.append(route, viewport, status);
   return panel;
 }
 
@@ -728,9 +1041,8 @@ export function artworkGallery(works, formatDate) {
   hint.className = "artwork-hint";
   const viewport = element("div");
   viewport.className = "artwork-viewport";
-  viewport.tabIndex = 0;
   viewport.setAttribute("role", "group");
-  viewport.setAttribute("aria-label", "Artwork wall. Use arrow keys to pan.");
+  viewport.setAttribute("aria-label", "Artwork wall");
   const wall = element("div");
   wall.className = "artwork-wall";
   viewport.append(wall);
@@ -832,13 +1144,6 @@ export function artworkGallery(works, formatDate) {
     event.stopPropagation();
     suppressClick = false;
   }, true);
-  viewport.addEventListener("keydown", event => {
-    const arrows = { ArrowLeft: [-100, 0], ArrowRight: [100, 0], ArrowUp: [0, -100], ArrowDown: [0, 100] };
-    const distance = arrows[event.key];
-    if (!distance) return;
-    event.preventDefault();
-    viewport.scrollBy(...distance);
-  });
   panel.append(hint, viewport, dialog);
   return panel;
 }
@@ -953,8 +1258,12 @@ export function metricSwitcher(options, initial = 0) {
   const buttons = options.map((option, index) => button(option.label, () => show(index)));
   controls.append(...buttons);
   panel.append(reading, controls);
+  let selected = initial;
+  if (options.length > 1) sceneSteps(panel, "metric", direction => show((selected + direction + options.length) % options.length),
+    { anchor: reading });
 
   function show(index) {
+    selected = index;
     value.textContent = options[index].value;
     caption.textContent = options[index].caption;
     buttons.forEach((choice, position) => choice.setAttribute("aria-pressed", String(position === index)));
@@ -1120,13 +1429,11 @@ export function polaroidSpread(photos, label) {
   }
   const controls = element("div");
   controls.className = "collectible-controls photo-controls";
-  const previous = button("‹", () => selectPhoto(-1));
-  const next = button("›", () => selectPhoto(1));
-  previous.setAttribute("aria-label", "Previous photo");
-  next.setAttribute("aria-label", "Next photo");
-  controls.append(previous, status, next);
+  controls.append(status);
   controls.hidden = frames.length < 2;
   if (frames.length > 1) {
+    sceneSteps(panel, "photo", selectPhoto, { anchor: surface });
+    surface.dataset.localTouch = "";
     horizontalDrag(surface, {
       move: dx => {
         surface.dataset.dragging = "";
@@ -1139,11 +1446,6 @@ export function polaroidSpread(photos, label) {
       },
     });
     horizontalWheel(surface, selectPhoto);
-    panel.addEventListener("keydown", event => {
-      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-      event.preventDefault();
-      selectPhoto(event.key === "ArrowLeft" ? -1 : 1);
-    });
   }
   panel.append(surface, controls);
   if (frames.length) selectPhoto(0);
@@ -1173,13 +1475,17 @@ export function polaroidPile(photos, label) {
     pile.append(print);
   }
   if (pile.firstElementChild) raise(pile.firstElementChild);
+  const prints = [...pile.children];
+  if (prints.length > 1) sceneSteps(pile, "photo", direction => {
+    raise(prints[(prints.indexOf(foreground) + direction + prints.length) % prints.length]);
+  }, { anchor: pile });
   return pile;
 }
 
 export function foodReactionGame(rounds) {
   const panel = element("div");
   panel.className = "food-reaction";
-  panel.dataset.sceneInteraction = "";
+  panel.dataset.sceneInteraction = panel.dataset.scenePlayback = "";
   const progress = element("p");
   progress.className = "reaction-progress";
   const stack = element("div");
@@ -1217,12 +1523,20 @@ export function foodReactionGame(rounds) {
   const meh = choiceButton("Meh", "×", false);
   const loved = choiceButton("Loved", "♥", true);
   options.append(meh, loved);
-  const advance = button("Next food", next);
-  panel.append(progress, stack, options, advance);
+  const replay = button("Play again", () => {
+    index = scored = 0;
+    render();
+    meh.focus({ preventScroll: true });
+  });
+  replay.className = "reaction-replay";
+  panel.append(progress, stack, options);
   let index = 0;
   let scored = 0;
   let answered = false;
   let toss;
+  let advanceTimer;
+  let active = false;
+  let restoreFocus = false;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
   function clearDrag() {
@@ -1246,14 +1560,15 @@ export function foodReactionGame(rounds) {
     }
     feedback.replaceChildren();
     meh.disabled = loved.disabled = answered = false;
-    advance.hidden = true;
   }
 
   function guess(choice, dx = 0) {
     if (answered) return;
+    playEffect(panel, choice ? "swipe-right" : "swipe-left");
     const round = rounds[index];
     const correct = choice === round.loved;
     if (correct) scored++;
+    restoreFocus = options.contains(document.activeElement);
     answered = meh.disabled = loved.disabled = true;
 
     function showVerdict() {
@@ -1263,9 +1578,7 @@ export function foodReactionGame(rounds) {
         : "Plot twist");
       heading.dataset.verdict = round.loved ? "loved" : "meh";
       feedback.append(heading, element("p", "Finn’s verdict on " + round.name.toLowerCase() + (round.loved ? " was loved." : " was meh.")));
-      advance.hidden = false;
-      advance.textContent = index === rounds.length - 1 ? "See your score" : "Next food";
-      advance.focus({ preventScroll: true });
+      scheduleAdvance();
     }
 
     if (reducedMotion.matches) {
@@ -1280,22 +1593,25 @@ export function foodReactionGame(rounds) {
     toss.finished.then(showVerdict, () => {});
   }
 
+  function scheduleAdvance() {
+    if (!active || !stack.hasAttribute("data-revealed") || panel.hasAttribute("data-finished")) return;
+    clearTimeout(advanceTimer);
+    advanceTimer = setTimeout(next, 1900);
+  }
+
   function next() {
-    if (panel.hasAttribute("data-finished")) {
-      index = scored = 0;
-      render();
-      meh.focus({ preventScroll: true });
-    } else if (index < rounds.length - 1) {
+    const keepFocus = restoreFocus && document.activeElement === document.body;
+    if (index < rounds.length - 1) {
       index++;
       render();
-      meh.focus({ preventScroll: true });
+      if (keepFocus) meh.focus({ preventScroll: true });
     } else {
       toss?.cancel();
       panel.dataset.finished = "";
       progress.textContent = "All foods guessed";
       feedback.replaceChildren(element("strong", Math.round(100 * scored / rounds.length) + "%"),
-        element("p", "Taste compatibility"));
-      advance.textContent = "Play again";
+        element("p", "Taste compatibility"), replay);
+      if (keepFocus) replay.focus({ preventScroll: true });
     }
   }
 
@@ -1314,10 +1630,11 @@ export function foodReactionGame(rounds) {
       if (dx) guess(dx > 0, dx);
     },
   });
-  panel.addEventListener("keydown", event => {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-    event.preventDefault();
-    guess(event.key === "ArrowRight");
+  sceneSteps(panel, "reaction", direction => guess(direction > 0), { keyboardOnly: true });
+  panel.addEventListener("reel:enter", () => { active = true; scheduleAdvance(); });
+  panel.addEventListener("reel:leave", () => {
+    active = false;
+    clearTimeout(advanceTimer);
   });
   render();
   return panel;
@@ -1352,7 +1669,7 @@ export function familyPhotoTiles(appearances, photos) {
   return list;
 }
 
-export function flavorUniverse(groups) {
+export function flavorUniverse(groups, { portrait, cutout } = {}) {
   const panel = element("div");
   panel.className = "flavor-universe";
   panel.dataset.sceneInteraction = "";
@@ -1363,6 +1680,14 @@ export function flavorUniverse(groups) {
   const center = element("span");
   center.className = "flavor-center";
   center.setAttribute("aria-hidden", "true");
+  if (portrait) {
+    const face = element("img");
+    face.className = "flavor-sun-face";
+    if (cutout) face.classList.add("flavor-sun-cutout");
+    face.src = portrait;
+    face.alt = "";
+    center.append(face);
+  }
   sky.append(center, orbit);
 
   const filters = element("div");
@@ -1390,7 +1715,7 @@ export function flavorUniverse(groups) {
   const largest = Math.max(1, ...groups.map(group => group.meals ?? 0));
   const planets = groups.map((group, index) => {
     const angle = index * 2 * Math.PI / groups.length;
-    const planet = button("", () => select(index));
+    const planet = button("", () => explore(index));
     planet.className = "flavor-planet";
     const icon = element("span", group.icon);
     icon.setAttribute("aria-hidden", "true");
@@ -1407,14 +1732,23 @@ export function flavorUniverse(groups) {
     return planet;
   });
   const chips = groups.map(({ label, color }, index) => {
-    const chip = button(label, () => select(index));
+    const chip = button(label, () => explore(index));
     chip.style.setProperty("--planet-color", color);
     filters.append(chip);
     return chip;
   });
   panel.append(sky, filters, detail);
+  let selected = 0;
+  if (groups.length > 1) sceneSteps(panel, "food category", direction => explore((selected + direction + groups.length) % groups.length),
+    { anchor: sky });
+
+  function explore(index) {
+    select(index);
+    playEffect(panel, "planet", { rate: 2 ** ([0, 2, 4, 7, 9][index % 5] / 12) });
+  }
 
   function select(index) {
+    selected = index;
     planets.forEach((planet, i) => planet.setAttribute("aria-pressed", String(i === index)));
     chips.forEach((chip, i) => chip.setAttribute("aria-pressed", String(i === index)));
     portions.forEach((portion, i) => {

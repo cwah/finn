@@ -5,7 +5,7 @@ function element(tag, className, text) {
   return result;
 }
 
-function makeQuiz({ answers, correct, alsoCorrect = [], explanation, visual, stableFeedback = false }) {
+function makeQuiz({ answers, correct, alsoCorrect = [], explanation, visual, stableFeedback = false, effects = [] }) {
   const quiz = element("div", "scene-quiz");
   quiz.dataset.sceneInteraction = "";
   const choices = element("div", "quiz-answers");
@@ -40,6 +40,9 @@ function makeQuiz({ answers, correct, alsoCorrect = [], explanation, visual, sta
       }
       const message = accepted.has(option) ? success : correction;
       const reveal = visual?.reveal();
+      for (const detail of effects) {
+        quiz.dispatchEvent(new CustomEvent("reel:effect", { bubbles: true, detail }));
+      }
       if (visual?.delayFeedback) Promise.resolve(reveal).then(() => { result.textContent = message; });
       else result.textContent = message;
     });
@@ -48,7 +51,185 @@ function makeQuiz({ answers, correct, alsoCorrect = [], explanation, visual, sta
   }
   quiz.append(choices, feedback);
   if (visual?.node && visual.afterAnswers) quiz.append(visual.node);
+  quiz.dataset.sceneStep = "";
+  quiz.sceneNavigation = {
+    keyboardOnly: true,
+    step(direction) {
+      if (quiz.classList.contains("answered")) return;
+      const buttons = [...choices.children];
+      const current = buttons.indexOf(document.activeElement);
+      const index = current < 0 ? (direction < 0 ? buttons.length - 1 : 0)
+        : (current + direction + buttons.length) % buttons.length;
+      buttons[index]?.focus({ preventScroll: true });
+    },
+  };
   return quiz;
+}
+
+function wrappingPaper(section, copy, photo) {
+  const wrap = element("button", "wrapping-paper");
+  wrap.type = "button";
+  wrap.setAttribute("aria-label", "Unwrap Hello, Finn");
+  wrap.dataset.scenePlayback = "";
+  wrap.dataset.reelUnwrap = "";
+  wrap.dataset.sceneInteraction = "";
+  wrap.style.setProperty("--wrap-image", `url("${photo}")`);
+  const sheet = element("span", "wrapping-sheet");
+  const fold = element("span", "wrapping-fold");
+  sheet.setAttribute("aria-hidden", "true");
+  fold.setAttribute("aria-hidden", "true");
+  const tab = element("span", "wrapping-tab", "Pull corner ↖");
+  wrap.append(sheet, fold, tab);
+  section.removeAttribute("aria-labelledby");
+  section.setAttribute("aria-label", "Unwrap Hello, Finn");
+  section.dataset.reelWrapped = "";
+  copy.inert = true;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  let frame = 0;
+  let grip = { x: 0, y: 0 };
+  let drag;
+  let confettiStart;
+
+  function tilePaper() {
+    const width = wrap.clientWidth;
+    const height = wrap.clientHeight;
+    if (!width || !height || wrap.dataset.state) return;
+    const angle = Math.PI / 6;
+    const stripWidth = Math.max(74, Math.min(118, Math.round(width * .25)));
+    const stripHeight = (stripWidth + 1) * 2697 / 809;
+    const columns = Math.ceil(((width * Math.cos(angle) + height * Math.sin(angle)) / stripWidth - 1) / 2);
+    const lineHeight = Math.ceil(height * Math.cos(angle) + width * Math.sin(angle)) + 2;
+    const paper = element("span", "wrapping-sheets");
+    paper.style.setProperty("--strip-width", stripWidth + "px");
+    paper.style.setProperty("--line-height", lineHeight + "px");
+    for (let column = -columns; column <= columns; column++) {
+      const line = element("span", "wrapping-line");
+      line.style.left = `calc(50% + ${stripWidth * column}px)`;
+      line.style.setProperty("--strip-offset", (column % 2 === 0 ? 0 : stripHeight / 2) + "px");
+      paper.append(line);
+    }
+    sheet.replaceChildren(paper);
+  }
+
+  function draw(x, y) {
+    grip = { x, y };
+    const width = wrap.clientWidth;
+    const height = wrap.clientHeight;
+    if (!width || !height) return;
+    // The crease bisects the line between the original corner and the grip.
+    const distance = Math.hypot(x, y);
+    const nx = distance ? -x / distance : Math.SQRT1_2;
+    const ny = distance ? -y / distance : Math.SQRT1_2;
+    const extent = width * nx + height * ny;
+    const crease = extent - distance / 2;
+    const corners = [[0, 0], [width, 0], [width, height], [0, height]];
+    const flat = [];
+    const lifted = [];
+    for (const [index, point] of corners.entries()) {
+      const next = corners[(index + 1) % corners.length];
+      const offset = point[0] * nx + point[1] * ny - crease;
+      const nextOffset = next[0] * nx + next[1] * ny - crease;
+      if (offset <= 0) flat.push(point);
+      else lifted.push([point[0] - 2 * offset * nx, point[1] - 2 * offset * ny]);
+      if ((offset > 0) !== (nextOffset > 0)) {
+        const ratio = offset / (offset - nextOffset);
+        const intersection = point.map((coordinate, axis) => coordinate + (next[axis] - coordinate) * ratio);
+        flat.push(intersection);
+        lifted.push(intersection);
+      }
+    }
+    const polygon = points => `polygon(${points.map(([px, py]) => `${px}px ${py}px`).join(",")})`;
+    sheet.hidden = flat.length < 3;
+    if (!sheet.hidden) sheet.style.clipPath = polygon(flat);
+    fold.hidden = lifted.length < 3;
+    if (!fold.hidden) fold.style.clipPath = polygon(lifted);
+    fold.style.setProperty("--crease", crease + "px");
+    fold.style.setProperty("--fold-angle", Math.atan2(nx, -ny) + "rad");
+  }
+
+  function startConfetti() {
+    confettiStart ??= performance.now();
+    section.dataset.unwrapping = "";
+  }
+
+  function finish() {
+    wrap.dataset.state = "revealed";
+    wrap.dispatchEvent(new CustomEvent("reel:continue", {
+      bubbles: true, detail: { jump: true, confettiElapsed: performance.now() - confettiStart },
+    }));
+  }
+
+  function settle(open) {
+    wrap.dataset.state = open ? "tearing" : "returning";
+    if (reducedMotion.matches) {
+      if (open) finish();
+      else reset();
+      return;
+    }
+    const startGrip = grip;
+    const distance = Math.hypot(startGrip.x, startGrip.y);
+    const nx = distance ? -startGrip.x / distance : Math.SQRT1_2;
+    const ny = distance ? -startGrip.y / distance : Math.SQRT1_2;
+    const extent = open ? 2 * (wrap.clientWidth * nx + wrap.clientHeight * ny) + 1 : 0;
+    const start = performance.now();
+    const duration = open ? 560 : 250;
+    function move(now) {
+      const time = Math.max(0, Math.min(1, (now - start) / duration));
+      const eased = open ? time * time * (3 - 2 * time) : 1 - (1 - time) ** 3;
+      draw(startGrip.x + (-extent * nx - startGrip.x) * eased,
+        startGrip.y + (-extent * ny - startGrip.y) * eased);
+      if (time < 1) frame = requestAnimationFrame(move);
+      else if (open) finish();
+      else reset();
+    }
+    frame = requestAnimationFrame(move);
+  }
+
+  function reset() {
+    cancelAnimationFrame(frame);
+    delete wrap.dataset.state;
+    delete section.dataset.unwrapping;
+    confettiStart = undefined;
+    drag = undefined;
+    draw(0, 0);
+    tilePaper();
+  }
+
+  new ResizeObserver(tilePaper).observe(wrap);
+  wrap.addEventListener("pointerdown", event => {
+    if (wrap.dataset.state || !event.isPrimary || event.button !== 0 || !tab.contains(event.target)) return;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    wrap.setPointerCapture(event.pointerId);
+  });
+  wrap.addEventListener("pointermove", event => {
+    if (event.pointerId !== drag?.id) return;
+    const x = Math.min(0, event.clientX - drag.x);
+    const y = Math.min(0, event.clientY - drag.y);
+    const distance = Math.hypot(x, y);
+    if (distance < 5 && !wrap.dataset.state) return;
+    if (!wrap.dataset.state) {
+      wrap.dataset.state = "grabbing";
+      startConfetti();
+    }
+    draw(x, y);
+  });
+  function release(event) {
+    if (event.pointerId !== drag?.id) return;
+    drag = undefined;
+    if (wrap.dataset.state !== "grabbing") return;
+    settle(event.type === "pointerup" && Math.hypot(grip.x, grip.y) >= wrap.clientWidth * .15);
+  }
+  wrap.addEventListener("pointerup", release);
+  wrap.addEventListener("pointercancel", release);
+  wrap.addEventListener("lostpointercapture", release);
+  wrap.addEventListener("click", event => {
+    if (event.detail !== 0 || wrap.dataset.state) return;
+    startConfetti();
+    settle(true);
+  });
+  wrap.addEventListener("reel:enter", reset);
+  wrap.addEventListener("reel:leave", () => { if (wrap.dataset.state !== "revealed") reset(); });
+  return wrap;
 }
 
 function makeScene(scene) {
@@ -96,6 +277,7 @@ function makeScene(scene) {
   if (scene.quiz) copy.append(makeQuiz(scene.quiz));
   if (scene.footnote) copy.append(element("p", "scene-footnote", scene.footnote));
   section.append(copy);
+  if (scene.wrapPhoto) section.append(wrappingPaper(section, copy, scene.wrapPhoto));
   if (scene.confetti) {
     const confetti = element("div", "scene-confetti");
     confetti.setAttribute("aria-hidden", "true");
@@ -112,14 +294,18 @@ function makeScene(scene) {
   return section;
 }
 
-export function mountReel(chapters) {
+export function mountReel(chapters, { onSceneChange } = {}) {
   const scenes = chapters.flatMap((chapter, chapterIndex) => chapter.scenes.map(scene => ({ ...scene, chapterIndex })));
   const starts = chapters.map((_, index) => scenes.findIndex(scene => scene.chapterIndex === index));
   const track = document.querySelector(".track");
+  const player = track.parentElement;
   const count = document.querySelector("#scene-count");
   const segments = document.querySelector(".segments");
   const previous = document.querySelector(".previous");
   const next = document.querySelector(".next");
+  const footer = next.parentElement;
+  const edgePrevious = document.querySelector(".edge-previous");
+  const edgeNext = document.querySelector(".edge-next");
   const chapterToggle = document.querySelector(".chapter-toggle");
   const dialog = document.querySelector(".chapter-dialog");
   const lists = [...document.querySelectorAll(".chapter-list")];
@@ -129,6 +315,10 @@ export function mountReel(chapters) {
   const visited = new Set();
   let active = -1;
   let startTouch = null;
+  let focusAfterUnwrap = false;
+  let edgeAnchor;
+  const edgeResize = new ResizeObserver(positionEdges);
+  edgeResize.observe(player);
 
   const chapterPanels = chapters.map((chapter, index) => {
     const panel = element("div", "reel-chapter");
@@ -157,9 +347,13 @@ export function mountReel(chapters) {
   }));
 
   function select(index) {
+    const hash = "#" + scenes[index].id;
+    if (location.hash !== hash) history.replaceState(history.state, "", hash);
     if (index === active) return;
+    clearEdgeHover();
     sections[active]?.querySelector("[data-scene-playback]")?.dispatchEvent(new Event("reel:leave"));
     sections[active]?.querySelector("video")?.pause();
+    sections[active]?.style.removeProperty("--confetti-elapsed");
     active = index;
     visited.add(index);
     const { chapterIndex } = scenes[index];
@@ -169,7 +363,13 @@ export function mountReel(chapters) {
     previous.disabled = index === 0;
     next.textContent = index === 0 ? "Start reel ↓" : index === scenes.length - 1 ? "Replay ↺" : "Next scene ↓";
     sections.forEach((section, position) => section.classList.toggle("active", position === index));
+    onSceneChange?.(scenes[index].id, sections[index]);
     sections[index].querySelector("[data-scene-playback]")?.dispatchEvent(new Event("reel:enter"));
+    syncNavigation();
+    if (focusAfterUnwrap) {
+      focusAfterUnwrap = false;
+      next.focus({ preventScroll: true });
+    }
     for (const row of links) {
       row.forEach((button, position) => {
         const total = chapters[position].scenes.length;
@@ -191,50 +391,148 @@ export function mountReel(chapters) {
 
   let frame = 0;
   track.addEventListener("scroll", () => {
+    clearEdgeHover();
     if (frame) return;
     frame = requestAnimationFrame(() => {
       const center = track.scrollTop + track.clientHeight / 2;
       const index = sections.findIndex(section => center < section.offsetTop + section.offsetHeight);
       select(index === -1 ? sections.length - 1 : index);
+      positionEdges();
       frame = 0;
     });
   }, { passive: true });
 
   previous.addEventListener("click", () => goTo(active - 1));
-  next.addEventListener("click", () => goTo(active === scenes.length - 1 ? 0 : active + 1));
+  function advance() {
+    const wrap = sections[active]?.querySelector("[data-reel-unwrap]");
+    if (wrap) wrap.click();
+    else goTo(active === scenes.length - 1 ? 0 : active + 1);
+  }
+  next.addEventListener("click", advance);
+
+  function localNavigation() {
+    return sections[active]?.querySelector("[data-scene-step]")?.sceneNavigation;
+  }
+
+  function positionEdges() {
+    if (!edgeAnchor) return;
+    const rect = edgeAnchor.getBoundingClientRect();
+    const bounds = player.getBoundingClientRect();
+    const center = rect.top + rect.height / 2 - bounds.top - player.clientTop;
+    const limit = footer.getBoundingClientRect().top - bounds.top - player.clientTop - 22;
+    player.style.setProperty("--edge-y", Math.max(64, Math.min(center, limit)) + "px");
+  }
+
+  function syncNavigation() {
+    const options = localNavigation();
+    const localEdges = scenes[active].edgeArrows && options && !options.keyboardOnly;
+    footer.hidden = Boolean(scenes[active].wrapPhoto);
+    previous.hidden = active === 0;
+    edgePrevious.hidden = edgeNext.hidden = !localEdges;
+    const anchor = localEdges && (typeof options.anchor === "function" ? options.anchor() : options.anchor);
+    const target = anchor || undefined;
+    if (target !== edgeAnchor) {
+      if (edgeAnchor) edgeResize.unobserve(edgeAnchor);
+      edgeAnchor = target;
+      if (edgeAnchor) edgeResize.observe(edgeAnchor);
+    }
+    if (!localEdges) return;
+    edgePrevious.setAttribute("aria-label", "Previous " + options.label);
+    edgeNext.setAttribute("aria-label", "Next " + options.label);
+    edgePrevious.setAttribute("aria-disabled", String(Boolean(options.atStart?.())));
+    edgeNext.setAttribute("aria-disabled", String(Boolean(options.atEnd?.())));
+    positionEdges();
+  }
+
+  function horizontalMove(direction, keyboard = false) {
+    const options = localNavigation();
+    if (options && (keyboard || !options.keyboardOnly)) {
+      if (direction < 0 ? options.atStart?.() : options.atEnd?.()) return;
+      options.step(direction);
+    }
+    else if (direction < 0) goTo(active - 1);
+    else if (active < scenes.length - 1) advance();
+    syncNavigation();
+  }
+  function clearEdgeHover() {
+    delete edgePrevious.dataset.near;
+    delete edgeNext.dataset.near;
+  }
+  player.addEventListener("pointermove", event => {
+    if (event.pointerType === "touch" || edgePrevious.hidden) return;
+    for (const edge of [edgePrevious, edgeNext]) {
+      const rect = edge.getBoundingClientRect();
+      const near = event.clientX >= rect.left - 18 && event.clientX <= rect.right + 18 &&
+        event.clientY >= rect.top - 20 && event.clientY <= rect.bottom + 20;
+      edge.toggleAttribute("data-near", near);
+    }
+  });
+  player.addEventListener("pointerleave", clearEdgeHover);
+  edgePrevious.addEventListener("click", () => horizontalMove(-1));
+  edgeNext.addEventListener("click", () => horizontalMove(1));
+  track.addEventListener("reel:options", event => {
+    if (sections[active]?.contains(event.target)) syncNavigation();
+  });
   track.addEventListener("reel:continue", event => {
-    if (sections[active]?.contains(event.target)) goTo(active + 1);
+    if (!sections[active]?.contains(event.target)) return;
+    focusAfterUnwrap = event.target === document.activeElement && event.detail?.jump;
+    if (Number.isFinite(event.detail?.confettiElapsed)) {
+      sections[active + 1]?.style.setProperty("--confetti-elapsed", event.detail.confettiElapsed + "ms");
+    }
+    goTo(active + 1, { jump: event.detail?.jump });
   });
   chapterToggle.addEventListener("click", () => dialog.showModal());
 
   document.addEventListener("keydown", event => {
-    if (dialog.open || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    if (event.target.closest?.("input, select, textarea, [contenteditable], [data-scene-interaction]")) return;
+    if (event.defaultPrevented || document.querySelector("dialog[open]") ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.target.closest?.("input, textarea, [contenteditable], video")) return;
     const key = event.key;
-    if (["ArrowDown", "ArrowRight", "PageDown", "ArrowUp", "ArrowLeft", "PageUp", "Home", "End"].includes(key)) {
+    if (key === "ArrowLeft" || key === "ArrowRight") {
+      event.preventDefault();
+      if (scenes[active].dragOnly) return;
+      horizontalMove(key === "ArrowLeft" ? -1 : 1, true);
+      return;
+    }
+    if (event.target.closest?.("select") && key !== "PageUp" && key !== "PageDown") return;
+    if (["ArrowDown", "PageDown", "ArrowUp", "PageUp", "Home", "End"].includes(key)) {
       event.preventDefault();
       if (key === "Home") goTo(0, { jump: true });
       else if (key === "End") goTo(sections.length - 1, { jump: true });
-      else goTo(active + (["ArrowDown", "ArrowRight", "PageDown"].includes(key) ? 1 : -1));
+      else if (["ArrowDown", "PageDown"].includes(key) && active < scenes.length - 1) advance();
+      else if (["ArrowUp", "PageUp"].includes(key)) goTo(active - 1);
     }
   });
 
   track.addEventListener("touchstart", event => {
-    const onInteraction = event.target.closest("[data-scene-interaction]");
-    startTouch = !onInteraction && event.touches.length === 1 ? event.touches[0] : null;
+    const scene = scenes[active];
+    const onInteraction = scene.edgeArrows
+      ? event.target.closest("[data-local-touch], input, select, dialog")
+      : event.target.closest("[data-scene-interaction]");
+    startTouch = !scene.dragOnly && !onInteraction && event.touches.length === 1
+      ? { point: event.touches[0], scene: active } : null;
   }, { passive: true });
   track.addEventListener("touchcancel", () => { startTouch = null; }, { passive: true });
   track.addEventListener("touchend", event => {
-    if (!startTouch) return;
-    const end = Array.from(event.changedTouches).find(touch => touch.identifier === startTouch.identifier);
+    if (!startTouch || startTouch.scene !== active) return;
+    const point = startTouch.point;
+    const end = Array.from(event.changedTouches).find(touch => touch.identifier === point.identifier);
     if (!end) return;
-    const x = end.clientX - startTouch.clientX;
-    const y = end.clientY - startTouch.clientY;
+    const x = end.clientX - point.clientX;
+    const y = end.clientY - point.clientY;
     startTouch = null;
-    if (Math.abs(x) > 55 && Math.abs(x) > Math.abs(y) * 1.5) goTo(active + (x < 0 ? 1 : -1));
+    if (Math.abs(x) > 55 && Math.abs(x) > Math.abs(y) * 1.5) {
+      horizontalMove(x < 0 ? 1 : -1);
+    }
   }, { passive: true });
 
-  const entry = scenes.findIndex(scene => "#" + scene.id === location.hash);
-  select(Math.max(0, entry));
-  if (entry > 0) goTo(entry, { jump: true });
+  function openHash() {
+    const hash = location.hash.slice(1);
+    const entry = scenes.findIndex(scene => scene.id === hash || scene.aliases?.includes(hash));
+    const index = Math.max(0, entry);
+    select(index);
+    goTo(index, { jump: true });
+  }
+  window.addEventListener("hashchange", openHash);
+  openHash();
 }
