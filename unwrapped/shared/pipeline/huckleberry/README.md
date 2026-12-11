@@ -6,7 +6,7 @@ For the birth scene, run [the birth growth query](birth_growth.sql) through Finn
 
 For pumping, query Finn MCP `pumping_events` over the snapshot’s half-open `started_at` range. Count all sessions and sum `volume_ml` and `duration_seconds` separately, preserving missing values. Record the number of sessions contributing to each sum. The reel reads these aggregates in `care.pumping` as `sessions`, `volumeMl`, `durationSeconds`, `sessionsWithVolume`, and `sessionsWithDuration`. Bottle volume measures milk logged as fed.
 
-For From the Garden, group recorded food labels by culinary use. Count distinct `feeding_event_id` values for each trimmed, case-insensitive label. Keep the three labels with the most meals in each category and break ties alphabetically. Store the ranked label and count pairs in `food.categoryTopFoods`, keyed by `fruit`, `vegetables`, and `herbsAndSpices`.
+For Finn Dining, group recorded food labels by culinary use. Count distinct `feeding_event_id` values for each trimmed, case-insensitive label. Keep up to eight labels with the most meals in each category and break ties alphabetically. Store the ranked label and count pairs in `food.categoryTopFoods`, keyed by `fruit`, `vegetables`, and `herbsAndSpices`.
 
 For Hours with Mom, divide active nursing hours by elapsed hours from birth to the snapshot cutoff. If the source records a date only, use the start of the birth date in the snapshot time zone and display an approximate whole percent. The reel reads the fraction from `care.nursingLifeShare`.
 

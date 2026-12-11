@@ -40,7 +40,7 @@ function drawClock(canvas, bins, selected) {
     const coverage = bin.eligibleMinutes ?? bin.observedDays;
     const recorded = bin.recordedSleepMinutes ?? bin.sleepDays;
     const fraction = coverage ? recorded / coverage : 0;
-    const sleepColor = coverage ? "hsl(" + (300 - fraction * 115) + " 64% " + (22 + fraction * 55) + "%)" : "#28252e";
+    const sleepColor = coverage ? "hsl(182 64% " + (16 + Math.min(fraction, 1) * 65) + "%)" : "#28252e";
     drawRing(105, 20, sleepColor);
     drawRing(86, 10, milk ? "rgba(255,150,139," + Math.min(0.99, 0.38 + milk / 18) + ")" : "#35272b");
     drawRing(73, 9, solids ? "rgba(208,244,119," + Math.min(0.99, 0.4 + solids / 14) + ")" : "#303426");
@@ -86,7 +86,7 @@ export function rhythmExplorer(months, { demo = false } = {}) {
   const legend = element("ul");
   legend.className = "rhythm-legend";
   for (const [kind, label] of [
-    ["sleep", "Recorded sleep · dim to bright"], ["milk", "Milk"], ["solids", "Solids"], ["missing", "No sleep coverage"],
+    ["sleep", "Brighter teal = more time asleep that month"], ["milk", "Milk feeds"], ["solids", "Solids"], ["missing", "No sleep coverage"],
   ]) {
     const item = element("li", label);
     item.dataset.ring = kind;
@@ -119,7 +119,7 @@ export function rhythmExplorer(months, { demo = false } = {}) {
   readout.setAttribute("aria-live", "polite");
   panel.append(clock, legend, controls, readout);
   if (!demo) {
-    const coverage = element("p", "Gaps in the log leave sleep or wakefulness unknown.");
+    const coverage = element("p", "Periods without recordings may include sleep or awake time.");
     coverage.className = "rhythm-coverage";
     panel.append(coverage);
   }
@@ -137,7 +137,7 @@ export function rhythmExplorer(months, { demo = false } = {}) {
         : label + " · No sample observations";
     } else {
       const sleep = bin.eligibleMinutes
-        ? Math.round(bin.recordedSleepMinutes) + " of " + Math.round(bin.eligibleMinutes) + " min recorded as sleep across " + bin.eligibleDays + " logged days"
+        ? Math.round(bin.recordedSleepMinutes) + " of " + Math.round(bin.eligibleMinutes) + " min asleep across " + bin.eligibleDays + " days with sleep recordings"
         : "No sleep coverage";
       readout.textContent = label + " · " + sleep + " · " + bin.milk + " milk, " + bin.solids + " solids";
     }
@@ -391,7 +391,6 @@ function flipClock() {
 export function napFlipClock(total, date) {
   const panel = element("div");
   panel.className = "nap-clock";
-  panel.dataset.sceneInteraction = "";
   const { clock, show } = flipClock();
   const status = element("p");
   status.className = "nap-clock-status";
@@ -401,16 +400,8 @@ export function napFlipClock(total, date) {
   const fastStep = Math.max(1, Math.ceil(slowAt / 15));
   let minutes = 0;
   let timer;
-  let played = false;
-
-  const controls = element("div");
-  controls.className = "collectible-controls";
-  const play = button("Play nap clock", () => {
-    if (timer !== undefined) pause();
-    else start();
-  });
-  controls.append(play);
-  panel.append(clock, status, controls);
+  let visible = false;
+  panel.append(clock, status);
 
   function render(animate) {
     const hours = Math.floor(minutes / 60);
@@ -425,7 +416,6 @@ export function napFlipClock(total, date) {
   function pause() {
     clearTimeout(timer);
     timer = undefined;
-    play.textContent = minutes === total ? "Replay nap clock" : "Play nap clock";
   }
 
   function tick() {
@@ -440,34 +430,28 @@ export function napFlipClock(total, date) {
     else timer = setTimeout(tick, pace);
   }
 
-  function start() {
-    played = true;
-    if (minutes === total) {
-      minutes = 0;
-      render(false);
-    }
-    play.textContent = "Pause nap clock";
-    timer = setTimeout(tick, 200);
+  function updatePlayback() {
+    if (!visible || motion.matches || minutes === total) pause();
+    else if (timer === undefined) timer = setTimeout(tick, 200);
   }
 
   function setMotion() {
     if (motion.matches) {
       minutes = total;
-      pause();
     }
-    controls.hidden = motion.matches || total === 0;
     render(false);
+    updatePlayback();
   }
   setMotion();
   motion.addEventListener("change", setMotion);
   new IntersectionObserver(([entry]) => {
-    if (entry.intersectionRatio < .85) pause();
-    else if (!played && !motion.matches && total > 0) start();
+    visible = entry.intersectionRatio >= .85;
+    updatePlayback();
   }, { threshold: .85 }).observe(panel);
   return panel;
 }
 
-export function milestoneTimeline(milestones, formatDate) {
+export function milestoneTimeline(milestones, formatDate, photos) {
   const panel = element("div");
   panel.className = "milestone-panel";
   const route = element("div");
@@ -495,7 +479,16 @@ export function milestoneTimeline(milestones, formatDate) {
     const row = element("li");
     const stamp = element("time", formatDate(date));
     stamp.dateTime = date;
-    row.append(stamp, element("h3", title));
+    const heading = element("div");
+    heading.append(stamp, element("h3", title));
+    row.append(heading);
+    const image = photos?.[date]?.[title];
+    const photo = photoFrame(image?.src ?? image, image?.alt ?? title, "milestone-photo");
+    if (photo) {
+      row.classList.add("with-photo");
+      if (image.caption) photo.append(element("small", image.caption));
+      row.append(photo);
+    }
     timeline.append(row);
     return row;
   });
@@ -510,7 +503,7 @@ export function milestoneTimeline(milestones, formatDate) {
       marker.classList.toggle("current", offset === index);
     });
     rows.forEach((row, offset) => row.setAttribute("aria-hidden", String(offset !== index)));
-    status.textContent = "Milestone " + (index + 1) + " of " + rows.length + " · " + milestones[index].title;
+    status.textContent = "Milestone " + (index + 1) + " of " + rows.length;
   });
   panel.append(route, viewport, controls, status);
   return panel;
@@ -693,48 +686,43 @@ export function yearReceipt(rows, asOf, { title = "Finn Unwrapped", shareScene, 
 }
 
 export function nursingRecord(leftPercent, { nursingLeftHours, nursingRightHours }) {
-  const panel = element("div");
-  panel.className = "nursing-record";
-  panel.dataset.sceneInteraction = "";
-  const disc = element("div");
-  disc.className = "record-disc";
-  disc.setAttribute("aria-hidden", "true");
-  const center = element("span", "A / B");
-  center.className = "record-center";
-  disc.append(center);
-  const caption = element("p");
-  caption.className = "record-caption";
-  caption.setAttribute("role", "status");
-
-  const controls = element("div");
-  controls.className = "collectible-controls";
-  const left = button("Side A · Left", () => select("left"));
-  const right = button("Side B · Right", () => select("right"));
-  controls.append(left, right);
-  const results = element("div");
-  results.hidden = true;
-  results.append(controls, caption);
-  panel.append(disc, results);
-  if (Number.isFinite(nursingLeftHours) && Number.isFinite(nursingRightHours)) {
-    const hours = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
-    results.append(element("p", hours.format(nursingLeftHours) + " h left · " + hours.format(nursingRightHours) + " h right"));
-  }
-
-  function select(side) {
-    const isLeft = side === "left";
-    const value = (isLeft ? leftPercent : 100 - leftPercent).toFixed(1) + "%";
-    left.setAttribute("aria-pressed", String(isLeft));
-    right.setAttribute("aria-pressed", String(!isLeft));
-    disc.dataset.side = side;
-    center.textContent = value;
-    caption.textContent = (isLeft ? "Left" : "Right") + " · " + value + " of recorded active time";
-  }
+  const choices = new Map();
+  const hours = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+  const revealSides = [
+    ["Left", leftPercent, nursingLeftHours],
+    ["Right", 100 - leftPercent, nursingRightHours],
+  ].map(([side, share, time]) => {
+    const label = "Side " + side;
+    const record = element("button");
+    record.className = "answer record-choice";
+    record.setAttribute("aria-label", label);
+    const disc = element("span");
+    disc.className = "record-disc";
+    disc.dataset.side = side.toLowerCase();
+    const center = element("span", side);
+    center.className = "record-center";
+    disc.append(center);
+    const caption = element("span", label);
+    caption.className = "record-caption";
+    const detail = element("span");
+    detail.className = "record-hours";
+    detail.hidden = true;
+    caption.append(detail);
+    record.append(disc, caption);
+    choices.set(label, record);
+    return () => {
+      center.textContent = share.toFixed(1) + "%";
+      record.setAttribute("aria-label", label + ", " + center.textContent +
+        (Number.isFinite(time) ? ", " + hours.format(time) + " hours" : ""));
+      if (Number.isFinite(time)) {
+        detail.textContent = hours.format(time) + " hours";
+        detail.hidden = false;
+      }
+    };
+  });
   return {
-    node: panel,
-    reveal() {
-      results.hidden = false;
-      select(leftPercent >= 50 ? "left" : "right");
-    },
+    choices,
+    reveal: () => revealSides.forEach(reveal => reveal()),
   };
 }
 
@@ -788,24 +776,293 @@ export function foodRanking(foods) {
 export function statTiles(values) {
   const list = element("dl");
   list.className = "stat-tiles";
-  for (const [label, value, rankedItems] of values) {
+  for (const [label, value] of values) {
     const tile = element("div");
     tile.append(element("dt", label), element("dd", value));
+    list.append(tile);
+  }
+  return list;
+}
+
+function photoFrame(source, alt, className) {
+  if (typeof source !== "string" || !/^data:image\/(jpeg|png|webp|avif);base64,/.test(source)) return null;
+  const picture = element("span");
+  picture.className = "polaroid " + className;
+  const image = element("img");
+  image.loading = "lazy";
+  image.draggable = false;
+  image.alt = alt;
+  image.src = source;
+  picture.append(image);
+  return picture;
+}
+
+function horizontalDrag(target, { enabled = () => true, move, release }) {
+  let start;
+  target.addEventListener("pointerdown", event => {
+    if (!enabled() || !event.isPrimary || event.button !== 0) return;
+    start = { x: event.clientX, y: event.clientY };
+    target.setPointerCapture(event.pointerId);
+  });
+  target.addEventListener("pointermove", event => {
+    if (!event.isPrimary || !start) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    move(Math.abs(dx) > Math.abs(dy) ? dx : 0);
+  });
+  target.addEventListener("pointercancel", cancel);
+  target.addEventListener("lostpointercapture", cancel);
+  function cancel() {
+    if (!start) return;
+    start = null;
+    release(0);
+  }
+  target.addEventListener("pointerup", event => {
+    if (!event.isPrimary || !start) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    start = null;
+    release(Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.25 ? dx : 0);
+  });
+}
+
+export function polaroidSpread(photos, label) {
+  const panel = element("div");
+  panel.className = "polaroid-spread";
+  panel.dataset.sceneInteraction = "";
+  panel.setAttribute("role", "group");
+  panel.setAttribute("aria-label", label);
+  const surface = element("div");
+  surface.className = "polaroid-surface";
+  const status = element("span");
+  status.className = "photo-position";
+  status.setAttribute("aria-live", "polite");
+  const frames = photos.map(photo => photoFrame(photo.src, photo.alt, "spread-photo")).filter(Boolean);
+  surface.append(...frames);
+  let current = 0;
+  function selectPhoto(offset) {
+    current = (current + frames.length + offset) % frames.length;
+    frames.forEach((frame, index) => {
+      const forward = (index - current + frames.length) % frames.length;
+      const position = forward <= frames.length / 2 ? forward : forward - frames.length;
+      frame.dataset.position = position;
+      frame.dataset.side = position < 0 ? "left" : "right";
+      frame.setAttribute("aria-hidden", String(position !== 0));
+    });
+    status.textContent = (current + 1) + " / " + frames.length;
+  }
+  const controls = element("div");
+  controls.className = "collectible-controls photo-controls";
+  const previous = button("‹", () => selectPhoto(-1));
+  const next = button("›", () => selectPhoto(1));
+  previous.setAttribute("aria-label", "Previous photo");
+  next.setAttribute("aria-label", "Next photo");
+  controls.append(previous, status, next);
+  controls.hidden = frames.length < 2;
+  if (frames.length > 1) {
+    horizontalDrag(surface, {
+      move: dx => {
+        surface.dataset.dragging = "";
+        surface.style.setProperty("--photo-drag", dx + "px");
+      },
+      release: dx => {
+        delete surface.dataset.dragging;
+        surface.style.removeProperty("--photo-drag");
+        if (dx) selectPhoto(-Math.sign(dx));
+      },
+    });
+    panel.addEventListener("keydown", event => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      selectPhoto(event.key === "ArrowLeft" ? -1 : 1);
+    });
+  }
+  panel.append(surface, controls);
+  if (frames.length) selectPhoto(0);
+  return panel;
+}
+
+export function polaroidPile(photos, label) {
+  const pile = element("div");
+  pile.className = "polaroid-pile";
+  pile.dataset.sceneInteraction = "";
+  pile.setAttribute("role", "group");
+  pile.setAttribute("aria-label", label);
+  let foreground;
+  function raise(photo) {
+    foreground?.setAttribute("aria-pressed", "false");
+    photo.setAttribute("aria-pressed", "true");
+    foreground = photo;
+  }
+  for (const photo of photos) {
+    const frame = photoFrame(photo.src, "", "pile-photo");
+    if (!frame) continue;
+    const print = button("", () => raise(print));
+    print.className = "pile-print";
+    print.setAttribute("aria-label", photo.alt);
+    print.setAttribute("aria-pressed", "false");
+    print.append(frame);
+    pile.append(print);
+  }
+  if (pile.firstElementChild) raise(pile.firstElementChild);
+  return pile;
+}
+
+export function foodReactionGame(rounds) {
+  const panel = element("div");
+  panel.className = "food-reaction";
+  panel.dataset.sceneInteraction = "";
+  const card = element("p");
+  card.className = "reaction-card";
+  const progress = element("p");
+  progress.className = "reaction-progress";
+  const feedback = element("p");
+  feedback.className = "reaction-feedback";
+  feedback.setAttribute("role", "status");
+  const options = element("div");
+  options.className = "collectible-controls";
+  const meh = button("← Meh", () => guess(false));
+  const loved = button("Loved →", () => guess(true));
+  const advance = button("Next food", next);
+  options.append(meh, loved);
+  panel.append(progress, card, options, feedback, advance);
+  let index = 0;
+  let scored = 0;
+  let answered = false;
+  let toss;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+  function clearDrag() {
+    card.style.removeProperty("--reaction-drag");
+    card.style.removeProperty("--reaction-angle");
+    delete card.dataset.dragging;
+  }
+
+  function render() {
+    toss?.cancel();
+    const round = rounds[index];
+    progress.textContent = "Food " + (index + 1) + " of " + rounds.length;
+    card.textContent = round.label;
+    feedback.textContent = "";
+    meh.disabled = loved.disabled = answered = false;
+    advance.hidden = true;
+  }
+  function guess(choice, dx = 0) {
+    if (answered) return;
+    const round = rounds[index];
+    const correct = choice === round.loved;
+    if (correct) scored++;
+    answered = meh.disabled = loved.disabled = true;
+    feedback.textContent = (correct ? "You got it. " : "") + (round.loved ? "Finn loved it." : "Finn thought it was meh.");
+    advance.hidden = false;
+    advance.textContent = index === rounds.length - 1 ? "See your score" : "Next food";
+    if (!reducedMotion.matches) {
+      const direction = choice ? 1 : -1;
+      toss = card.animate([
+        { transform: `translateX(${dx}px) rotate(${dx / 14}deg)`, opacity: 1 },
+        { transform: `translateX(${direction * (panel.offsetWidth + Math.abs(dx))}px) rotate(${direction * 24}deg)`, opacity: 0 },
+      ], { duration: 260, easing: "ease-out", fill: "forwards" });
+    }
+    advance.focus({ preventScroll: true });
+  }
+  function next() {
+    if (advance.textContent === "Play again") {
+      index = scored = 0;
+      render();
+      meh.focus({ preventScroll: true });
+    } else if (index < rounds.length - 1) {
+      index++;
+      render();
+      meh.focus({ preventScroll: true });
+    } else {
+      toss?.cancel();
+      progress.textContent = "All foods guessed";
+      card.textContent = scored + " / " + rounds.length + " correct";
+      feedback.textContent = "";
+      advance.textContent = "Play again";
+    }
+  }
+  horizontalDrag(card, {
+    enabled: () => !answered,
+    move: dx => {
+      card.dataset.dragging = "";
+      card.style.setProperty("--reaction-drag", dx + "px");
+      card.style.setProperty("--reaction-angle", dx / 14 + "deg");
+    },
+    release: dx => {
+      clearDrag();
+      if (dx) guess(dx > 0, dx);
+    },
+  });
+  panel.addEventListener("keydown", event => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    guess(event.key === "ArrowRight");
+  });
+  render();
+  return panel;
+}
+
+export function pinnedPhotoChoices(names, photos) {
+  return new Map(names.map(name => {
+    const choice = element("button");
+    choice.className = "answer photo-answer polaroid";
+    const photo = photoFrame(photos?.[name.toLowerCase()], "", "photo-answer-image");
+    const placeholder = element("span", name[0]);
+    placeholder.className = "photo-answer-placeholder";
+    placeholder.setAttribute("aria-hidden", "true");
+    choice.append(photo ?? placeholder, element("span", name));
+    return [name, choice];
+  }));
+}
+
+export function familyPhotoTiles(appearances, photos) {
+  const list = statTiles(appearances.map(({ name, breakdown, total }) => [
+    "With " + name,
+    breakdown.length ? breakdown.join(" · ") : Number.isFinite(total) ? total.toLocaleString("en-US") : "Pending",
+  ]));
+  appearances.forEach(({ role, name }, index) => {
+    const picture = photoFrame(photos?.[role], "Finn with " + name, "cast-photo");
+    if (!picture) return;
+    const row = list.children[index];
+    row.classList.add("with-portrait");
+    row.firstElementChild.prepend(picture);
+  });
+  if (list.querySelectorAll(".cast-photo").length === appearances.length) list.classList.add("cast-polaroids");
+  return list;
+}
+
+export function gardenFoodSummary(categories) {
+  const list = element("dl");
+  list.className = "garden-foods";
+  const format = new Intl.NumberFormat("en-US");
+  for (const [label, count, rankedItems] of categories) {
+    const category = element("div");
+    const heading = element("dt", label);
+    if (Number.isFinite(count)) {
+      const total = element("span", format.format(count) + " tried");
+      total.className = "garden-count";
+      heading.append(total);
+    }
+    category.append(heading);
     if (rankedItems?.length) {
       const details = element("dd");
-      details.className = "stat-tile-ranking";
-      const ranking = element("ol");
-      ranking.setAttribute("role", "list");
-      for (const [name, count] of rankedItems) {
-        const item = element("li");
-        item.append(element("span", name), element("span", count + (count === "1" ? " meal" : " meals")));
-        ranking.append(item);
+      const cloud = element("ul");
+      cloud.setAttribute("role", "list");
+      cloud.className = "garden-cloud";
+      const topMeals = Math.max(...rankedItems.map(([, meals]) => meals));
+      for (const [name, meals] of rankedItems) {
+        const item = element("li", name);
+        const countLabel = format.format(meals) + (meals === 1 ? " meal" : " meals");
+        item.title = countLabel;
+        item.setAttribute("aria-label", name + " · " + countLabel);
+        item.style.setProperty("--word-scale", String(0.88 + 0.45 * meals / topMeals));
+        cloud.append(item);
       }
-      details.append(ranking);
-      tile.classList.add("with-ranking");
-      tile.append(details);
+      details.append(cloud);
+      category.append(details);
     }
-    list.append(tile);
+    list.append(category);
   }
   return list;
 }

@@ -11,11 +11,11 @@ function makeQuiz({ answers, correct, alsoCorrect = [], explanation, visual }) {
   const choices = element("div", "quiz-answers");
   const result = element("p", "quiz-feedback");
   result.setAttribute("role", "status");
-  if (visual && !visual.afterAnswers) quiz.append(visual.node);
+  if (visual?.node && !visual.afterAnswers) quiz.append(visual.node);
   const accepted = new Set([correct, ...alsoCorrect]);
 
   for (const option of answers) {
-    const answer = element("button", "answer", option);
+    const answer = visual?.choices?.get(option) ?? element("button", "answer", option);
     answer.type = "button";
     answer.setAttribute("aria-pressed", "false");
     answer.addEventListener("click", () => {
@@ -23,16 +23,17 @@ function makeQuiz({ answers, correct, alsoCorrect = [], explanation, visual }) {
       quiz.classList.add("answered");
       answer.setAttribute("aria-pressed", "true");
       for (const choice of choices.children) {
-        choice.classList.toggle("correct-answer", accepted.has(choice.textContent));
+        choice.classList.toggle("correct-answer", accepted.has(choice.dataset.answer));
         choice.setAttribute("aria-disabled", "true");
       }
       result.textContent = (accepted.has(option) ? "That’s right. " : "Answer: " + correct + ". ") + (explanation ?? "");
       visual?.reveal();
     });
+    answer.dataset.answer = option;
     choices.append(answer);
   }
   quiz.append(choices, result);
-  if (visual?.afterAnswers) quiz.append(visual.node);
+  if (visual?.node && visual.afterAnswers) quiz.append(visual.node);
   return quiz;
 }
 
@@ -79,6 +80,7 @@ function makeScene(scene) {
   if (scene.interaction) copy.append(scene.interaction());
 
   if (scene.quiz) copy.append(makeQuiz(scene.quiz));
+  if (scene.footnote) copy.append(element("p", "scene-footnote", scene.footnote));
   section.append(copy);
   if (scene.confetti) {
     const confetti = element("div", "scene-confetti");

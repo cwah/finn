@@ -19,9 +19,13 @@ function canvasGraph(width, height, description) {
 export function photoCountBars(counts) {
   const chart = create("dl", "photo-count-bars");
   chart.hidden = true;
-  const max = Math.max(...counts.map(([, count]) => count));
+  const totals = counts.map(([, count]) => count);
+  const max = Math.max(...totals);
+  const firstFinish = Math.min(...totals);
+  const togetherMs = firstFinish > 0 ? 1600 : 0;
+  const sprintMs = 600;
   const number = new Intl.NumberFormat("en-US");
-  for (const [label, count] of counts) {
+  const bars = counts.map(([label, count]) => {
     const row = create("div", "photo-count-row");
     const name = create("dt", "", label);
     const value = create("dd", "", number.format(count) + " photos");
@@ -29,12 +33,26 @@ export function photoCountBars(counts) {
     track.setAttribute("aria-hidden", "true");
     const bar = create("span", "photo-count-fill");
     bar.style.width = (count / max * 100) + "%";
-    bar.style.animationDuration = (count / max * 1050) + "ms";
     track.append(bar);
     row.append(name, value, track);
     chart.append(row);
+    return { bar, count };
+  });
+  function reveal() {
+    chart.hidden = false;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    for (const { bar, count } of bars) {
+      if (!count) continue;
+      const duration = count === firstFinish ? togetherMs : togetherMs + sprintMs;
+      const frames = [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }];
+      if (count > firstFinish && togetherMs > 0) frames.splice(1, 0, {
+        offset: togetherMs / duration,
+        transform: "scaleX(" + firstFinish / count + ")",
+      });
+      bar.animate(frames, { duration, easing: "linear" });
+    }
   }
-  return { node: chart, afterAnswers: true, reveal: () => { chart.hidden = false; } };
+  return { node: chart, afterAnswers: true, reveal };
 }
 
 function controls(choices, onChange) {
@@ -139,11 +157,11 @@ const rate = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
 export function overnightTrend(months) {
   return monthlyBars(months, {
-    description: "Monthly overnight milk feeds per day with a logged milk feed. Select a month to hear the value.",
+    description: "Monthly overnight milk feeds per day with a milk feeding recorded. Select a month to hear the value.",
     metric: month => month.feeds / month.loggedDays,
     detail: month => {
       const feeds = month.feeds === 1 ? " overnight feed across " : " overnight feeds across ";
-      return rate.format(month.feeds / month.loggedDays) + " per logged day. " + month.feeds + feeds + month.loggedDays + " logged days.";
+      return rate.format(month.feeds / month.loggedDays) + " per day. " + month.feeds + feeds + month.loggedDays + " days with feeding records.";
     },
     initial: Math.max(0, months.length - 2),
     barColors: { selected: "#ff968b", regular: "#ff968b8c" },
@@ -155,7 +173,7 @@ export function nighttimeSleepTrend(months) {
     description: "Monthly median of the longest continuous sleep stretch per night. Select a month to hear the value.",
     metric: month => month.medianLongestHours,
     detail: month => rate.format(month.medianLongestHours) + " hours median · " + month.loggedNights +
-      (month.loggedNights === 1 ? " logged night" : " logged nights"),
+      (month.loggedNights === 1 ? " recorded night" : " recorded nights"),
     axisLabel: value => value + "h",
     initial: months.length - 1,
   });

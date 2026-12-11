@@ -132,6 +132,7 @@ def summarize(root, year, through, zone, ffprobe, daycare_marker, undated_files=
                 print(f"Scanned {scanned:,} media files", file=sys.stderr)
 
     daily_photos = Counter()
+    daily_non_daycare_photos = Counter()
     totals = Counter()
     runtime = 0.0
     for item in groups.values():
@@ -149,6 +150,8 @@ def summarize(root, year, through, zone, ffprobe, daycare_marker, undated_files=
             continue
         if item["kind"] == "photo":
             daily_photos[day] += 1
+            if not item["daycare"]:
+                daily_non_daycare_photos[day] += 1
             totals["photos"] += 1
             totals["daycarePhotos"] += int(item["daycare"])
         else:
@@ -170,6 +173,7 @@ def summarize(root, year, through, zone, ffprobe, daycare_marker, undated_files=
         "exactDuplicatesRemoved": scanned - len(groups),
         **{key: totals[key] for key in ("photos", "videos", "daycarePhotos", "undatedMedia", "dateConflicts", "videosWithDuration")},
         "photographedDays": len(daily_photos),
+        "nonDaycarePhotographedDays": len(daily_non_daycare_photos),
         "photographedDayPercent": round(100 * len(daily_photos) / days_in_window, 1),
         "mostPhotographedDay": {"count": peak, "dates": peak_days} if peak else None,
         "videoRuntimeSeconds": round(runtime, 1) if totals["videosWithDuration"] else None,

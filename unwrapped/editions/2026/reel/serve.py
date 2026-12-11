@@ -1,6 +1,7 @@
 """Serve the 2026 reel in a local or authenticated development environment."""
 
 import argparse
+from base64 import b64encode
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -32,8 +33,9 @@ ASSETS = {
     "/theme/vintage-film-camera.webp": (THEME / "vintage-film-camera.webp", "image/webp"),
     "/theme/collectible-film-camera.webp": (THEME / "collectible-film-camera.webp", "image/webp"),
     "/theme/first-takeoff-clouds.webp": (THEME / "first-takeoff-clouds.webp", "image/webp"),
+    "/theme/conservatory-dusk.webp": (THEME / "conservatory-dusk.webp", "image/webp"),
 }
-for font in ("anton", "special-gothic-expanded-one", "dm-sans"):
+for font in ("anton", "special-gothic-expanded-one", "dm-sans", "permanent-marker"):
     ASSETS[f"/theme/fonts/{font}.ttf"] = (THEME / "fonts" / f"{font}.ttf", "font/ttf")
 
 
@@ -57,6 +59,27 @@ def preview_data():
         recap = None
     if isinstance(recap, dict):
         data.setdefault("photography", {})["byPhotographerPhotos"] = recap
+    try:
+        analysis = json.loads((EDITION / "data" / "photo-analysis.json").read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        analysis = None
+    if isinstance(analysis, dict):
+        photography = data.setdefault("photography", {})
+        for field in ("takenByBothParents", "appearsWithFinn", "appearanceRoles", "castPhotos",
+                      "milestonePhotos", "familyPhotos", "quizPhotos", "offMenuPhotos"):
+            if field in analysis:
+                photography.setdefault(field, analysis[field])
+    portraits = {}
+    for role in ("mom", "dad", "babka", "family"):
+        path = EDITION / "assets" / "curated" / f"finn_and_{role}.jpg"
+        try:
+            contents = path.read_bytes()
+        except FileNotFoundError:
+            continue
+        portraits[role] = "data:image/jpeg;base64," + b64encode(contents).decode("ascii")
+    if portraits:
+        photography = data.setdefault("photography", {})
+        photography["castPhotos"] = {**(photography.get("castPhotos") or {}), **portraits}
     return json.dumps(data).encode()
 
 
