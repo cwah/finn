@@ -26,7 +26,7 @@ Chapter tiles crop square artwork within their bounds as the layout changes. Kee
 
 ## How sound supports the story
 
-Sound starts muted. A single control lets viewers opt in and remembers their choice on that browser. Music opens and closes the reel, while short cues give individual scenes their own character. Scene changes and muting stop active effects and cancel scheduled ones. The finale gives the original video audio room on its own, with captions available. The visuals, labels, and quiz feedback also work with sound off.
+Sound starts muted. A single control lets viewers opt in and remembers their choice on that browser. The approved direction is continuous chapter-level music, while short cues give individual scenes their own character. Scene changes and muting stop active effects and cancel scheduled ones. The exclusive message gives original video audio room on its own, with captions available; music resumes for the finale. The visuals, labels, and quiz feedback also work with sound off.
 
 Film and propeller sounds establish the photography and travel scenes. A pitched tone marks each planet selection, and different sounds distinguish left and right swipes in the food game. The nap clock ticks as the digits flip and slows with the animation. In the nursing quiz, the selection click and the record scratch mark separate moments, with the scratch timed to the winning record’s motion. A short cue marks each milestone change and each move through the collectible stack.
 
@@ -56,3 +56,22 @@ The reel uses HTML, CSS, and native JavaScript modules for scenes, navigation, a
 Edition-specific configuration, inventory, story, and theme live under `editions/`. The player, reusable interactions, and pipeline code live under `shared/`. That split keeps future editions free to choose their own sources and visual identity. The reel loads aggregate JSON snapshots so a particular review can be reproduced without querying live services.
 
 Private inputs and generated family data stay in ignored directories, with credentials in local secret storage. The hosted preview uses sign-in and separately approved aggregates and thumbnails. The full local snapshot is available through the localhost preview. Git tracks code, documentation, and original illustrations.
+
+## Design decisions — December 10–11, 2026
+
+These entries record design intent, not verification that the implementation matches it. The living design spec contains the current plan only.
+
+| Area | Selected direction | Alternatives not selected / deferred | Reason |
+| --- | --- | --- | --- |
+| Visual identity | Iridescent Wrapped Remix, Anton, Special Gothic Expanded One, DM Sans | Scrapbook styling, dominant topographic lines, Fira as display face | Match the chosen optical, hazy reference aesthetic while retaining readable labels. |
+| Food variety | Flavor Universe, category planets with optional exploration | Tasting Menu, Edible Rainbow, Culinary Passport, festival lineup, expanding plate | Make variety explorable without conflating it with frequency or preference. |
+| Food preference | Swipe left/right guessing game, reveal recorded verdict | Michelin guide, vinyl bangers, split-screen awards, fictional reviews, separate loved/meh montage | Make the audience participate; keep recorded preference distinct from serving frequency. |
+| Daily rhythm | Circular clock with sleep intensity, milk and solids; progressive story then optional exploration | Horizontal strips, sleep-only clock, permanent mode toggle, dense simultaneous controls | Preserve the circular metaphor and all three data layers while reducing initial cognitive load. |
+| Lifetime sleep | Dream Dial quiz followed by real sleeping-photo montage | Day vs Night, Sleeping Planet, Life on Vinyl, Sleep Receipt | Make the estimate a reveal and follow it with a personal payoff. |
+| Sleeping montage | Group curated photos by pose or setting | Treating photo counts as sleep-style frequency; awards format not selected | Show personality without inventing rankings. Exact names and pacing remain flexible. |
+| Audio | Continuous chapter-level soundtrack; isolated shushing before lullaby; duck music for real audio | Sparse isolated music, restarting on each scene, competing songs | Cohesive emotional arc; retain recognizable everyday sounds. |
+| Finnale | Four share cards: food, sleep, photography, milestones, after the exclusive message | Eight chapter cards plus overall summary; other cards deferred | Prioritize the most interesting and shareable highlights; reduce scope. |
+
+Preferred soundtrack: The Happy Song (Imogen Heap), Upside Down (Jack Johnson), familiar device lullaby, You Are the Best Thing (Ray LaMontagne), Maybe (John Legend). Alternate candidates considered: Send Me on My Way, Walking on a Dream, Best Day of My Life, Le Festin, Here Comes the Sun, Lean on Me, Under Pressure, instrumental Isn't She Lovely. Pump Up the Jam is an optional cue, not a requirement. Track versions, rights and clip boundaries remain open; no media assets belong in Git.
+
+The four-card plan uses a real portrait per card, meaningful ranked lists where appropriate, and chronological milestones. The photobooth strip is a recommended photography-card treatment, not a locked decision. Export layout and exact stats remain implementation choices. Keep private images, personal statistics and recordings outside the repository.
