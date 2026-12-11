@@ -682,13 +682,10 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
   opacity: .3;
   mask-image: linear-gradient(110deg, transparent 32%, #000 80%);
 }
+.chapter[data-scene="seal-plush"] { --rim: #382e56; }
 .chapter[data-scene="seal-plush"]::before {
-  inset-inline-end: 3px;
-  width: 55%;
-  height: 94%;
-  background: url("/theme/seal-plush.webp") center right / contain no-repeat;
-  opacity: .74;
-  mask-image: none;
+  background: url("/theme/seal-plush.webp") center / 94% auto no-repeat;
+  opacity: .48;
 }
 .chapter:hover, .chapter[aria-current] { border-color: var(--accent); }
 .chapter-number, .chapter-state { color: var(--muted); font-size: .68rem; }
