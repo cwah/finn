@@ -682,6 +682,14 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
   opacity: .3;
   mask-image: linear-gradient(110deg, transparent 32%, #000 80%);
 }
+.chapter[data-scene="seal-plush"]::before {
+  inset-inline-end: 3px;
+  width: 55%;
+  height: 94%;
+  background: url("/theme/seal-plush.webp") center right / contain no-repeat;
+  opacity: .74;
+  mask-image: none;
+}
 .chapter:hover, .chapter[aria-current] { border-color: var(--accent); }
 .chapter-number, .chapter-state { color: var(--muted); font-size: .68rem; }
 .chapter-state { min-height: .9rem; }

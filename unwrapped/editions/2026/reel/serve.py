@@ -19,6 +19,7 @@ MESSAGE_ASSETS = {
 }
 SOUND_ASSETS = {
     "opening": "opening.mp3",
+    "maybe": "closing.mp3",
     "shushing": "shushing.mp3",
     "lullabies": "lullabies.mp3",
     "pumping": "pump-from-27s.mp3",

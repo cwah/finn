@@ -6,11 +6,12 @@ Scroll vertically, swipe, use the arrow keys, or use the on-screen controls. The
 
 The localhost reel adds the Top 1% reveal and exclusive message at the end of Look at Finn now when both `../assets/curated/finn_message_edit.mp4` and `finn_message_edit.vtt` are present in the curated directory. Open `#top-finn-fanns` to watch both scenes. The message autoplays when its scene opens, with muted playback when browser policy requires it and manual playback when the viewer prefers reduced motion. The optional `finn_message_poster.jpg` in that directory shows a frame before playback. For a hosted preview, transfer these three ignored files directly to its curated directory and enable `--show-approved-fann-message` only on a preview protected by authentication or an SSH tunnel. The flag enables only the message media.
 
-Sound starts off. The speaker control remembers the viewer’s choice. Tracks continue across adjacent scenes that share a cue. The cabin chime precedes the adventure music. Mechanical sounds and interaction cues are synthesized in the browser. The finale video plays with its original audio and captions, between two scenes that use The Happy Song. The localhost server looks for the processed MP3 cues in the ignored `../assets/curated/audio/` directory. An authenticated hosted preview or SSH tunnel can serve them with `--show-approved-audio`.
+Sound starts off. The speaker control remembers the viewer’s choice. Tracks continue across adjacent scenes that share a cue. The cabin chime precedes the adventure music. Mechanical sounds and interaction cues are synthesized in the browser. Maybe plays during the Top 1% reveal, pauses for the video’s original audio, and resumes in the Finnale. The localhost server looks for the processed MP3 cues in the ignored `../assets/curated/audio/` directory. An authenticated hosted preview or SSH tunnel can serve them with `--show-approved-audio`.
 
 | File | Placement |
 | --- | --- |
-| `opening.mp3` | The Happy Song from the cover through photography, then during the Top 1% reveal and the Finnale |
+| `opening.mp3` | The Happy Song from the cover through photography |
+| `closing.mp3` | Maybe during the Top 1% reveal and the Finnale |
 | `upside-down.mp3` or `send-me-on-my-way.mp3` | Travel and dining, following the cabin chime. Upside Down takes priority when both files are present. |
 | `shushing.mp3` | Dream dial, on its own |
 | `lullabies.mp3` | Sleep eras, Finn Standard Time, and the rest of the sleep chapter |

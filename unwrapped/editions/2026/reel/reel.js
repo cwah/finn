@@ -567,7 +567,9 @@ function finnaleCards() {
   const row = (label, value) => ({ label, value });
   const foodPhoto = photography?.offMenuPhotos?.find(photo => photo.src);
   const sleepPhotos = (sleepStyles ?? []).flatMap(group => group.photos ?? []).filter(photo => photo.src);
-  const sleepPhoto = sleepPhotos.find(photo => photo.width > photo.height) ?? sleepPhotos[0];
+  const headTilt = sleepStyles?.find(group => group.title?.toLowerCase() === "the head tilt");
+  const tiltPhotos = headTilt?.photos?.filter(photo => photo.src) ?? [];
+  const sleepPhoto = tiltPhotos[2] ?? tiltPhotos[0] ?? sleepPhotos.find(photo => photo.width > photo.height) ?? sleepPhotos[0];
   const strip = photography?.wrappingPhoto
     ? { src: photography.wrappingPhoto, alt: "Finn and his parents in a photobooth" }
     : familyPhotos.find(photo => photo.src);
@@ -662,6 +664,9 @@ addChapter("Look at Finn now", "periwinkle", "star", "violet", [
     id: "fann-message", kind: "fann-message-scene", art: false,
     heading: "Exclusive Fann message", interaction: fannMessage,
   },
+]);
+
+addChapter("The Finnale", "periwinkle", "seal-plush", "violet", [
   finale.length && {
     id: "finnale", kind: "interactive-scene finnale-scene",
     heading: "The Finnale", interaction: () => finnaleDeck(finale),
@@ -680,7 +685,7 @@ function reelSound(paths) {
   };
   const musicByScene = {
     "longest-sleep": "shushing", pumping: "pump-music",
-    "top-finn-fanns": "opening", "fann-message": "message", finnale: "opening",
+    "top-finn-fanns": "maybe", "fann-message": "message", finnale: "maybe",
   };
   const preference = "finn-unwrapped-sound";
   let enabled = false;

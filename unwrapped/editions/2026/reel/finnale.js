@@ -34,6 +34,35 @@ function photo(ctx, image, x, y, w, h, position = "50% 50%", border = 2) {
   ctx.stroke();
 }
 
+function albumCover(ctx, image, x, y, size, accent, position) {
+  const rim = 13;
+  ctx.save();
+  const finish = ctx.createLinearGradient(x, y, x + size, y + size);
+  finish.addColorStop(0, accent);
+  finish.addColorStop(.33, "#544961");
+  finish.addColorStop(.7, "#292338");
+  finish.addColorStop(1, accent + "a6");
+  ctx.shadowColor = "#120d20b8";
+  ctx.shadowBlur = 21;
+  ctx.shadowOffsetY = 12;
+  ctx.fillStyle = finish;
+  ctx.beginPath();
+  ctx.roundRect(x, y, size, size, 9);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.strokeStyle = "#fff4ee78";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(x + 2, y + 2, size - 4, size - 4, 7);
+  ctx.stroke();
+  photo(ctx, image, x + rim, y + rim, size - rim * 2, size - rim * 2, position, 1);
+  ctx.fillStyle = "#140f2273";
+  ctx.fillRect(x + 5, y + 8, 4, size - 16);
+  ctx.fillStyle = "#fff5ed91";
+  ctx.fillRect(x + 9, y + 8, 1, size - 16);
+}
+
 function background(ctx, base, glow, highlight) {
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, width, height);
@@ -86,7 +115,7 @@ function drawCard(canvas, card, images, index, count) {
   const ctx = canvas.getContext("2d");
   const [accent, base, glow, highlight] = palette[card.key];
   background(ctx, base, glow, highlight);
-  text(ctx, "FINN UNWRAPPED ’26", 72, 107, "700 27px " + bodyFont, accent);
+  text(ctx, "Finn Unwrapped 2026", 72, 107, "700 27px " + bodyFont, accent);
   ctx.textAlign = "right";
   text(ctx, [index + 1, count].map(n => String(n).padStart(2, "0")).join("/"), 1008, 107,
     "700 27px " + bodyFont, accent);
@@ -97,13 +126,13 @@ function drawCard(canvas, card, images, index, count) {
 
   switch (card.key) {
     case "dining":
-      photo(ctx, first, 612, 260, 396, 396, position);
+      albumCover(ctx, first, 612, 260, 396, accent, position);
       hero(ctx, card, accent, 472, 501);
       text(ctx, "MOST-SERVED FOODS", 72, 713, "750 29px " + bodyFont, accent);
       rows(ctx, card, accent, { y: 795, size: 91 });
       break;
     case "dreamland":
-      photo(ctx, first, 492, 251, 516, 516, position);
+      albumCover(ctx, first, 492, 251, 516, accent, position);
       hero(ctx, card, accent, 553, 344, ["of his life asleep", "(estimated)"]);
       rows(ctx, card, accent, { y: 913, size: 109 });
       break;
@@ -115,8 +144,12 @@ function drawCard(canvas, card, images, index, count) {
       break;
     }
     case "time-machine":
-      photo(ctx, first, second ? 476 : 659, 285, second ? 252 : 349, second ? 252 : 349, position);
-      if (second) photo(ctx, second, 755, 285, 253, 253, card.photos[1].position);
+      if (second) {
+        albumCover(ctx, first, 496, 258, 269, accent, position);
+        albumCover(ctx, second, 699, 326, 309, accent, card.photos[1].position);
+      } else {
+        albumCover(ctx, first, 659, 285, 349, accent, position);
+      }
       hero(ctx, card, accent, 464, 366);
       rows(ctx, card, accent, { y: 715, size: 89 });
       break;

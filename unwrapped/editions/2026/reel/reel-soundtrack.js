@@ -14,7 +14,7 @@ export function createReelSoundtrack(paths, playCabin, playbackBlocked) {
   let cabinPending = false;
   let changing = false;
   let carePosition = 0;
-  let happyPosition = 0;
+  let finalePosition = 0;
   let gain;
   let revision = 0;
   let timer;
@@ -92,14 +92,14 @@ export function createReelSoundtrack(paths, playCabin, playbackBlocked) {
       if (loaded !== wanted) {
         const previous = loaded;
         if (previous === "care" && wanted === "pump-music") carePosition = music.currentTime;
-        if (wanted === "message") happyPosition = previous === "opening" ? music.currentTime : 0;
+        if (wanted === "message") finalePosition = previous === "maybe" ? music.currentTime : 0;
         loaded = wanted;
         const path = pathFor(loaded);
         if (available.has(path)) {
           music.src = path;
           music.loop = !["shushing", "pump-music"].includes(loaded);
           if (loaded === "care") music.currentTime = previous === "pump-music" ? carePosition : 2;
-          if (loaded === "opening" && previous === "message") music.currentTime = happyPosition;
+          if (loaded === "maybe" && previous === "message") music.currentTime = finalePosition;
         } else {
           music.removeAttribute("src");
           music.load();
