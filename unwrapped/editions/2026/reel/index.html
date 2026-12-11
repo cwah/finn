@@ -10,6 +10,17 @@
   <script type="module" src="/reel.js"></script>
 </head>
 <body>
+  <svg class="cover-art-filters" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <filter id="cover-foil-cutout" color-interpolation-filters="sRGB">
+        <feColorMatrix in="SourceGraphic" type="luminanceToAlpha"/>
+        <feComponentTransfer result="foil-alpha">
+          <feFuncA type="linear" slope="6" intercept="-.23"/>
+        </feComponentTransfer>
+        <feComposite in="SourceGraphic" in2="foil-alpha" operator="in"/>
+      </filter>
+    </defs>
+  </svg>
   <div class="layout">
     <header class="masthead">
       <div class="brand"><span class="brand-mark" aria-hidden="true">✦</span> FINN <span>UNWRAPPED</span></div>

@@ -19,6 +19,7 @@ MESSAGE_ASSETS = {
 }
 SHARED = EDITION.parents[1] / "shared" / "scenes"
 ASSETS = {
+    "/theme/food-reactions.webp": (THEME / "food-reactions.webp", "image/webp"),
     "/": (REEL / "index.html", "text/html; charset=utf-8"),
     "/reel.css": (REEL / "reel.css", "text/css; charset=utf-8"),
     "/reel.js": (REEL / "reel.js", "text/javascript; charset=utf-8"),
@@ -72,7 +73,7 @@ def preview_data():
         analysis = None
     if isinstance(analysis, dict):
         photography = data.setdefault("photography", {})
-        for field in ("takenByBothParents", "appearsWithFinn", "appearanceRoles", "castPhotos",
+        for field in ("takenByBothParents", "appearsWithFinn", "appearsWithBabka", "appearanceRoles", "castPhotos",
                       "milestonePhotos", "familyPhotos", "quizPhotos", "offMenuPhotos"):
             if field in analysis:
                 photography.setdefault(field, analysis[field])
@@ -92,6 +93,8 @@ def preview_data():
 
 class PreviewHandler(BaseHTTPRequestHandler):
     include_private_data = False
+    default_to_demo = False
+    include_fann_message = False
     demo_snapshot = b"{}"
 
     def log_message(self, *args):
@@ -104,10 +107,18 @@ class PreviewHandler(BaseHTTPRequestHandler):
         self.respond(include_body=True)
 
     def respond(self, include_body):
-        route = urlsplit(self.path).path
+        request = urlsplit(self.path)
+        route = request.path
+        if route == "/" and not request.query and self.default_to_demo:
+            self.send_response(302)
+            self.send_header("Location", "/?demo=1")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if route in MESSAGE_ASSETS:
             required = ("/fann-message.mp4", "/fann-message.vtt")
-            if not self.include_private_data or not all(MESSAGE_ASSETS[key][0].is_file() for key in required):
+            if not self.include_fann_message or not all(MESSAGE_ASSETS[key][0].is_file() for key in required):
                 self.send_error(404)
                 return
             path, content_type = MESSAGE_ASSETS[route]
@@ -189,8 +200,14 @@ def main():
     parser.add_argument("--port", type=int, default=8767)
     parser.add_argument("--show-approved-demo-stats", action="store_true")
     parser.add_argument("--show-approved-demo-rhythm", action="store_true")
+    parser.add_argument(
+        "--show-approved-fann-message", action="store_true",
+        help="Serve the curated message on a preview protected by authentication or an SSH tunnel.",
+    )
     args = parser.parse_args()
     PreviewHandler.include_private_data = args.host in {"localhost", "127.0.0.1"}
+    PreviewHandler.default_to_demo = args.show_approved_demo_stats and not PreviewHandler.include_private_data
+    PreviewHandler.include_fann_message = PreviewHandler.include_private_data or args.show_approved_fann_message
     demo = {}
     if args.show_approved_demo_stats:
         path = EDITION / "data" / "approved-demo-stats.json"

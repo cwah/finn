@@ -22,159 +22,346 @@ function timeLabel(index) {
   return (hour % 12 || 12) + ":" + minute + (hour < 12 ? " AM" : " PM");
 }
 
-function drawClock(canvas, bins, selected) {
+function drawClock(canvas, bins, hand, lanes, feedMax, newestOpacity = 1) {
   const context = canvas.getContext("2d");
+  const opacity = lane => lane === lanes ? newestOpacity : 1;
   context.setTransform(2, 0, 0, 2, 0, 0);
   context.clearRect(0, 0, CENTER * 2, CENTER * 2);
-  context.lineCap = "butt";
+
+  for (const [index, [radius, color]] of [[105, "#322638"], [84, "#52313f"], [65, "#344333"]].slice(0, lanes).entries()) {
+    context.globalAlpha = opacity(index + 1);
+    context.beginPath();
+    context.arc(CENTER, CENTER, radius, 0, 2 * Math.PI);
+    context.lineWidth = radius === 105 ? 19 : 1;
+    context.strokeStyle = color;
+    context.stroke();
+  }
+
   bins.forEach((bin, index) => {
-    const { milk, solids } = bin;
-    const start = ANGLE_ORIGIN + (index - 0.5) * SLICE;
-    const drawRing = (radius, width, color) => {
-      context.beginPath();
-      context.arc(CENTER, CENTER, radius, start + 0.004, start + SLICE - 0.004);
-      context.lineWidth = width;
-      context.strokeStyle = color;
-      context.stroke();
-    };
+    const angle = ANGLE_ORIGIN + index * SLICE;
     const coverage = bin.eligibleMinutes ?? bin.observedDays;
-    const recorded = bin.recordedSleepMinutes ?? bin.sleepDays;
-    const fraction = coverage ? recorded / coverage : 0;
-    const sleepColor = coverage ? "hsl(182 64% " + (16 + Math.min(fraction, 1) * 65) + "%)" : "#28252e";
-    drawRing(105, 20, sleepColor);
-    drawRing(86, 10, milk ? "rgba(255,150,139," + Math.min(0.99, 0.38 + milk / 18) + ")" : "#35272b");
-    drawRing(73, 9, solids ? "rgba(208,244,119," + Math.min(0.99, 0.4 + solids / 14) + ")" : "#303426");
+    const asleep = bin.recordedSleepMinutes ?? bin.sleepDays;
+    const fraction = coverage ? Math.min(asleep / coverage, 1) : 0;
+    context.globalAlpha = opacity(1);
+    context.beginPath();
+    context.arc(CENTER, CENTER, 105, angle - SLICE / 2 + .004, angle + SLICE / 2 - .004);
+    context.lineWidth = 19;
+    context.strokeStyle = coverage ? "hsl(" + (285 - 105 * fraction) + " 65% " + (14 + 72 * fraction) + "%)" : "#504658";
+    context.stroke();
+    if (!coverage) {
+      context.beginPath();
+      context.arc(CENTER, CENTER, 105, angle - .009, angle + .009);
+      context.lineWidth = 5;
+      context.strokeStyle = "#b9b0c4";
+      context.stroke();
+    }
+
+    if (lanes >= 2 && bin.milk > 0) {
+      context.globalAlpha = opacity(2);
+      const size = 1.1 + 1.7 * Math.sqrt(bin.milk / feedMax.milk);
+      context.beginPath();
+      context.arc(CENTER + Math.cos(angle) * 84, CENTER + Math.sin(angle) * 84, size, 0, 2 * Math.PI);
+      context.fillStyle = "#ff968b";
+      context.fill();
+    }
+    if (lanes >= 3 && bin.solids > 0) {
+      context.globalAlpha = opacity(3);
+      const size = 2 + 2.4 * Math.sqrt(bin.solids / feedMax.solids);
+      context.fillStyle = "#d0f477";
+      context.fillRect(CENTER + Math.cos(angle) * 65 - size / 2, CENTER + Math.sin(angle) * 65 - size / 2, size, size);
+    }
   });
 
-  const angle = ANGLE_ORIGIN + selected * SLICE;
-  context.beginPath();
-  context.moveTo(CENTER + Math.cos(angle) * 63, CENTER + Math.sin(angle) * 63);
-  context.lineTo(CENTER + Math.cos(angle) * 124, CENTER + Math.sin(angle) * 124);
-  context.lineWidth = 2;
-  context.strokeStyle = "#fff9ec";
-  context.stroke();
+  context.globalAlpha = 1;
+  if (hand !== null) {
+    const angle = ANGLE_ORIGIN + hand * SLICE;
+    context.beginPath();
+    context.moveTo(CENTER + Math.cos(angle) * 54, CENTER + Math.sin(angle) * 54);
+    context.lineTo(CENTER + Math.cos(angle) * 123, CENTER + Math.sin(angle) * 123);
+    context.lineWidth = 2;
+    context.strokeStyle = "#fff9ec";
+    context.stroke();
+  }
 
   context.fillStyle = "#f5f0e8";
   context.font = "600 10px sans-serif";
   context.textAlign = "center";
   context.textBaseline = "middle";
-  for (const [text, x, y] of [["MIDNIGHT", 160, 29], ["6 AM", 298, 160], ["NOON", 160, 291], ["6 PM", 22, 160]]) {
+  for (const [text, x, y] of [["MIDNIGHT", 160, 27], ["6 AM", 298, 160], ["NOON", 160, 294], ["6 PM", 22, 160]]) {
     context.fillText(text, x, y);
   }
+}
+
+function continueReel(panel) {
+  panel.dispatchEvent(new Event("reel:continue", { bubbles: true }));
 }
 
 export function rhythmExplorer(months, { demo = false } = {}) {
   const panel = element("div");
   panel.className = "rhythm-panel";
   panel.dataset.sceneInteraction = "";
-  let selectedMonth = demo ? 0 : months.length - 1;
-  let selectedBin = 24;
-  let handPosition = selectedBin;
-  let pointerId = null;
-  let pendingHand = handPosition;
-  let frame = 0;
-
+  panel.dataset.scenePlayback = "";
+  const clock = element("div");
+  clock.className = "rhythm-clock";
   const chart = element("canvas");
-  chart.width = 640;
-  chart.height = 640;
-  chart.tabIndex = 0;
-  chart.setAttribute("role", "slider");
-  chart.setAttribute("aria-label", "Time of day on a 24-hour clock");
-  chart.setAttribute("aria-valuemin", "0");
-  chart.setAttribute("aria-valuemax", String(BINS - 1));
+  chart.width = chart.height = CENTER * 4;
+  const face = element("div");
+  face.className = "rhythm-face";
+  face.setAttribute("aria-hidden", "true");
+  const timeValue = element("strong");
+  const faceLabel = element("small");
+  face.append(timeValue, faceLabel);
+  clock.append(chart, face);
 
   const legend = element("ul");
   legend.className = "rhythm-legend";
-  for (const [kind, label] of [
-    ["sleep", "Brighter teal = more time asleep that month"], ["milk", "Milk feeds"], ["solids", "Solids"], ["missing", "No sleep coverage"],
-  ]) {
+  const keys = [
+    ["sleep", "Sleep"], ["milk", "Milk feeds"], ["solids", "Solids"], ["missing", "No sleep coverage"],
+  ].map(([kind, label]) => {
     const item = element("li", label);
     item.dataset.ring = kind;
     legend.append(item);
-  }
+    return item;
+  });
 
-  const controls = element("div");
-  controls.className = "rhythm-controls";
-  const month = element("select");
-  for (const [index, entry] of months.entries()) {
-    const option = element("option", entry.name);
-    option.value = index;
-    month.append(option);
-  }
-  month.value = selectedMonth;
-  const monthLabel = element("label", "Month");
-  monthLabel.append(month);
+  const narrative = element("p");
+  narrative.className = "rhythm-narrative";
+  const storyActions = element("div");
+  storyActions.className = "story-actions rhythm-story-actions";
+  const nextStep = button("Continue", advance);
+  const pause = button("Pause", () => {
+    paused = !paused;
+    updateStoryControls();
+    schedule();
+  });
+  const skip = button("Skip to the end", finish);
+  const continueStory = button("Continue story", () => continueReel(panel));
+  const exploreButton = button("Explore Finn’s daily rhythm", explore);
+  const replay = button("Replay", () => {
+    mode = "story";
+    step = 0;
+    paused = false;
+    fadeElapsed = 0;
+    render();
+    (reducedMotion.matches ? nextStep : pause).focus({ preventScroll: true });
+    schedule();
+  });
+  nextStep.className = continueStory.className = "story-primary";
+  storyActions.append(nextStep, pause, skip, continueStory, exploreButton, replay);
 
-  controls.append(monthLabel);
-
-  const timeValue = element("strong");
-  timeValue.className = "rhythm-time";
-  timeValue.setAttribute("aria-hidden", "true");
-  const clock = element("div");
-  clock.className = "rhythm-clock";
-  clock.append(chart, timeValue);
-
+  const exploration = element("div");
+  exploration.className = "rhythm-exploration";
+  const scrubberLabel = element("label");
+  const monthValue = element("strong");
+  const month = element("input");
+  month.type = "range";
+  month.min = "0";
+  month.max = String(months.length - 1);
+  month.setAttribute("aria-label", "Month");
+  scrubberLabel.append(monthValue, month);
   const readout = element("output");
   readout.className = "rhythm-readout";
   readout.setAttribute("aria-live", "polite");
-  panel.append(clock, legend, controls, readout);
-  if (!demo) {
-    const coverage = element("p", "Periods without recordings may include sleep or awake time.");
-    coverage.className = "rhythm-coverage";
-    panel.append(coverage);
+  const coverageDetails = element("details");
+  coverageDetails.className = "rhythm-coverage";
+  const coverageCopy = element("p");
+  coverageDetails.append(element("summary", "How to read the clock"), coverageCopy);
+  const done = button("Done exploring", () => {
+    finish();
+    exploreButton.focus({ preventScroll: true });
+  });
+  done.className = "story-secondary";
+  const exploreActions = element("div");
+  exploreActions.className = "rhythm-explore-actions";
+  exploreActions.append(coverageDetails, done);
+  exploration.append(scrubberLabel, readout, exploreActions);
+  const storyPanel = element("div");
+  storyPanel.className = "rhythm-story";
+  storyPanel.append(narrative, storyActions);
+  const modeSlot = element("div");
+  modeSlot.className = "rhythm-mode-slot";
+  modeSlot.append(storyPanel, exploration);
+
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const firstSleep = Math.max(0, months.findIndex(entry => entry.bins.some(bin => (bin.eligibleMinutes ?? bin.observedDays) > 0)));
+  const firstSolids = months.findIndex(entry => entry.bins.some(bin => bin.solids > 0));
+  const feedMax = {
+    milk: Math.max(1, ...months.flatMap(entry => entry.bins.map(bin => bin.milk))),
+    solids: Math.max(1, ...months.flatMap(entry => entry.bins.map(bin => bin.solids))),
+  };
+  const beats = [
+    { index: firstSleep, lanes: 1, copy: "Finn slept. Brighter cyan means more time asleep." },
+    { index: firstSleep, lanes: 2, copy: "Finn drank. Coral dots show recorded milk feeds." },
+    { index: firstSolids < 0 ? firstSleep : firstSolids, lanes: 3,
+      copy: firstSolids < 0 ? "The lime ring is for solids." : "Finn dined. Lime squares show recorded solids." },
+    ...months.map((entry, index) => ({ index, lanes: 3, copy: "Look how Finn’s days changed." })),
+  ];
+  const last = months.length - 1;
+  const monthDelay = 1450;
+  const fadeDuration = 1700;
+  let mode = "story";
+  let step = 0;
+  let selectedMonth = last;
+  let selectedBin = 24;
+  let hand = selectedBin;
+  let pointerId = null;
+  let pendingHand = hand;
+  let frame = 0;
+  let timer;
+  let active = false;
+  let paused = false;
+  let fadeElapsed = 0;
+  let fadeFrame = 0;
+
+  panel.append(clock, legend, modeSlot);
+
+  function laneOpacity() {
+    return mode === "story" && step < 3 && !reducedMotion.matches ? fadeElapsed / fadeDuration : 1;
   }
 
-  function update() {
-    const bins = months[selectedMonth].bins;
-    const bin = bins[selectedBin];
+  function updateStoryControls() {
+    const story = mode === "story";
+    const ready = laneOpacity() === 1;
+    nextStep.hidden = !story || !(reducedMotion.matches || (step < 3 && ready));
+    pause.hidden = !story || reducedMotion.matches || (step < 3 && ready);
+    pause.textContent = paused ? "Resume" : "Pause";
+  }
+
+  function render() {
+    const exploring = mode === "explore";
+    const story = mode === "story";
+    const end = mode === "end";
+    const beat = story ? beats[step] : { index: exploring ? selectedMonth : last, lanes: 3 };
+    const entry = months[beat.index];
+    panel.dataset.mode = mode;
+    panel.dataset.lanes = beat.lanes;
+    panel.dataset.month = entry.name;
+    exploration.inert = !exploring;
+    storyPanel.inert = exploring;
+    updateStoryControls();
+    skip.hidden = !story;
+    continueStory.hidden = exploreButton.hidden = replay.hidden = !end;
+    keys[1].inert = beat.lanes < 2;
+    keys[2].inert = beat.lanes < 3;
+    narrative.textContent = story ? beat.copy : "Finn’s days in one spin. Want a closer look?";
+    chart.tabIndex = exploring ? 0 : -1;
+    chart.setAttribute("role", exploring ? "slider" : "img");
+    chart.setAttribute("aria-label", exploring ? "Time of day on a 24-hour clock" : entry.name + " daily rhythm");
+    timeValue.textContent = exploring ? timeLabel(selectedBin) : entry.name;
+    faceLabel.textContent = exploring ? entry.name : "24 hours";
+    monthValue.textContent = months[selectedMonth].name;
+    if (exploring) {
+      chart.setAttribute("aria-valuemin", "0");
+      chart.setAttribute("aria-valuemax", String(BINS - 1));
+      month.value = selectedMonth;
+      month.setAttribute("aria-valuetext", entry.name);
+      updateReadout();
+    } else {
+      for (const attribute of ["aria-valuemin", "aria-valuemax", "aria-valuenow", "aria-valuetext"]) chart.removeAttribute(attribute);
+    }
+    drawClock(chart, entry.bins, exploring ? hand : null, beat.lanes, feedMax, laneOpacity());
+  }
+
+  function updateReadout() {
+    const bin = months[selectedMonth].bins[selectedBin];
     const label = timeLabel(selectedBin);
     chart.setAttribute("aria-valuetext", label);
     chart.setAttribute("aria-valuenow", String(selectedBin));
     timeValue.textContent = label;
-    if (demo) {
-      readout.textContent = bin.observedDays
-        ? label + " · Sleep on " + bin.sleepDays + " of " + bin.observedDays + " sample days · " + bin.milk + " milk, " + bin.solids + " solids"
-        : label + " · No sample observations";
-    } else {
-      const sleep = bin.eligibleMinutes
-        ? Math.round(bin.recordedSleepMinutes) + " of " + Math.round(bin.eligibleMinutes) + " min asleep across " + bin.eligibleDays + " days with sleep recordings"
-        : "No sleep coverage";
-      readout.textContent = label + " · " + sleep + " · " + bin.milk + " milk, " + bin.solids + " solids";
-    }
-    drawClock(chart, bins, handPosition);
+    const total = demo ? bin.observedDays : bin.eligibleMinutes;
+    const asleep = demo ? bin.sleepDays : bin.recordedSleepMinutes;
+    const sleep = total ? Math.round(Math.min(asleep / total, 1) * 100) + "% of covered time asleep" : "No sleep coverage";
+    readout.textContent = label + " · " + sleep + " · " + bin.milk + " milk · " + bin.solids + " solids";
+    const detail = total
+      ? (demo ? bin.sleepDays + " of " + bin.observedDays + " sample days asleep."
+        : Math.round(asleep) + " of " + Math.round(total) + " min asleep across " + bin.eligibleDays + " covered days.")
+      : "No sleep recordings cover this slot.";
+    coverageCopy.textContent = detail + " Larger dots and squares mean more feeds recorded in the same 15-minute slot across the month.";
   }
 
-  month.addEventListener("change", () => {
-    selectedMonth = Number(month.value);
-    update();
-  });
+  function stopPlayback() {
+    clearTimeout(timer);
+    cancelAnimationFrame(fadeFrame);
+  }
+  function schedule() {
+    stopPlayback();
+    if (!active || mode !== "story" || paused || reducedMotion.matches) return;
+    if (step >= 3) {
+      timer = setTimeout(advance, monthDelay);
+    } else if (fadeElapsed < fadeDuration) {
+      const beat = beats[step];
+      let start;
+      function fade(now) {
+        start ??= now - fadeElapsed;
+        fadeElapsed = Math.min(fadeDuration, now - start);
+        drawClock(chart, months[beat.index].bins, null, beat.lanes, feedMax, laneOpacity());
+        if (fadeElapsed < fadeDuration) {
+          fadeFrame = requestAnimationFrame(fade);
+        } else {
+          const usedPause = document.activeElement === pause;
+          updateStoryControls();
+          if (usedPause) nextStep.focus({ preventScroll: true });
+        }
+      }
+      fadeFrame = requestAnimationFrame(fade);
+    }
+  }
+  function advance() {
+    const restoreFocus = document.activeElement === nextStep;
+    if (++step >= beats.length) {
+      finish();
+      return;
+    }
+    paused = false;
+    fadeElapsed = 0;
+    render();
+    if (restoreFocus && nextStep.hidden) pause.focus({ preventScroll: true });
+    schedule();
+  }
+  function finish() {
+    stopPlayback();
+    const restoreFocus = storyActions.contains(document.activeElement);
+    mode = "end";
+    render();
+    if (restoreFocus) continueStory.focus({ preventScroll: true });
+  }
+  function explore() {
+    mode = "explore";
+    selectedMonth = last;
+    render();
+    month.focus({ preventScroll: true });
+  }
+  panel.addEventListener("reel:enter", () => { active = true; schedule(); });
+  panel.addEventListener("reel:leave", () => { active = false; stopPlayback(); });
+  reducedMotion.addEventListener("change", () => { render(); schedule(); });
+  month.addEventListener("input", () => { selectedMonth = Number(month.value); render(); });
+
   function clockPoint(event) {
     const rect = chart.getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width - 0.5;
     const y = (event.clientY - rect.top) / rect.height - 0.5;
     return { radius: Math.hypot(x, y), position: ((Math.atan2(y, x) - ANGLE_ORIGIN) / SLICE + BINS) % BINS };
   }
-
   function moveHand(position) {
     pendingHand = position;
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      handPosition = pendingHand;
-      const bin = Math.round(handPosition) % BINS;
-      if (bin === selectedBin) {
-        drawClock(chart, months[selectedMonth].bins, handPosition);
-        return;
+      if (mode !== "explore") return;
+      hand = pendingHand;
+      const bin = Math.round(hand) % BINS;
+      if (selectedBin !== bin) {
+        selectedBin = bin;
+        updateReadout();
       }
-      selectedBin = bin;
-      update();
+      drawClock(chart, months[selectedMonth].bins, hand, 3, feedMax);
     });
   }
 
   chart.addEventListener("pointerdown", event => {
-    if (!event.isPrimary || event.button !== 0) return;
+    if (mode !== "explore" || !event.isPrimary || event.button !== 0) return;
     const { radius, position } = clockPoint(event);
-    if (radius < 0.18 || radius > 0.405) return;
+    if (radius < 0.15 || radius > 0.41) return;
     pointerId = event.pointerId;
     chart.setPointerCapture(pointerId);
     chart.classList.add("sweeping");
@@ -183,22 +370,23 @@ export function rhythmExplorer(months, { demo = false } = {}) {
   chart.addEventListener("pointermove", event => {
     if (event.pointerId !== pointerId) return;
     const { radius, position } = clockPoint(event);
-    if (radius >= 0.1) moveHand(position);
+    if (radius >= .1) moveHand(position);
   });
   chart.addEventListener("lostpointercapture", () => {
     pointerId = null;
     chart.classList.remove("sweeping");
   });
   chart.addEventListener("keydown", event => {
+    if (mode !== "explore") return;
     const moves = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -4, PageUp: 4,
       Home: -BINS, End: BINS };
     if (!Object.hasOwn(moves, event.key)) return;
     event.preventDefault();
     selectedBin = Math.max(0, Math.min(BINS - 1, selectedBin + moves[event.key]));
-    handPosition = selectedBin;
-    update();
+    hand = selectedBin;
+    render();
   });
-  update();
+  render();
   return panel;
 }
 
@@ -215,6 +403,8 @@ export function collectibleCarousel(cards, year) {
 
   const card = element("div");
   card.className = "collectible-card";
+  card.tabIndex = 0;
+  card.setAttribute("role", "button");
   const artwork = element("div");
   artwork.className = "collectible-art";
   artwork.setAttribute("aria-hidden", "true");
@@ -235,7 +425,8 @@ export function collectibleCarousel(cards, year) {
   const controls = element("div");
   controls.className = "collectible-controls";
   const previous = button("Previous card", () => move(-1));
-  const flip = button("Flip card", () => {
+  const flip = button("Flip card", flipCard);
+  function flipCard() {
     const outgoing = takeCurrentCard();
     flipped = !flipped;
     update();
@@ -249,13 +440,30 @@ export function collectibleCarousel(cards, year) {
         { transform: "rotateY(0deg)" },
       ], { duration: 200, delay: 170, fill: "backwards", easing: "ease-out" });
     }
-  });
+  }
   flip.setAttribute("aria-pressed", "false");
   const next = button("Next card", () => move(1));
   controls.append(previous, flip, next);
   previous.disabled = next.disabled = cards.length < 2;
   stack.append(card);
   panel.append(stack, controls, status);
+  card.addEventListener("click", flipCard);
+  card.addEventListener("keydown", event => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    flipCard();
+  });
+  if (cards.length > 1) {
+    horizontalDrag(card, {
+      move: dx => card.style.setProperty("--collectible-drag", dx + "px"),
+      release: dx => {
+        card.style.removeProperty("--collectible-drag");
+        if (!dx) return;
+        move(-Math.sign(dx), dx);
+      },
+    });
+    horizontalWheel(stack, move);
+  }
 
   function takeCurrentCard() {
     stack.querySelector(".collectible-outgoing")?.remove();
@@ -264,6 +472,7 @@ export function collectibleCarousel(cards, year) {
     const outgoing = card.cloneNode(true);
     outgoing.classList.add("collectible-outgoing");
     outgoing.setAttribute("aria-hidden", "true");
+    outgoing.removeAttribute("tabindex");
     stack.append(outgoing);
     return outgoing;
   }
@@ -273,14 +482,14 @@ export function collectibleCarousel(cards, year) {
     animation.onfinish = () => outgoing.remove();
   }
 
-  function move(offset) {
+  function move(offset, dx = 0) {
     const outgoing = takeCurrentCard();
     selected = (selected + offset + cards.length) % cards.length;
     flipped = false;
     update();
     if (outgoing) {
       animateOutgoing(outgoing, [
-        { transform: "translateX(0) rotate(0)", opacity: 1 },
+        { transform: `translateX(${dx}px) rotate(0)`, opacity: 1 },
         { transform: `translateX(${offset * -49}%) rotate(${offset * -13}deg)`, opacity: 0 },
       ], { duration: 320, easing: "ease-in" });
       card.animate([
@@ -295,9 +504,11 @@ export function collectibleCarousel(cards, year) {
     card.dataset.scene = current.art;
     card.classList.toggle("flipped", flipped);
     flip.setAttribute("aria-pressed", String(flipped));
+    card.setAttribute("aria-pressed", String(flipped));
+    card.setAttribute("aria-label", current.title + ", flip card");
     name.textContent = current.title;
     body.textContent = flipped ? current.detail : current.caption;
-    status.textContent = "Card " + (selected + 1) + " of " + cards.length + " · " + current.title + (flipped ? " · " + current.detail : "");
+    status.textContent = "Card " + (selected + 1) + " of " + cards.length;
   }
   update();
   return panel;
@@ -706,7 +917,9 @@ export function nursingRecord(leftPercent, { nursingLeftHours, nursingRightHours
     caption.className = "record-caption";
     const detail = element("span");
     detail.className = "record-hours";
-    detail.hidden = true;
+    detail.textContent = Number.isFinite(time) ? hours.format(time) + " hours" : "";
+    detail.classList.add("pending-hours");
+    detail.setAttribute("aria-hidden", "true");
     caption.append(detail);
     record.append(disc, caption);
     choices.set(label, record);
@@ -714,10 +927,8 @@ export function nursingRecord(leftPercent, { nursingLeftHours, nursingRightHours
       center.textContent = share.toFixed(1) + "%";
       record.setAttribute("aria-label", label + ", " + center.textContent +
         (Number.isFinite(time) ? ", " + hours.format(time) + " hours" : ""));
-      if (Number.isFinite(time)) {
-        detail.textContent = hours.format(time) + " hours";
-        detail.hidden = false;
-      }
+      detail.classList.remove("pending-hours");
+      detail.removeAttribute("aria-hidden");
     };
   });
   return {
@@ -758,13 +969,20 @@ export function foodRanking(foods) {
   panel.dataset.sceneInteraction = "";
   const list = element("ul");
   list.className = "ranking-list";
+  const max = Math.max(1, ...foods.map(([, meals]) => meals));
   const rows = foods.map(([name, meals]) => {
     const row = element("li");
     row.append(element("span", name), element("strong", String(meals)));
-    const bar = element("meter");
-    bar.max = foods[0][1];
-    bar.value = meals;
+    const bar = element("div");
+    bar.className = "food-ranking-bar";
+    bar.setAttribute("role", "meter");
+    bar.setAttribute("aria-valuemin", "0");
+    bar.setAttribute("aria-valuemax", String(max));
+    bar.setAttribute("aria-valuenow", String(meals));
     bar.setAttribute("aria-label", name + " meals");
+    const fill = element("i");
+    fill.style.width = (meals / max * 100) + "%";
+    bar.append(fill);
     row.append(bar);
     return row;
   });
@@ -798,32 +1016,81 @@ function photoFrame(source, alt, className) {
 }
 
 function horizontalDrag(target, { enabled = () => true, move, release }) {
-  let start;
+  let drag;
+  let suppressClick = false;
+  target.addEventListener("click", event => {
+    if (!suppressClick || event.detail === 0) return;
+    suppressClick = false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, { capture: true });
   target.addEventListener("pointerdown", event => {
     if (!enabled() || !event.isPrimary || event.button !== 0) return;
-    start = { x: event.clientX, y: event.clientY };
-    target.setPointerCapture(event.pointerId);
+    suppressClick = false;
+    drag = {
+      id: event.pointerId, x: event.clientX, y: event.clientY,
+      startedAt: event.timeStamp, horizontal: false,
+    };
   });
   target.addEventListener("pointermove", event => {
-    if (!event.isPrimary || !start) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    move(Math.abs(dx) > Math.abs(dy) ? dx : 0);
+    if (drag?.id !== event.pointerId) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.horizontal) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
+      if (Math.abs(dx) <= Math.abs(dy) * 1.25) {
+        drag = null;
+        return;
+      }
+      drag.horizontal = true;
+      target.setPointerCapture(event.pointerId);
+    }
+    move(dx);
   });
-  target.addEventListener("pointercancel", cancel);
-  target.addEventListener("lostpointercapture", cancel);
-  function cancel() {
-    if (!start) return;
-    start = null;
-    release(0);
+  for (const type of ["pointercancel", "lostpointercapture", "pointerleave"]) {
+    target.addEventListener(type, event => {
+      if (type === "lostpointercapture" && event.target !== target) return;
+      if (event.pointerId !== drag?.id || (type === "pointerleave" && drag.horizontal)) return;
+      const { horizontal } = drag;
+      drag = null;
+      if (horizontal) release(0);
+    });
   }
   target.addEventListener("pointerup", event => {
-    if (!event.isPrimary || !start) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    start = null;
-    release(Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.25 ? dx : 0);
+    if (event.pointerId !== drag?.id) return;
+    const { horizontal, x, startedAt } = drag;
+    drag = null;
+    if (!horizontal) return;
+    suppressClick = true;
+    const dx = event.clientX - x;
+    const speed = Math.abs(dx) / Math.max(1, event.timeStamp - startedAt);
+    const committed = Math.abs(dx) >= 42 || (Math.abs(dx) >= 22 && speed >= .45);
+    release(committed ? dx : 0);
   });
+}
+
+function horizontalWheel(target, change) {
+  let distance = 0;
+  let lastEvent = -Infinity;
+  let handled = false;
+  target.addEventListener("wheel", event => {
+    const shifted = event.shiftKey && !event.deltaX;
+    const dx = shifted ? event.deltaY : event.deltaX;
+    if (!dx || (!shifted && Math.abs(dx) <= Math.abs(event.deltaY)) || event.ctrlKey) return;
+    event.preventDefault();
+    if (event.timeStamp - lastEvent > 160) {
+      distance = 0;
+      handled = false;
+    }
+    lastEvent = event.timeStamp;
+    if (handled) return;
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? target.clientWidth : 1;
+    distance += dx * unit;
+    if (Math.abs(distance) >= 32) {
+      handled = true;
+      change(Math.sign(distance));
+    }
+  }, { passive: false });
 }
 
 export function polaroidSpread(photos, label) {
@@ -871,6 +1138,7 @@ export function polaroidSpread(photos, label) {
         if (dx) selectPhoto(-Math.sign(dx));
       },
     });
+    horizontalWheel(surface, selectPhoto);
     panel.addEventListener("keydown", event => {
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
       event.preventDefault();
@@ -912,20 +1180,45 @@ export function foodReactionGame(rounds) {
   const panel = element("div");
   panel.className = "food-reaction";
   panel.dataset.sceneInteraction = "";
-  const card = element("p");
-  card.className = "reaction-card";
   const progress = element("p");
   progress.className = "reaction-progress";
-  const feedback = element("p");
+  const stack = element("div");
+  stack.className = "reaction-stack";
+  const card = element("div");
+  card.className = "reaction-card";
+  const artwork = element("div");
+  artwork.className = "reaction-art";
+  artwork.setAttribute("aria-hidden", "true");
+  const title = element("p");
+  title.className = "reaction-name";
+  const stamp = element("span");
+  stamp.className = "reaction-stamp";
+  stamp.setAttribute("aria-hidden", "true");
+  card.append(artwork, title, stamp);
+  const feedback = element("div");
   feedback.className = "reaction-feedback";
   feedback.setAttribute("role", "status");
+  stack.append(card, feedback);
+
+  function choiceButton(label, symbol, isLoved) {
+    const control = button("", () => guess(isLoved));
+    control.className = "reaction-option";
+    control.dataset.verdict = isLoved ? "loved" : "meh";
+    const mark = element("span", symbol);
+    mark.setAttribute("aria-hidden", "true");
+    const hint = element("span", isLoved ? "Swipe right" : "Swipe left");
+    hint.className = "reaction-direction";
+    control.setAttribute("aria-label", label);
+    control.append(mark, element("span", label), hint);
+    return control;
+  }
   const options = element("div");
-  options.className = "collectible-controls";
-  const meh = button("← Meh", () => guess(false));
-  const loved = button("Loved →", () => guess(true));
-  const advance = button("Next food", next);
+  options.className = "reaction-options";
+  const meh = choiceButton("Meh", "×", false);
+  const loved = choiceButton("Loved", "♥", true);
   options.append(meh, loved);
-  panel.append(progress, card, options, feedback, advance);
+  const advance = button("Next food", next);
+  panel.append(progress, stack, options, advance);
   let index = 0;
   let scored = 0;
   let answered = false;
@@ -935,38 +1228,60 @@ export function foodReactionGame(rounds) {
   function clearDrag() {
     card.style.removeProperty("--reaction-drag");
     card.style.removeProperty("--reaction-angle");
+    stamp.style.removeProperty("--stamp-opacity");
     delete card.dataset.dragging;
   }
 
   function render() {
     toss?.cancel();
+    delete panel.dataset.finished;
+    delete stack.dataset.revealed;
     const round = rounds[index];
     progress.textContent = "Food " + (index + 1) + " of " + rounds.length;
-    card.textContent = round.label;
-    feedback.textContent = "";
+    title.textContent = round.name;
+    artwork.dataset.illustrated = String(round.artwork >= 0);
+    artwork.textContent = round.artwork >= 0 ? "" : round.icon;
+    if (round.artwork >= 0) {
+      artwork.style.backgroundPosition = (round.artwork % 3 * 50) + "% " + (Math.floor(round.artwork / 3) * 50) + "%";
+    }
+    feedback.replaceChildren();
     meh.disabled = loved.disabled = answered = false;
     advance.hidden = true;
   }
+
   function guess(choice, dx = 0) {
     if (answered) return;
     const round = rounds[index];
     const correct = choice === round.loved;
     if (correct) scored++;
     answered = meh.disabled = loved.disabled = true;
-    feedback.textContent = (correct ? "You got it. " : "") + (round.loved ? "Finn loved it." : "Finn thought it was meh.");
-    advance.hidden = false;
-    advance.textContent = index === rounds.length - 1 ? "See your score" : "Next food";
-    if (!reducedMotion.matches) {
-      const direction = choice ? 1 : -1;
-      toss = card.animate([
-        { transform: `translateX(${dx}px) rotate(${dx / 14}deg)`, opacity: 1 },
-        { transform: `translateX(${direction * (panel.offsetWidth + Math.abs(dx))}px) rotate(${direction * 24}deg)`, opacity: 0 },
-      ], { duration: 260, easing: "ease-out", fill: "forwards" });
+
+    function showVerdict() {
+      stack.dataset.revealed = "";
+      const heading = element("strong", correct
+        ? round.loved ? "It’s a match!" : "You know his type"
+        : "Plot twist");
+      heading.dataset.verdict = round.loved ? "loved" : "meh";
+      feedback.append(heading, element("p", "Finn’s verdict on " + round.name.toLowerCase() + (round.loved ? " was loved." : " was meh.")));
+      advance.hidden = false;
+      advance.textContent = index === rounds.length - 1 ? "See your score" : "Next food";
+      advance.focus({ preventScroll: true });
     }
-    advance.focus({ preventScroll: true });
+
+    if (reducedMotion.matches) {
+      showVerdict();
+      return;
+    }
+    const direction = choice ? 1 : -1;
+    toss = card.animate([
+      { transform: `translateX(${dx}px) rotate(${dx / 14}deg)`, opacity: 1 },
+      { transform: `translateX(${direction * (panel.offsetWidth + Math.abs(dx))}px) rotate(${direction * 24}deg)`, opacity: 0 },
+    ], { duration: 260, easing: "ease-out", fill: "forwards" });
+    toss.finished.then(showVerdict, () => {});
   }
+
   function next() {
-    if (advance.textContent === "Play again") {
+    if (panel.hasAttribute("data-finished")) {
       index = scored = 0;
       render();
       meh.focus({ preventScroll: true });
@@ -976,18 +1291,23 @@ export function foodReactionGame(rounds) {
       meh.focus({ preventScroll: true });
     } else {
       toss?.cancel();
+      panel.dataset.finished = "";
       progress.textContent = "All foods guessed";
-      card.textContent = scored + " / " + rounds.length + " correct";
-      feedback.textContent = "";
+      feedback.replaceChildren(element("strong", Math.round(100 * scored / rounds.length) + "%"),
+        element("p", "Taste compatibility"));
       advance.textContent = "Play again";
     }
   }
+
   horizontalDrag(card, {
     enabled: () => !answered,
     move: dx => {
       card.dataset.dragging = "";
       card.style.setProperty("--reaction-drag", dx + "px");
       card.style.setProperty("--reaction-angle", dx / 14 + "deg");
+      stamp.style.setProperty("--stamp-opacity", Math.min(1, Math.abs(dx) / 58));
+      stamp.dataset.verdict = dx > 0 ? "loved" : "meh";
+      stamp.textContent = dx > 0 ? "Loved" : "Meh";
     },
     release: dx => {
       clearDrag();
@@ -1032,37 +1352,77 @@ export function familyPhotoTiles(appearances, photos) {
   return list;
 }
 
-export function gardenFoodSummary(categories) {
-  const list = element("dl");
-  list.className = "garden-foods";
-  const format = new Intl.NumberFormat("en-US");
-  for (const [label, count, rankedItems] of categories) {
-    const category = element("div");
-    const heading = element("dt", label);
-    if (Number.isFinite(count)) {
-      const total = element("span", format.format(count) + " tried");
-      total.className = "garden-count";
-      heading.append(total);
+export function flavorUniverse(groups) {
+  const panel = element("div");
+  panel.className = "flavor-universe";
+  panel.dataset.sceneInteraction = "";
+  const sky = element("div");
+  sky.className = "flavor-sky";
+  const orbit = element("div");
+  orbit.className = "flavor-orbit";
+  const center = element("span");
+  center.className = "flavor-center";
+  center.setAttribute("aria-hidden", "true");
+  sky.append(center, orbit);
+
+  const filters = element("div");
+  filters.className = "flavor-filters";
+  filters.setAttribute("role", "group");
+  filters.setAttribute("aria-label", "Food categories");
+  const detail = element("div");
+  detail.className = "flavor-detail";
+  detail.setAttribute("aria-live", "polite");
+  const portions = groups.map(group => {
+    const portion = element("div");
+    portion.className = "flavor-detail-page";
+    if (Number.isFinite(group.meals)) {
+      const frequency = element("p", group.meals + (group.meals === 1 ? " meal" : " meals"));
+      frequency.className = "flavor-frequency";
+      portion.append(frequency);
     }
-    category.append(heading);
-    if (rankedItems?.length) {
-      const details = element("dd");
-      const cloud = element("ul");
-      cloud.setAttribute("role", "list");
-      cloud.className = "garden-cloud";
-      const topMeals = Math.max(...rankedItems.map(([, meals]) => meals));
-      for (const [name, meals] of rankedItems) {
-        const item = element("li", name);
-        const countLabel = format.format(meals) + (meals === 1 ? " meal" : " meals");
-        item.title = countLabel;
-        item.setAttribute("aria-label", name + " · " + countLabel);
-        item.style.setProperty("--word-scale", String(0.88 + 0.45 * meals / topMeals));
-        cloud.append(item);
-      }
-      details.append(cloud);
-      category.append(details);
+    if (group.foods.length) {
+      portion.append(element("p", group.foods.join(" · ")));
     }
-    list.append(category);
+    detail.append(portion);
+    return portion;
+  });
+
+  const largest = Math.max(1, ...groups.map(group => group.meals ?? 0));
+  const planets = groups.map((group, index) => {
+    const angle = index * 2 * Math.PI / groups.length;
+    const planet = button("", () => select(index));
+    planet.className = "flavor-planet";
+    const icon = element("span", group.icon);
+    icon.setAttribute("aria-hidden", "true");
+    planet.append(icon);
+    planet.style.setProperty("--planet-color", group.color);
+    if (Number.isFinite(group.meals)) {
+      planet.style.setProperty("--planet-scale", Math.max(.43, Math.sqrt(group.meals / largest)));
+    }
+    planet.style.left = (50 + Math.sin(angle) * 36) + "%";
+    planet.style.top = (50 - Math.cos(angle) * 36) + "%";
+    planet.title = group.label;
+    planet.setAttribute("aria-label", "Explore " + group.label.toLowerCase());
+    orbit.append(planet);
+    return planet;
+  });
+  const chips = groups.map(({ label, color }, index) => {
+    const chip = button(label, () => select(index));
+    chip.style.setProperty("--planet-color", color);
+    filters.append(chip);
+    return chip;
+  });
+  panel.append(sky, filters, detail);
+
+  function select(index) {
+    planets.forEach((planet, i) => planet.setAttribute("aria-pressed", String(i === index)));
+    chips.forEach((chip, i) => chip.setAttribute("aria-pressed", String(i === index)));
+    portions.forEach((portion, i) => {
+      portion.dataset.selected = String(i === index);
+      portion.setAttribute("aria-hidden", String(i !== index));
+    });
   }
-  return list;
+
+  select(0);
+  return panel;
 }

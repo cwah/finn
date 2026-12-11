@@ -5,12 +5,24 @@ function element(tag, className, text) {
   return result;
 }
 
-function makeQuiz({ answers, correct, alsoCorrect = [], explanation, visual }) {
+function makeQuiz({ answers, correct, alsoCorrect = [], explanation, visual, stableFeedback = false }) {
   const quiz = element("div", "scene-quiz");
   quiz.dataset.sceneInteraction = "";
   const choices = element("div", "quiz-answers");
   const result = element("p", "quiz-feedback");
   result.setAttribute("role", "status");
+  const success = "That’s right." + (explanation ? " " + explanation : "");
+  const correction = "Answer: " + correct + "." + (explanation ? " " + explanation : "");
+  let feedback = result;
+  if (stableFeedback) {
+    feedback = element("div", "quiz-feedback-slot");
+    for (const text of [success, correction]) {
+      const spacer = element("p", "quiz-feedback feedback-spacer", text);
+      spacer.setAttribute("aria-hidden", "true");
+      feedback.append(spacer);
+    }
+    feedback.append(result);
+  }
   if (visual?.node && !visual.afterAnswers) quiz.append(visual.node);
   const accepted = new Set([correct, ...alsoCorrect]);
 
@@ -26,13 +38,15 @@ function makeQuiz({ answers, correct, alsoCorrect = [], explanation, visual }) {
         choice.classList.toggle("correct-answer", accepted.has(choice.dataset.answer));
         choice.setAttribute("aria-disabled", "true");
       }
-      result.textContent = (accepted.has(option) ? "That’s right. " : "Answer: " + correct + ". ") + (explanation ?? "");
-      visual?.reveal();
+      const message = accepted.has(option) ? success : correction;
+      const reveal = visual?.reveal();
+      if (visual?.delayFeedback) Promise.resolve(reveal).then(() => { result.textContent = message; });
+      else result.textContent = message;
     });
     answer.dataset.answer = option;
     choices.append(answer);
   }
-  quiz.append(choices, result);
+  quiz.append(choices, feedback);
   if (visual?.node && visual.afterAnswers) quiz.append(visual.node);
   return quiz;
 }
@@ -144,6 +158,7 @@ export function mountReel(chapters) {
 
   function select(index) {
     if (index === active) return;
+    sections[active]?.querySelector("[data-scene-playback]")?.dispatchEvent(new Event("reel:leave"));
     sections[active]?.querySelector("video")?.pause();
     active = index;
     visited.add(index);
@@ -154,6 +169,7 @@ export function mountReel(chapters) {
     previous.disabled = index === 0;
     next.textContent = index === 0 ? "Start reel ↓" : index === scenes.length - 1 ? "Replay ↺" : "Next scene ↓";
     sections.forEach((section, position) => section.classList.toggle("active", position === index));
+    sections[index].querySelector("[data-scene-playback]")?.dispatchEvent(new Event("reel:enter"));
     for (const row of links) {
       row.forEach((button, position) => {
         const total = chapters[position].scenes.length;
@@ -186,6 +202,9 @@ export function mountReel(chapters) {
 
   previous.addEventListener("click", () => goTo(active - 1));
   next.addEventListener("click", () => goTo(active === scenes.length - 1 ? 0 : active + 1));
+  track.addEventListener("reel:continue", event => {
+    if (sections[active]?.contains(event.target)) goTo(active + 1);
+  });
   chapterToggle.addEventListener("click", () => dialog.showModal());
 
   document.addEventListener("keydown", event => {
@@ -207,7 +226,8 @@ export function mountReel(chapters) {
   track.addEventListener("touchcancel", () => { startTouch = null; }, { passive: true });
   track.addEventListener("touchend", event => {
     if (!startTouch) return;
-    const end = event.changedTouches[0];
+    const end = Array.from(event.changedTouches).find(touch => touch.identifier === startTouch.identifier);
+    if (!end) return;
     const x = end.clientX - startTouch.clientX;
     const y = end.clientY - startTouch.clientY;
     startTouch = null;

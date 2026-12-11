@@ -1,7 +1,7 @@
 import { mountReel } from "/shared/reel-player.js";
 import {
   rhythmExplorer, collectibleCarousel, milestoneTimeline, artworkGallery, yearReceipt, nursingRecord,
-  metricSwitcher, foodRanking, gardenFoodSummary, napFlipClock, familyPhotoTiles, statTiles,
+  metricSwitcher, foodRanking, flavorUniverse, napFlipClock, familyPhotoTiles, statTiles,
   pinnedPhotoChoices, polaroidSpread, polaroidPile, foodReactionGame,
 } from "/shared/reel-interactions.js";
 import { flightMap, nighttimeSleepTrend, overnightTrend, photoCountBars } from "/shared/reel-charts.js";
@@ -46,8 +46,10 @@ const parentMedia = photography?.takenByBothParents;
 const parentVideoSeconds = Number.isFinite(parentMedia?.videoRuntimeMinutes) ? parentMedia.videoRuntimeMinutes * 60 : null;
 const shownVideoSeconds = videoSeconds ?? parentVideoSeconds;
 const parentVideoOnly = !Number.isFinite(videoSeconds) && Number.isFinite(parentVideoSeconds);
-const appearances = [["Mom", "mom"], ["Dad", "dad"], ["Babka", "babka"]].map(([name, role]) => {
-  const counts = photography?.appearsWithFinn?.[photography.appearanceRoles?.[role] ?? role];
+const appearances = [["Mom", "mom", "me"], ["Dad", "dad", "adam"], ["Babka", "babka", "babka"]].map(([name, role, scannerRole]) => {
+  const people = photography?.appearsWithFinn;
+  const legacyCounts = people?.[photography?.appearanceRoles?.[role] ?? role] ?? people?.[scannerRole];
+  const counts = role === "babka" ? photography?.appearsWithBabka ?? legacyCounts : legacyCounts;
   const breakdown = [
     Number.isFinite(counts?.photos) && format(counts.photos) + " photos",
     Number.isFinite(counts?.videos) && format(counts.videos) + " videos",
@@ -61,10 +63,11 @@ const source = sample ? "Test data" : "";
 
 const { food, sleep, care } = snapshot ?? {};
 const firstFood = food?.first?.split(" · ")[0];
+const firstFoodDate = food?.first?.split(" · ")[1];
 const foodGuesses = ["Pumpkin", "Yogurt", "Carrot", "Banana"]
   .filter(name => name.toLowerCase() !== firstFood?.toLowerCase()).slice(0, 3);
 const longestNighttime = sleep?.longestNighttime;
-const longest = (longestNighttime ?? (sample ? sleep?.longest : null))?.split(" on ")[0];
+const [longest, longestNightDate] = (longestNighttime ?? (sample ? sleep?.longest : null) ?? "").split(" on ");
 const sleepGuesses = ["9h 40m", "11h 30m", "15h 5m", "17h 20m"].filter(value => value !== longest).slice(0, 3);
 const napMinutes = sleep?.longestNap?.minutes;
 const napDate = sleep?.longestNap?.date;
@@ -76,18 +79,45 @@ const foodIcons = {
   tofu: "🫘", turkey: "🦃", basil: "🌿", celery: "🥬", garlic: "🧄", lemon: "🍋", onion: "🧅", sardine: "🐟",
   shrimp: "🦐", tomato: "🍅", "peanut butter": "🥜", "almond butter": "🌰", wheat: "🌾", salmon: "🐟", soybean: "🫘",
   bison: "🦬", sorghum: "🌾", apple: "🍎", coconut: "🥥", mango: "🥭", "butternut squash": "🎃",
-  ginger: "🫚", cinnamon: "🌿",
+  ginger: "🫚", cinnamon: "🌿", blueberry: "🫐", broccoli: "🥦", strawberry: "🍓", avocado: "🥑",
+  corn: "🌽", mushroom: "🍄", peach: "🍑", orange: "🍊", grapes: "🍇", peanut: "🥜",
+  almond: "🌰", cashew: "🌰", hazelnut: "🌰", oats: "🌾", quinoa: "🌾", "sweet potato": "🍠",
 };
 const foodLabel = name => (foodIcons[name.toLowerCase()] ?? "🍽️") + " " + name[0].toUpperCase() + name.slice(1);
 const lovedFoods = new Set(food?.loved ?? []);
 const mehFoods = new Set(food?.meh ?? []);
+const reactionArt = ["banana", "bread", "cucumber", "egg", "nori", "pumpkin", "sesame", "tofu", "turkey"];
 const reactionRounds = [...new Set([...lovedFoods, ...mehFoods])]
   .filter(name => lovedFoods.has(name) !== mehFoods.has(name))
   .sort((a, b) => a.localeCompare(b))
-  .map(name => ({ label: foodLabel(name), loved: lovedFoods.has(name) }));
-const gardenCategories = [
-  ["fruit", "🍎 Fruits"], ["vegetables", "🥕 Vegetables"], ["herbsAndSpices", "🌿 Herbs & spices"],
-];
+  .map(name => {
+    const [icon, ...words] = foodLabel(name).split(" ");
+    return { name: words.join(" "), icon, artwork: reactionArt.indexOf(name.toLowerCase()), loved: lovedFoods.has(name) };
+  });
+const knownFoods = new Set([
+  firstFood, ...(food?.adventureFoods ?? []), ...(food?.mostNamedFoodsMeal?.foods ?? []),
+  ...lovedFoods, ...mehFoods, ...(food?.topFoods ?? []).map(([name]) => name),
+].filter(Boolean).map(name => name.trim().toLowerCase()));
+const flavorCategories = [
+  ["fruit", "Fruit", "🍐", "#ff968b", ["pear", "banana", "mango", "apple", "blueberry"]],
+  ["vegetables", "Vegetables", "🥕", "#d0f477", ["carrot", "pumpkin", "peas", "beet", "sweet potato"]],
+  ["grains", "Grains", "🌾", "#e9b875", ["bread", "rice", "sorghum", "oats", "quinoa"]],
+  ["protein", "Protein", "🥚", "#a7a1fa", ["chicken", "bison", "tofu", "egg", "turkey", "black bean"]],
+  ["seafood", "Seafood", "🐟", "#c5ffff", ["sardine", "shrimp", "salmon"]],
+  ["nutsAndSeeds", "Nuts & seeds", "🥜", "#e8a8d7", ["sesame", "almond", "peanut butter", "hazelnut", "cashew", "chia seed"]],
+  ["herbsAndSpices", "Herbs & spices", "🌿", "#e98e60", ["basil", "ginger", "allspice", "cinnamon"]],
+].map(([key, label, icon, color, candidates]) => {
+  const aggregate = food?.flavorCategories?.[key];
+  return {
+    label,
+    icon,
+    color,
+    meals: aggregate?.meals,
+    foods: (aggregate?.foods ?? food?.categoryTopFoods?.[key])?.slice(0, 8).map(([name]) => name)
+      ?? candidates.filter(name => knownFoods.has(name)),
+  };
+}).filter(group => group.foods.length || Number.isFinite(group.meals))
+  .map(group => ({ ...group, foods: group.foods.map(foodLabel) }));
 const nursingTotal = care?.nursingLeftHours + care?.nursingRightHours;
 const nursingLeft = care?.nursingLeftPercent ?? (nursingTotal > 0 ? Math.round(1000 * care.nursingLeftHours / nursingTotal) / 10 : null);
 const nursingAnswers = ["Side Left", "Side Right"];
@@ -244,7 +274,7 @@ function addChapter(title, accent, art, backdrop, scenes) {
 addChapter("Hello, world", "coral", "hello", "intro", [
   {
     id: "hello", kind: "cover", art: "hello", artworkText: "2026",
-    heading: "Small human,|big year.", label: demo ? "Interactive demo" : "Finn Unwrapped",
+    heading: "Small human,|big year.", label: demo ? "" : "Finn Unwrapped",
   },
   {
     id: "birth", kind: "birth-scene", confetti: true,
@@ -280,7 +310,7 @@ addChapter("Everybody loves Finn", "coral", "star", "rose", [
     id: "photo-company", kind: "plate-scene photo-breakdown", heading: "In the|frame.",
     label: "The supporting cast",
     copy: hasAppearanceCounts
-      ? "Photos and videos with Finn. A group shot can count for more than one person."
+      ? "Photos and videos with Finn."
       : "Counts are pending review of who appears with Finn in each photo or video.",
     interaction: () => familyPhotoTiles(appearances, castPhotos),
   },
@@ -293,6 +323,7 @@ addChapter("Everybody loves Finn", "coral", "star", "rose", [
       answers: photographerNames,
       correct: photoQuizWinner,
       visual: { ...photoCountBars(photographerCounts), choices: pinnedPhotoChoices(photographerNames, photography?.quizPhotos) },
+      stableFeedback: true,
     } : undefined,
     interaction: photoQuizWinner ? undefined : () => statTiles(photographerCounts.map(([name, count]) => [
       "Taken by " + name, mediaCount(count),
@@ -312,6 +343,8 @@ addChapter("Everybody loves Finn", "coral", "star", "rose", [
         : "Total runtime awaits a review of the videos featuring Finn.",
     interaction: !Number.isFinite(shownVideoSeconds) && Number.isFinite(photography?.videoRuntimeSeconds)
       ? () => statTiles([["Exported video runtime", runtime(photography.videoRuntimeSeconds)]]) : undefined,
+    footnote: Math.abs(shownVideoSeconds / 60 - 238) <= 15
+      ? "About as long as Gone with the Wind (1939), just under four hours with its roadshow music and intermission." : undefined,
   },
   !demo && photography?.daycarePhotos > 0 && {
     id: "daycare-photos", kind: "stamp-stat", heading: "The daycare|camera roll.",
@@ -346,28 +379,20 @@ addChapter("A taste of everything", "lime", "food", "green", [
     quiz: {
       answers: [firstFood, ...foodGuesses].sort(answerOrder.compare).map(foodLabel),
       correct: foodLabel(firstFood),
-      explanation: (sample ? "First in the sample: " : "First recorded: ") + food.first + ".",
+      explanation: firstFoodDate ? "First recorded " + firstFoodDate + "." : undefined,
+      stableFeedback: true,
     },
   },
-  food?.topFoods?.length && {
-    id: "food", kind: "editorial-ranking",
-    heading: "On repeat.", copy: "Foods that appeared in the most meals.",
-    interaction: () => foodRanking(food.topFoods.map(([name, meals]) => [foodLabel(name), meals])),
+  Number.isFinite(food?.namedLabels) && {
+    id: "food-passport", kind: "comparison-scene",
+    heading: firstFood?.toLowerCase() === "banana" ? "Finn didn’t stop|at banana." : "A taste of|everything.",
+    label: sample ? source : "Finn Dining",
+    value: format(food.namedLabels), copy: "different foods Finn tried",
   },
-  !demo && food?.namedLabels != null && {
-    id: "food-passport", kind: "stamp-stat",
-    heading: "A taste of|everything.", value: format(food.namedLabels), copy: "different foods recorded",
-  },
-  food?.categories && {
-    id: "food-garden", kind: "tile-scene", heading: "Finn|dining.",
-    copy: "Fruits, vegetables, herbs, and spices Finn tried." +
-      (food.categoryTopFoods ? " Bigger names appeared in more meals." : ""),
-    interaction: () => gardenFoodSummary(gardenCategories
-      .filter(([category]) => Number.isFinite(food.categories[category]))
-      .map(([category, label]) => [
-        label, food.categories[category],
-        food.categoryTopFoods?.[category]?.slice(0, 8),
-      ])),
+  flavorCategories.length > 0 && {
+    id: "food-garden", kind: "interactive-scene", heading: "A whole universe|of flavor.",
+    label: sample ? source : "Finn Dining",
+    interaction: () => flavorUniverse(flavorCategories),
   },
   {
     id: "off-the-menu", kind: "photo-scene",
@@ -376,9 +401,14 @@ addChapter("A taste of everything", "lime", "food", "green", [
     interaction: photography?.offMenuPhotos?.length
       ? () => polaroidPile(photography.offMenuPhotos, "Finn at the table") : undefined,
   },
+  food?.topFoods?.length && {
+    id: "food", kind: "editorial-ranking",
+    heading: "On repeat.", copy: "Foods that appeared in the most meals.",
+    interaction: () => foodRanking(food.topFoods.map(([name, meals]) => [foodLabel(name), meals])),
+  },
   reactionRounds.length > 0 && {
-    id: "food-awards", kind: "plate-scene food-info", heading: "Loved or|meh?",
-    copy: "Guess how Finn reacted. Swipe left for Meh or right for Loved.",
+    id: "food-awards", kind: "plate-scene food-info", heading: "Love at|First Bite",
+    copy: "Can you guess Finn's type?",
     interaction: () => foodReactionGame(reactionRounds),
   },
   !demo && food?.mostNamedFoodsMeal && {
@@ -389,13 +419,20 @@ addChapter("A taste of everything", "lime", "food", "green", [
 ]);
 
 addChapter("Around the clock", "periwinkle", "sleep", "midnight", [
+  rhythmMonths?.length && {
+    id: "rhythm", kind: "interactive-scene",
+    heading: "Finn Standard|Time", label: recordedRhythm ? source : "Test data",
+    copy: "How Finn’s daily routine changed throughout the year.",
+    interaction: () => rhythmExplorer(rhythmMonths, { demo: !recordedRhythm }),
+  },
   longest && {
     id: "longest-sleep", kind: "question",
     heading: "Longest|nighttime sleep?", label: sample ? source : "Sleep quiz",
     quiz: {
       answers: [...sleepGuesses, longest].sort(answerOrder.compare),
       correct: longest,
-      explanation: "Longest recorded nighttime stretch: " + (longestNighttime ?? sleep.longest) + ".",
+      explanation: longestNightDate ? "Recorded on " + longestNightDate + "." : undefined,
+      stableFeedback: true,
     },
   },
   napMinutes != null && {
@@ -405,14 +442,8 @@ addChapter("Around the clock", "periwinkle", "sleep", "midnight", [
   },
   sleep?.longestNighttimeByMonth?.length && {
     id: "sleep-steps", kind: "comparison-scene", heading: "Learning|to sleep.",
-    copy: "The monthly median of each night’s longest sleep stretch, from 7 p.m. to 9 a.m.",
+    copy: "Finn’s typical longest stretch of sleep each night, by month.",
     interaction: () => nighttimeSleepTrend(sleep.longestNighttimeByMonth),
-  },
-  rhythmMonths?.length && {
-    id: "rhythm", kind: "interactive-scene",
-    heading: "A day|on repeat.", label: recordedRhythm ? source : "Test data",
-    copy: "Pick a month and sweep the clock hand to see when Finn slept and ate. Brighter teal means more time asleep at that hour across the month.",
-    interaction: () => rhythmExplorer(rhythmMonths, { demo: !recordedRhythm }),
   },
 ]);
 
@@ -420,7 +451,7 @@ addChapter("Made with love", "coral", "care", "burgundy", [
   sleep?.overnightByMonth?.length && {
     id: "overnight", kind: "comparison-scene",
     heading: "The night|shift.",
-    copy: "Milk feeds from midnight to 4:59 a.m., per day with a milk entry.",
+    copy: "Average daily overnight milk feeds",
     interaction: () => overnightTrend(sleep.overnightByMonth),
   },
   Number.isFinite(nursingLeft) && {
@@ -432,6 +463,7 @@ addChapter("Made with love", "coral", "care", "burgundy", [
       alsoCorrect: nursingLeft === 50 ? ["Side Right"] : [],
       explanation: nursingLeft === 50 ? "Both sides had the same amount of nursing time." : undefined,
       visual: nursingRecord(nursingLeft, care),
+      stableFeedback: true,
     },
   },
   Number.isFinite(nursingHours) && {
@@ -464,6 +496,8 @@ addChapter("Made with love", "coral", "care", "burgundy", [
 function fannMessage() {
   const message = document.createElement("div");
   message.className = "fann-message";
+  message.dataset.scenePlayback = "";
+  message.dataset.sceneInteraction = "";
   message.innerHTML = `
     <div class="fann-video-frame">
       <video controls playsinline preload="none" poster="/fann-message.jpg" aria-label="Finn’s exclusive Fann message" data-scene-interaction>
@@ -474,21 +508,39 @@ function fannMessage() {
       <span class="fann-avatar" aria-hidden="true">F</span>
       <div><strong>Finn</strong> <span class="fann-verified" role="img" aria-label="Verified artist">✓</span>
         <span class="fann-artist-label">Exclusive Fann message</span></div>
-      <svg class="fann-heart" viewBox="0 0 32 28" aria-hidden="true" focusable="false">
-        <path d="M16 25C13.5 23.6 2.5 17.5 2.5 10.2 2.5 3.2 11.2.7 16 6.6 20.8.7 29.5 3.2 29.5 10.2 29.5 17.5 18.5 23.6 16 25Z"/>
-      </svg>
+      <button class="fann-heart" type="button" aria-label="Heart Finn’s message" aria-pressed="false">
+        <svg viewBox="0 0 32 28" aria-hidden="true" focusable="false">
+          <path d="M16 25C13.5 23.6 2.5 17.5 2.5 10.2 2.5 3.2 11.2.7 16 6.6 20.8.7 29.5 3.2 29.5 10.2 29.5 17.5 18.5 23.6 16 25Z"/>
+        </svg>
+      </button>
     </div>
     <p class="fann-credit">Translated from fluent baby.<span hidden>Recorded exclusively for Finn Unwrapped 2026.</span></p>
   `;
   const video = message.querySelector("video");
   const credit = message.querySelector(".fann-credit span");
+  const heart = message.querySelector(".fann-heart");
+  let active = false;
+  heart.addEventListener("click", () => {
+    heart.setAttribute("aria-pressed", String(heart.getAttribute("aria-pressed") === "false"));
+  });
   video.src = messageVideo;
+  message.addEventListener("reel:enter", () => {
+    active = true;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || video.ended) return;
+    if (video.currentTime === 0 && !navigator.userActivation?.hasBeenActive) video.muted = true;
+    video.play().catch(error => {
+      if (!active || error.name !== "NotAllowedError" || video.muted) return;
+      video.muted = true;
+      video.play().catch(() => {});
+    });
+  });
+  message.addEventListener("reel:leave", () => { active = false; });
   video.addEventListener("ended", () => { credit.hidden = false; });
   video.addEventListener("play", () => { credit.hidden = true; });
   return message;
 }
 
-addChapter("Look at you now", "periwinkle", "star", "violet", [
+addChapter("Look at Finn now", "periwinkle", "star", "violet", [
   datedItems.length && {
     id: "milestones", kind: "interactive-scene",
     heading: "Little|firsts.", label: datedItems.some(item => item.evidence === "family") ? "Finnbook + family" : "From Finnbook",
@@ -500,7 +552,7 @@ addChapter("Look at you now", "periwinkle", "star", "violet", [
   },
   cards.length && {
     id: "cards", kind: "interactive-scene",
-    heading: "Little|collectibles.", copy: "Flip a card to see the back.",
+    heading: "Little|collectibles.", copy: "Swipe for the next card. Tap a card to flip it.",
     interaction: () => collectibleCarousel(cards, 2026),
   },
   receiptRows.length && {

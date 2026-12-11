@@ -18,7 +18,7 @@ function canvasGraph(width, height, description) {
 
 export function photoCountBars(counts) {
   const chart = create("dl", "photo-count-bars");
-  chart.hidden = true;
+  chart.setAttribute("aria-hidden", "true");
   const totals = counts.map(([, count]) => count);
   const max = Math.max(...totals);
   const firstFinish = Math.min(...totals);
@@ -28,7 +28,8 @@ export function photoCountBars(counts) {
   const bars = counts.map(([label, count]) => {
     const row = create("div", "photo-count-row");
     const name = create("dt", "", label);
-    const value = create("dd", "", number.format(count) + " photos");
+    const value = create("dd", "photo-count-number", number.format(count) + " photos");
+    value.setAttribute("aria-hidden", "true");
     const track = create("div", "photo-count-track");
     track.setAttribute("aria-hidden", "true");
     const bar = create("span", "photo-count-fill");
@@ -36,23 +37,28 @@ export function photoCountBars(counts) {
     track.append(bar);
     row.append(name, value, track);
     chart.append(row);
-    return { bar, count };
+    return { bar, count, value };
   });
-  function reveal() {
-    chart.hidden = false;
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  async function reveal() {
+    chart.classList.add("bars-revealed");
+    chart.removeAttribute("aria-hidden");
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const animations = [];
     for (const { bar, count } of bars) {
-      if (!count) continue;
+      if (!count || reducedMotion) continue;
       const duration = count === firstFinish ? togetherMs : togetherMs + sprintMs;
       const frames = [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }];
       if (count > firstFinish && togetherMs > 0) frames.splice(1, 0, {
         offset: togetherMs / duration,
         transform: "scaleX(" + firstFinish / count + ")",
       });
-      bar.animate(frames, { duration, easing: "linear" });
+      animations.push(bar.animate(frames, { duration, easing: "linear" }).finished);
     }
+    if (animations.length) await Promise.allSettled(animations);
+    chart.classList.add("counts-revealed");
+    for (const { value } of bars) value.removeAttribute("aria-hidden");
   }
-  return { node: chart, afterAnswers: true, reveal };
+  return { node: chart, afterAnswers: true, reveal, delayFeedback: true };
 }
 
 function controls(choices, onChange) {
@@ -157,11 +163,11 @@ const rate = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
 export function overnightTrend(months) {
   return monthlyBars(months, {
-    description: "Monthly overnight milk feeds per day with a milk feeding recorded. Select a month to hear the value.",
+    description: "Monthly overnight milk feeds per day. Select a month to hear the value.",
     metric: month => month.feeds / month.loggedDays,
     detail: month => {
       const feeds = month.feeds === 1 ? " overnight feed across " : " overnight feeds across ";
-      return rate.format(month.feeds / month.loggedDays) + " per day. " + month.feeds + feeds + month.loggedDays + " days with feeding records.";
+      return rate.format(month.feeds / month.loggedDays) + " per day. " + month.feeds + feeds + month.loggedDays + " days.";
     },
     initial: Math.max(0, months.length - 2),
     barColors: { selected: "#ff968b", regular: "#ff968b8c" },
@@ -185,6 +191,7 @@ function monthlyBars(months, {
 }) {
   const panel = create("div", "monthly-trend");
   panel.dataset.sceneInteraction = "";
+  panel.dataset.scenePlayback = "";
   const width = 360, height = 136;
   const { canvas, ctx } = canvasGraph(width, height, description);
   const outcome = create("p", "chart-readout");
@@ -196,6 +203,11 @@ function monthlyBars(months, {
   const baseline = height - 20;
   const plot = { left: 27, right: 350, top: 8 };
   const step = (plot.right - plot.left) / months.length;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  let selected = initial;
+  let progress = 1;
+  let frame = 0;
+  let startedAt;
   months.forEach((row, index) => {
     const prettyMonth = monthName.format(new Date(row.month + "-15T12:00:00Z"));
     const option = create("option", "", prettyMonth);
@@ -203,7 +215,7 @@ function monthlyBars(months, {
     select.append(option);
   });
 
-  function draw(index) {
+  function draw() {
     ctx.clearRect(0, 0, width, height);
     ctx.font = "11px sans-serif";
     ctx.fillStyle = "#d8d2eb";
@@ -219,26 +231,52 @@ function monthlyBars(months, {
     }
     months.forEach((row, i) => {
       const value = metric(row);
-      const h = Math.max(2, value / ceiling * (baseline - plot.top));
+      const h = Math.max(2, value / ceiling * (baseline - plot.top)) * progress;
       const x = plot.left + step * i + step * 0.17;
-      ctx.fillStyle = i === index ? barColors.selected : barColors.regular;
+      ctx.fillStyle = i === selected ? barColors.selected : barColors.regular;
       ctx.fillRect(x, baseline - h, step * 0.66, h);
       if (i % 3 === 0 || i === months.length - 1) {
         ctx.fillStyle = "#d8d2eb";
         ctx.fillText(shortMonth.format(new Date(row.month + "-15T12:00:00Z")), x, height - 4);
       }
     });
+  }
+  function selectMonth(index) {
+    selected = index;
     outcome.textContent = select.options[index].textContent + " · " + detail(months[index]);
     select.value = index;
+    draw();
   }
-  select.addEventListener("change", () => draw(Number(select.value)));
+  function grow(now) {
+    startedAt ??= now;
+    const elapsed = Math.min(1, (now - startedAt) / 850);
+    progress = 1 - (1 - elapsed) ** 3;
+    draw();
+    frame = elapsed < 1 ? requestAnimationFrame(grow) : 0;
+  }
+  function stop() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    progress = 1;
+    draw();
+  }
+  panel.addEventListener("reel:enter", () => {
+    if (reducedMotion.matches) return;
+    startedAt = undefined;
+    progress = 0;
+    draw();
+    frame = requestAnimationFrame(grow);
+  });
+  panel.addEventListener("reel:leave", stop);
+  reducedMotion.addEventListener("change", () => { if (reducedMotion.matches) stop(); });
+  select.addEventListener("change", () => selectMonth(Number(select.value)));
   canvas.addEventListener("click", event => {
     const rect = canvas.getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width * width;
     const index = Math.floor((x - plot.left) / step);
-    if (months[index]) draw(index);
+    if (months[index]) selectMonth(index);
   });
   panel.append(canvas, picker, outcome);
-  draw(initial);
+  selectMonth(initial);
   return panel;
 }
