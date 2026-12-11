@@ -230,6 +230,95 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
   text-shadow: .75px 0 .5px #ff70645c, -.75px 0 .5px #81f3ff52;
 }
 .scene-title span { display: block; }
+
+.fann-reveal {
+  background: #dfff43;
+  color: #171717;
+  align-items: center;
+}
+.fann-reveal::after, .fann-message-scene::after { display: none; }
+.fann-reveal .scene-copy {
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  min-height: max(0px, calc(100cqh - max(74px, 9dvh) - max(100px, calc(86px + env(safe-area-inset-bottom)))));
+  align-items: center;
+}
+.fann-reveal .scene-label, .fann-reveal .scene-title, .fann-reveal .scene-footnote {
+  color: inherit;
+  text-shadow: none;
+}
+.fann-reveal .scene-title {
+  font: 400 clamp(1.35rem, 7cqw, 2.25rem)/1.15 var(--font-display);
+  letter-spacing: normal;
+}
+.fann-reveal .scene-title span:nth-child(2) {
+  margin-block: .04em;
+  font-size: clamp(4.5rem, min(49cqw, 36cqh), 16rem);
+  line-height: 1.04;
+}
+.fann-reveal .scene-footnote { margin: clamp(12px, 5cqh, 42px) 0 0; }
+
+.fann-message-scene {
+  background: #222;
+  color: #fff;
+  align-items: center;
+  padding: 68px 16px max(79px, calc(62px + env(safe-area-inset-bottom)));
+}
+.fann-message-scene .scene-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.fann-message {
+  width: min(100%, max(112px, calc((100cqh - 244px - env(safe-area-inset-bottom)) * .5625)));
+  margin-inline: auto;
+}
+.fann-video-frame {
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #171717;
+}
+.fann-video-frame video { display: block; width: 100%; height: 100%; }
+.fann-video-frame video::cue {
+  color: #fff;
+  background: #171717dc;
+  font-family: var(--font-body);
+  font-weight: 700;
+}
+.fann-artist {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px auto 0;
+  text-align: left;
+  overflow-wrap: normal;
+}
+.fann-avatar, .fann-verified {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+}
+.fann-avatar { width: 32px; height: 32px; background: #f7a8d0; color: #171717; font-weight: 800; }
+.fann-verified { width: 14px; height: 14px; background: #76baff; color: #122c48; font-size: 10px; font-weight: 900; }
+.fann-artist-label { display: block; font-size: .73rem; }
+.fann-heart {
+  flex: none;
+  width: 26px;
+  height: auto;
+  margin-left: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.fann-credit { min-height: 36px; margin: 6px 0 0; font-size: .65rem; line-height: 1.25; }
+.fann-credit span:not([hidden]) { display: block; }
+
 .scene-description { margin: 10px 0 0; line-height: 1.35; font-weight: 600; }
 .stat-value {
   margin: 12px 0 0;

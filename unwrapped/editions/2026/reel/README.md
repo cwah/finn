@@ -4,6 +4,8 @@ Run `python3 unwrapped/editions/2026/reel/serve.py` from the repo root for a loc
 
 Scroll vertically, swipe, use the arrow keys, or use the on-screen controls. The chapter picker groups scenes and records which have been viewed. Append a scene fragment such as `#rhythm` to jump directly to that scene. The data scenes read the optional ignored `../data/snapshot.json`, `../data/rhythm.json`, and `../data/travel/stats.json`.
 
+The localhost reel adds the Top 1% reveal and exclusive message at the end of Look at you now when both `../assets/curated/finn_message_edit.mp4` and `finn_message_edit.vtt` are present in the curated directory. Open `#top-finn-fanns` to watch both scenes. The optional `finn_message_poster.jpg` in that directory shows a frame before playback. The footage, captions, and poster are served only when the preview is bound to localhost.
+
 Open `/?demo=1` for the interactive demo. It uses synthetic fixtures by default. Run with `--show-approved-demo-stats` to load the separately prepared `../data/approved-demo-stats.json` snapshot on an authenticated preview. The separate `--show-approved-demo-rhythm` flag loads only the prepared monthly aggregate file when approved for that destination. The full local snapshot and original rhythm file stay on the localhost-only route.
 
 The Rhythm Explorer has a month selector and a draggable clock hand. The hand moves continuously and the readout uses the nearest quarter-hour bin. Use the arrow keys when the clock has focus. Recorded chapters can also include collectible cards, the nursing record, a milestone timeline, and the year receipt, depending on source coverage.

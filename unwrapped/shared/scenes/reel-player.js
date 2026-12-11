@@ -144,6 +144,7 @@ export function mountReel(chapters) {
 
   function select(index) {
     if (index === active) return;
+    sections[active]?.querySelector("video")?.pause();
     active = index;
     visited.add(index);
     const { chapterIndex } = scenes[index];

@@ -14,9 +14,15 @@ const percent = new Intl.NumberFormat("en-US", { style: "percent" });
 const format = value => Number.isFinite(value) ? number.format(value) : null;
 const demo = new URLSearchParams(location.search).get("demo") === "1";
 const fixtures = demo ? await import("/demo-data.js") : null;
-const responseData = await fetch(demo ? "/demo-stats.json" : "/preview-data.json", { cache: "no-store" })
-  .then(response => response.ok ? response.json() : null)
-  .catch(() => null);
+const messageVideo = "/fann-message.mp4";
+const [responseData, hasFannMessage] = await Promise.all([
+  fetch(demo ? "/demo-stats.json" : "/preview-data.json", { cache: "no-store" })
+    .then(response => response.ok ? response.json() : null)
+    .catch(() => null),
+  fetch(messageVideo, { method: "HEAD", cache: "no-store" })
+    .then(response => response.ok && response.headers.get("Content-Type") === "video/mp4")
+    .catch(() => false),
+]);
 const sample = demo && !responseData?.snapshot;
 const { snapshot, tripit, rhythm, milestones, photography, artwork } = (sample ? fixtures.demoData : responseData) ?? {};
 const dateLabel = iso => new Intl.DateTimeFormat("en-US", {
@@ -455,6 +461,33 @@ addChapter("Made with love", "coral", "care", "burgundy", [
   },
 ]);
 
+function fannMessage() {
+  const message = document.createElement("div");
+  message.className = "fann-message";
+  message.innerHTML = `
+    <div class="fann-video-frame">
+      <video controls playsinline preload="none" poster="/fann-message.jpg" aria-label="Finn’s exclusive Fann message" data-scene-interaction>
+        <track kind="captions" src="/fann-message.vtt" srclang="en" label="English" default>
+      </video>
+    </div>
+    <div class="fann-artist">
+      <span class="fann-avatar" aria-hidden="true">F</span>
+      <div><strong>Finn</strong> <span class="fann-verified" role="img" aria-label="Verified artist">✓</span>
+        <span class="fann-artist-label">Exclusive Fann message</span></div>
+      <svg class="fann-heart" viewBox="0 0 32 28" aria-hidden="true" focusable="false">
+        <path d="M16 25C13.5 23.6 2.5 17.5 2.5 10.2 2.5 3.2 11.2.7 16 6.6 20.8.7 29.5 3.2 29.5 10.2 29.5 17.5 18.5 23.6 16 25Z"/>
+      </svg>
+    </div>
+    <p class="fann-credit">Translated from fluent baby.<span hidden>Recorded exclusively for Finn Unwrapped 2026.</span></p>
+  `;
+  const video = message.querySelector("video");
+  const credit = message.querySelector(".fann-credit span");
+  video.src = messageVideo;
+  video.addEventListener("ended", () => { credit.hidden = false; });
+  video.addEventListener("play", () => { credit.hidden = true; });
+  return message;
+}
+
 addChapter("Look at you now", "periwinkle", "star", "violet", [
   datedItems.length && {
     id: "milestones", kind: "interactive-scene",
@@ -475,6 +508,15 @@ addChapter("Look at you now", "periwinkle", "star", "violet", [
     heading: "The year,|itemized.", accent: "lime",
     interaction: () => yearReceipt(receiptRows, null,
       { shareScene: "receipt", copyReceipt: true }),
+  },
+  hasFannMessage && {
+    id: "top-finn-fanns", kind: "fann-reveal", accent: "lime", art: false,
+    label: "Finn Unwrapped 2026", heading: "You're officially in the|1%|of Finn Fanns.",
+    copy: "That's some serious dedication.", footnote: "And someone wants to thank you.",
+  },
+  hasFannMessage && {
+    id: "fann-message", kind: "fann-message-scene", art: false,
+    heading: "Exclusive Fann message", interaction: fannMessage,
   },
 ]);
 

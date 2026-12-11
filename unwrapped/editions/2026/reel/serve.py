@@ -3,6 +3,7 @@
 import argparse
 from base64 import b64encode
 import json
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -10,6 +11,12 @@ from urllib.parse import urlsplit
 REEL = Path(__file__).resolve().parent
 EDITION = REEL.parent
 THEME = EDITION / "theme"
+CURATED = EDITION / "assets" / "curated"
+MESSAGE_ASSETS = {
+    "/fann-message.mp4": (CURATED / "finn_message_edit.mp4", "video/mp4"),
+    "/fann-message.vtt": (CURATED / "finn_message_edit.vtt", "text/vtt; charset=utf-8"),
+    "/fann-message.jpg": (CURATED / "finn_message_poster.jpg", "image/jpeg"),
+}
 SHARED = EDITION.parents[1] / "shared" / "scenes"
 ASSETS = {
     "/": (REEL / "index.html", "text/html; charset=utf-8"),
@@ -98,7 +105,20 @@ class PreviewHandler(BaseHTTPRequestHandler):
 
     def respond(self, include_body):
         route = urlsplit(self.path).path
-        if route == "/preview-data.json":
+        if route in MESSAGE_ASSETS:
+            required = ("/fann-message.mp4", "/fann-message.vtt")
+            if not self.include_private_data or not all(MESSAGE_ASSETS[key][0].is_file() for key in required):
+                self.send_error(404)
+                return
+            path, content_type = MESSAGE_ASSETS[route]
+            if not path.is_file():
+                self.send_error(404)
+                return
+            if route == "/fann-message.mp4":
+                self.send_video(path, content_type, include_body)
+                return
+            body = path.read_bytes()
+        elif route == "/preview-data.json":
             body = preview_data() if self.include_private_data else b"{}"
             content_type = "application/json"
         elif route == "/demo-stats.json":
@@ -109,17 +129,58 @@ class PreviewHandler(BaseHTTPRequestHandler):
         else:
             self.send_error(404)
             return
-        self.send_response(200)
+        self.send_asset_headers(200, content_type, len(body))
+        self.end_headers()
+        if include_body:
+            self.wfile.write(body)
+
+    def send_asset_headers(self, status, content_type, length):
+        self.send_response(status)
         self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Length", str(length))
         self.send_header("Cache-Control", "no-store")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Robots-Tag", "noindex, nofollow")
         self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'")
+
+    def send_video(self, path, content_type, include_body):
+        size = path.stat().st_size
+        start, end = 0, size - 1
+        requested = self.headers.get("Range")
+        if requested:
+            match = re.fullmatch(r"bytes=([0-9]{0,20})-([0-9]{0,20})", requested)
+            if match:
+                first, last = match.groups()
+                if first:
+                    start = int(first)
+                    if last:
+                        end = min(end, int(last))
+                elif last:
+                    start = max(0, size - int(last))
+                else:
+                    match = None
+            if not match or start > end:
+                self.send_asset_headers(416, content_type, 0)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.end_headers()
+                return
+        remaining = end - start + 1
+        self.send_asset_headers(206 if requested else 200, content_type, remaining)
+        self.send_header("Accept-Ranges", "bytes")
+        if requested:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
         self.end_headers()
         if include_body:
-            self.wfile.write(body)
+            try:
+                with path.open("rb") as video:
+                    video.seek(start)
+                    while remaining and (chunk := video.read(min(remaining, 64 * 1024))):
+                        self.wfile.write(chunk)
+                        remaining -= len(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                # Browsers cancel in-flight ranges when seeking or closing the video.
+                return
 
 
 def main():
