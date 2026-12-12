@@ -373,7 +373,7 @@ addChapter("Little legs, big adventures", "periwinkle", "travel", "blue", [
   tripit && {
     id: "travel", kind: "split-stat", art: "travel",
     heading: "Little legs,|big adventures.", label: sample ? source : "Year in travel",
-    value: format(tripit.completedTrips), copy: "completed trips",
+    value: format(tripit.completedTrips), copy: "completed overnight trips\nby car and plane",
   },
   flightDetails && {
     id: "airtime", aliases: ["flight-miles"], kind: "map-scene", backdrop: "clouds",
@@ -415,7 +415,7 @@ addChapter("A taste of everything", "lime", "food", "green", [
   },
   {
     id: "off-the-menu", kind: "photo-scene",
-    heading: "Off the|menu.",
+    heading: "Off menu.",
     copy: "Whatever’s on someone else’s plate is usually what Finn wants most.",
     interaction: photography?.offMenuPhotos?.length
       ? () => polaroidPile(photography.offMenuPhotos, "Finn at the table") : undefined,
@@ -442,17 +442,23 @@ const sleepEraOrder = new Map([
 ].map((title, index) => [title, index]));
 const sleepEraRank = group => sleepEraOrder.get(group?.title?.toLowerCase()) ?? sleepEraOrder.size;
 const orderedSleepEras = Array.isArray(sleepStyles)
-  ? [...sleepStyles].sort((a, b) => sleepEraRank(a) - sleepEraRank(b)) : sleepStyles;
+  ? sleepStyles.map(group => group?.title?.toLowerCase() === "downward finn" ? {
+    ...group,
+    caption: "Finding his inner zen in his current favorite sleep position.",
+    photos: group.photos?.map(photo => photo && ({
+      ...photo, alt: photo.alt?.replace(/ face down,? butt up/i, ""),
+    })),
+  } : group).sort((a, b) => sleepEraRank(a) - sleepEraRank(b)) : sleepStyles;
 
 addChapter("Around the clock", "periwinkle", "sleep", "midnight", [
   sleepLifeShare !== null && {
     id: "longest-sleep", kind: "interactive-scene dream-scene",
-    heading: "How much of Finn’s life|has he spent asleep?", label: sample ? source : "Dream Dial",
+    heading: "How much has|Finn slept?", label: sample ? source : "Dream Dial",
     interaction: () => dreamDial(sleepLifeShare, estimatedSleepHours, decimal.format(sleepHours / (24 * 7))),
   },
   (sleepLifeShare !== null || sleepStyles?.length) && {
     id: "sleep-eras", aliases: ["signature-sleep-styles"], kind: "interactive-scene sleep-styles-scene", edgeArrows: true,
-    heading: "Finn’s Sleep|Eras",
+    heading: "Finn’s sleep eras",
     interaction: () => signatureSleepStyles(orderedSleepEras),
   },
   rhythmMonths?.length && {
@@ -527,9 +533,10 @@ function fannMessage() {
   message.dataset.sceneInteraction = "";
   message.innerHTML = `
     <div class="fann-video-frame">
-      <video controls playsinline preload="none" poster="/fann-message.jpg" aria-label="Finn’s exclusive Fann message" data-scene-interaction>
+      <video playsinline preload="none" poster="/fann-message.jpg" tabindex="0" aria-label="Finn’s exclusive Fann message. Press Enter to play or pause." data-scene-interaction>
         <track kind="captions" src="/fann-message.vtt" srclang="en" label="English" default>
       </video>
+      <input class="fann-seek" type="range" min="0" max="1" step="0.05" value="0" aria-label="Video playback position" disabled>
     </div>
     <div class="fann-artist">
       <span class="fann-avatar" aria-hidden="true">F</span>
@@ -540,16 +547,49 @@ function fannMessage() {
     <p class="fann-credit">Translated from fluent baby.<span hidden>Recorded exclusively for Finn Unwrapped 2026.</span></p>
   `;
   const video = message.querySelector("video");
+  const captions = video.querySelector("track");
+  captions.addEventListener("load", () => {
+    for (const cue of Array.from(captions.track.cues ?? [])) {
+      cue.snapToLines = false;
+      cue.line = 80;
+      cue.lineAlign = "start";
+    }
+  });
+  const seek = message.querySelector(".fann-seek");
   const credit = message.querySelector(".fann-credit span");
   const heart = message.querySelector(".fann-heart");
   heart.append(heartIcon());
   let active = false;
+  function updateSeek() {
+    if (!Number.isFinite(video.duration) || video.duration <= 0) return;
+    seek.disabled = false;
+    seek.max = video.duration;
+    seek.value = video.currentTime;
+    seek.style.setProperty("--fann-progress", (video.currentTime / video.duration) * 100 + "%");
+  }
+  for (const event of ["loadedmetadata", "durationchange", "timeupdate"]) video.addEventListener(event, updateSeek);
+  seek.addEventListener("input", () => {
+    if (seek.disabled) return;
+    video.currentTime = seek.valueAsNumber;
+    updateSeek();
+  });
+  function toggleVideo() {
+    if (video.paused) video.play().catch(() => {});
+    else video.pause();
+  }
+  video.addEventListener("click", toggleVideo);
+  video.addEventListener("keydown", event => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    toggleVideo();
+  });
   heart.addEventListener("click", () => {
     heart.setAttribute("aria-pressed", String(heart.getAttribute("aria-pressed") === "false"));
   });
   video.src = messageVideo;
   message.addEventListener("reel:enter", () => {
     active = true;
+    video.preload = "metadata";
     if (matchMedia("(prefers-reduced-motion: reduce)").matches || video.ended) return;
     video.play().catch(error => {
       if (!active || error.name !== "NotAllowedError" || video.muted) return;
@@ -684,7 +724,7 @@ function reelSound(paths) {
     midnight: "lullabies", burgundy: "care", violet: "care",
   };
   const musicByScene = {
-    "longest-sleep": "shushing", pumping: "pump-music",
+    pumping: "pump-music",
     "top-finn-fanns": "maybe", "fann-message": "message", finnale: "maybe",
   };
   const preference = "finn-unwrapped-sound";
@@ -771,7 +811,7 @@ function reelSound(paths) {
     playEntryEffect();
     const cue = musicByScene[scene] ?? musicByChapter[chapter];
     soundtrack.select(cue, {
-      cabin, pumping: scene === "pumping",
+      cabin, overlay: scene === "pumping" ? "pumping" : scene === "longest-sleep" ? "shushing" : null,
     });
   };
 }

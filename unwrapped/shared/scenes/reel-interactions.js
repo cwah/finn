@@ -635,7 +635,7 @@ function autoplaySequence(panel, count, label, interval, render, anchor) {
     pause();
     return () => { if (wasPlaying && !reducedMotion.matches) start(); };
   }
-  return { suspend };
+  return { suspend, move: offset => seek(index + offset) };
 }
 
 export function dreamDial(answer, hours, weeks) {
@@ -671,7 +671,7 @@ export function dreamDial(answer, hours, weeks) {
   guessLabel.className = "dream-guess-label";
   guessLabel.hidden = true;
   markers.append(guessLabel);
-  const hint = element("p", "Drag around the dial to guess.");
+  const hint = element("p", "Drag to guess the share of Finn’s life spent asleep.");
   hint.className = "dream-hint";
   const reveal = element("div");
   reveal.className = "dream-reveal";
@@ -797,6 +797,10 @@ export function signatureSleepStyles(collection) {
   }
   const slides = element("div");
   slides.className = "sleep-styles-slides";
+  const viewport = element("div");
+  viewport.className = "sleep-styles-viewport";
+  viewport.dataset.localTouch = "";
+  viewport.append(slides);
   const dialog = element("dialog");
   dialog.className = "artwork-viewer sleep-photo-viewer";
   dialog.setAttribute("aria-label", "Sleep photo");
@@ -825,6 +829,7 @@ export function signatureSleepStyles(collection) {
     const image = element("img");
     image.src = photo.src;
     image.alt = "";
+    image.draggable = false;
     image.decoding = "async";
     if (photo.position) image.style.objectPosition = photo.position;
     tile.append(image);
@@ -859,14 +864,31 @@ export function signatureSleepStyles(collection) {
   mosaic.append(grid, element("figcaption", "Anywhere. Anytime. Any position."));
   const pages = [...photoGroups, mosaic];
   slides.append(...pages);
-  const { suspend } = autoplaySequence(panel, pages.length, "sleep style", 3200, index => {
+  const { suspend, move } = autoplaySequence(panel, pages.length, "sleep style", 3200, index => {
+    slides.style.setProperty("--sleep-slide", index);
     pages.forEach((page, position) => {
       const selected = index === position;
       page.dataset.selected = String(selected);
       page.inert = !selected;
     });
   }, () => slides.querySelector('[data-selected="true"] > div'));
-  panel.append(slides, dialog);
+  let resumeAfterDrag;
+  horizontalDrag(viewport, {
+    move: dx => {
+      resumeAfterDrag ??= suspend();
+      slides.dataset.dragging = "";
+      slides.style.setProperty("--sleep-drag", Math.max(-72, Math.min(72, dx)) + "px");
+    },
+    release: dx => {
+      delete slides.dataset.dragging;
+      slides.style.removeProperty("--sleep-drag");
+      if (dx) move(-Math.sign(dx));
+      else resumeAfterDrag?.();
+      resumeAfterDrag = undefined;
+    },
+  });
+  horizontalWheel(viewport, move);
+  panel.append(viewport, dialog);
   return panel;
 }
 
@@ -970,6 +992,7 @@ export function napFlipClock(total, date) {
 
 export function milestoneTimeline(milestones, formatDate, photos) {
   const panel = element("div");
+  const viewer = mediaViewer("photo");
   panel.className = "milestone-panel";
   const route = element("div");
   route.className = "milestone-route";
@@ -1005,7 +1028,9 @@ export function milestoneTimeline(milestones, formatDate, photos) {
     heading.append(stamp, element("h3", title));
     row.append(heading);
     const image = photos?.[date]?.[title];
-    const photo = photoFrame(image?.src ?? image, image?.alt ?? title, "milestone-photo");
+    const caption = image?.alt ?? title;
+    const photo = photoFrame(image?.src ?? image, caption, "milestone-photo",
+      () => viewer.show(image?.src ?? image, caption, image?.date));
     if (photo) {
       row.classList.add("with-photo");
       if (image.caption) photo.append(element("small", image.caption));
@@ -1031,7 +1056,10 @@ export function milestoneTimeline(milestones, formatDate, photos) {
       marker.classList.toggle("reached", offset <= selected);
       marker.classList.toggle("current", offset === selected);
     });
-    rows.forEach((row, offset) => row.setAttribute("aria-hidden", String(offset !== selected)));
+    rows.forEach((row, offset) => {
+      row.inert = offset !== selected;
+      row.setAttribute("aria-hidden", String(row.inert));
+    });
     status.textContent = "Milestone " + (selected + 1) + " of " + rows.length;
     panel.dispatchEvent(new Event("reel:options", { bubbles: true }));
   }
@@ -1054,8 +1082,36 @@ export function milestoneTimeline(milestones, formatDate, photos) {
     anchor: viewport, atStart: () => selected === 0, atEnd: () => selected === rows.length - 1,
   });
   show(0);
-  panel.append(route, viewport, status);
+  panel.append(route, viewport, status, viewer.dialog);
   return panel;
+}
+
+function mediaViewer(kind, formatDate = value => new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium", timeZone: "UTC",
+}).format(new Date(value))) {
+  const dialog = element("dialog");
+  dialog.className = "artwork-viewer";
+  dialog.setAttribute("aria-label", kind === "photo" ? "Enlarged photo" : "Enlarged artwork");
+  const close = button("Close " + kind, () => dialog.close());
+  close.autofocus = true;
+  const image = element("img");
+  const title = element("h3");
+  const date = element("time");
+  dialog.append(close, image, title, date);
+  dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
+  dialog.addEventListener("close", () => image.removeAttribute("src"));
+  function show(source, label, day, alt = label) {
+    image.src = source;
+    image.alt = alt;
+    title.textContent = label;
+    date.hidden = !day || !Number.isFinite(Date.parse(day));
+    if (!date.hidden) {
+      date.dateTime = day;
+      date.textContent = formatDate(day);
+    }
+    dialog.showModal();
+  }
+  return { dialog, show };
 }
 
 export function artworkGallery(works, formatDate) {
@@ -1072,17 +1128,7 @@ export function artworkGallery(works, formatDate) {
   wall.className = "artwork-wall";
   viewport.append(wall);
 
-  const dialog = element("dialog");
-  dialog.className = "artwork-viewer";
-  dialog.setAttribute("aria-labelledby", "artwork-viewer-title");
-  const close = button("Close artwork", () => dialog.close());
-  close.autofocus = true;
-  const image = element("img");
-  const title = element("h3");
-  title.id = "artwork-viewer-title";
-  const date = element("time");
-  dialog.append(close, image, title, date);
-  dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
+  const viewer = mediaViewer("artwork", formatDate);
 
   const finishes = ["brass", "ebony", "oak", "pearl", "rose"];
   function fitRow(row) {
@@ -1092,17 +1138,7 @@ export function artworkGallery(works, formatDate) {
   }
 
   const frames = works.map((work, index) => {
-    const frame = button("", () => {
-      image.src = work.src;
-      image.alt = work.alt;
-      title.textContent = work.title;
-      date.hidden = !work.createdOn;
-      if (work.createdOn) {
-        date.dateTime = work.createdOn;
-        date.textContent = formatDate(work.createdOn);
-      }
-      dialog.showModal();
-    });
+    const frame = button("", () => viewer.show(work.src, work.title, work.createdOn, work.alt));
     frame.className = "artwork-frame";
     frame.dataset.finish = finishes[index % finishes.length];
     frame.setAttribute("aria-label", work.title);
@@ -1169,7 +1205,7 @@ export function artworkGallery(works, formatDate) {
     event.stopPropagation();
     suppressClick = false;
   }, true);
-  panel.append(hint, viewport, dialog);
+  panel.append(hint, viewport, viewer.dialog);
   return panel;
 }
 
@@ -1337,10 +1373,11 @@ export function statTiles(values) {
   return list;
 }
 
-function photoFrame(source, alt, className) {
+function photoFrame(source, alt, className, open) {
   if (typeof source !== "string" || !/^data:image\/(jpeg|png|webp|avif);base64,/.test(source)) return null;
-  const picture = element("span");
+  const picture = open ? button("", open) : element("span");
   picture.className = "polaroid " + className;
+  if (open) picture.setAttribute("aria-label", "Enlarge photo" + (alt ? ": " + alt : ""));
   const image = element("img");
   image.loading = "lazy";
   image.draggable = false;
@@ -1430,6 +1467,7 @@ function horizontalWheel(target, change) {
 
 export function polaroidSpread(photos, label) {
   const panel = element("div");
+  const viewer = mediaViewer("photo");
   panel.className = "polaroid-spread";
   panel.dataset.sceneInteraction = "";
   panel.setAttribute("role", "group");
@@ -1439,7 +1477,8 @@ export function polaroidSpread(photos, label) {
   const status = element("span");
   status.className = "photo-position";
   status.setAttribute("aria-live", "polite");
-  const frames = photos.map(photo => photoFrame(photo.src, photo.alt, "spread-photo")).filter(Boolean);
+  const frames = photos.map(photo => photoFrame(photo.src, photo.alt, "spread-photo",
+    () => viewer.show(photo.src, photo.alt ?? label, photo.date))).filter(Boolean);
   surface.append(...frames);
   let current = 0;
   function selectPhoto(offset) {
@@ -1449,6 +1488,7 @@ export function polaroidSpread(photos, label) {
       const position = forward <= frames.length / 2 ? forward : forward - frames.length;
       frame.dataset.position = position;
       frame.dataset.side = position < 0 ? "left" : "right";
+      frame.inert = position !== 0;
       frame.setAttribute("aria-hidden", String(position !== 0));
     });
     status.textContent = (current + 1) + " / " + frames.length;
@@ -1473,18 +1513,21 @@ export function polaroidSpread(photos, label) {
     });
     horizontalWheel(surface, selectPhoto);
   }
-  panel.append(surface, controls);
+  panel.append(surface, controls, viewer.dialog);
   if (frames.length) selectPhoto(0);
   return panel;
 }
 
 export function polaroidPile(photos, label) {
+  const panel = element("div");
   const pile = element("div");
+  const viewer = mediaViewer("photo");
   pile.className = "polaroid-pile";
   pile.dataset.sceneInteraction = "";
   pile.setAttribute("role", "group");
   pile.setAttribute("aria-label", label);
   let foreground;
+  let raisedByViewer = false;
   function raise(photo) {
     foreground?.setAttribute("aria-pressed", "false");
     photo.setAttribute("aria-pressed", "true");
@@ -1493,7 +1536,13 @@ export function polaroidPile(photos, label) {
   for (const photo of photos) {
     const frame = photoFrame(photo.src, "", "pile-photo");
     if (!frame) continue;
-    const print = button("", () => raise(print));
+    const print = button("", () => {
+      if (foreground === print && raisedByViewer) viewer.show(photo.src, photo.alt ?? label, photo.date);
+      else {
+        raise(print);
+        raisedByViewer = true;
+      }
+    });
     print.className = "pile-print";
     print.setAttribute("aria-label", photo.alt);
     print.setAttribute("aria-pressed", "false");
@@ -1504,8 +1553,10 @@ export function polaroidPile(photos, label) {
   const prints = [...pile.children];
   if (prints.length > 1) sceneSteps(pile, "photo", direction => {
     raise(prints[(prints.indexOf(foreground) + direction + prints.length) % prints.length]);
+    raisedByViewer = true;
   }, { anchor: pile });
-  return pile;
+  panel.append(pile, viewer.dialog);
+  return panel;
 }
 
 export function foodReactionGame(rounds) {
@@ -1671,7 +1722,9 @@ export function pinnedPhotoChoices(names, photos) {
   return new Map(names.map(name => {
     const choice = element("button");
     choice.className = "answer photo-answer polaroid";
-    const photo = photoFrame(photos?.[name.toLowerCase()], "", "photo-answer-image");
+    const entry = photos?.[name.toLowerCase()];
+    const source = entry?.src ?? entry;
+    const photo = photoFrame(source, "", "photo-answer-image");
     const placeholder = element("span", name[0]);
     placeholder.className = "photo-answer-placeholder";
     placeholder.setAttribute("aria-hidden", "true");
@@ -1681,19 +1734,26 @@ export function pinnedPhotoChoices(names, photos) {
 }
 
 export function familyPhotoTiles(appearances, photos) {
+  const panel = element("div");
+  panel.dataset.sceneInteraction = "";
+  const viewer = mediaViewer("photo");
   const list = statTiles(appearances.map(({ name, breakdown, total }) => [
     "With " + name,
     breakdown.length ? breakdown.join(" · ") : Number.isFinite(total) ? total.toLocaleString("en-US") : "Pending",
   ]));
   appearances.forEach(({ role, name }, index) => {
-    const picture = photoFrame(photos?.[role], "Finn with " + name, "cast-photo");
+    const entry = photos?.[role];
+    const source = entry?.src ?? entry;
+    const label = entry?.alt ?? "Finn with " + name;
+    const picture = photoFrame(source, label, "cast-photo", () => viewer.show(source, label, entry?.date));
     if (!picture) return;
     const row = list.children[index];
     row.classList.add("with-portrait");
     row.firstElementChild.prepend(picture);
   });
   if (list.querySelectorAll(".cast-photo").length === appearances.length) list.classList.add("cast-polaroids");
-  return list;
+  panel.append(list, viewer.dialog);
+  return panel;
 }
 
 export function flavorUniverse(groups, { portrait, cutout } = {}) {

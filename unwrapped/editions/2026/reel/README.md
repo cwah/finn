@@ -13,8 +13,8 @@ Sound starts off. The speaker control remembers the viewer’s choice. Tracks co
 | `opening.mp3` | The Happy Song from the cover through photography |
 | `closing.mp3` | Maybe during the Top 1% reveal and the Finnale |
 | `upside-down.mp3` or `send-me-on-my-way.mp3` | Travel and dining, following the cabin chime. Upside Down takes priority when both files are present. |
-| `shushing.mp3` | Dream dial, on its own |
-| `lullabies.mp3` | Sleep eras, Finn Standard Time, and the rest of the sleep chapter |
+| `shushing.mp3` | Over the lullaby during Dream Dial |
+| `lullabies.mp3` | From Dream Dial through the rest of the sleep chapter |
 | `you-are-the-best-thing.mp3` | From the night shift at 0:02 through the final chapter until the Top 1% reveal, with a break for pumping |
 | `pump-up-the-jam.mp3` | Music override during Milk in the making |
 | `pump-from-27s.mp3` | Pump recording layered over the music override |

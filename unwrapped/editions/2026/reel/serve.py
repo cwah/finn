@@ -30,6 +30,7 @@ SHARED = EDITION.parents[1] / "shared" / "scenes"
 ASSETS = {
     "/theme/food-reactions.webp": (THEME / "food-reactions.webp", "image/webp"),
     "/": (REEL / "index.html", "text/html; charset=utf-8"),
+    "/favicon.ico": (THEME / "finn-unwrapped.ico", "image/x-icon"),
     "/reel.css": (REEL / "reel.css", "text/css; charset=utf-8"),
     "/reel.js": (REEL / "reel.js", "text/javascript; charset=utf-8"),
     "/reel-effects.js": (REEL / "reel-effects.js", "text/javascript; charset=utf-8"),
@@ -47,6 +48,7 @@ ASSETS = {
     "/theme/mom-collectible.webp": (THEME / "mom-collectible.webp", "image/webp"),
     "/theme/breast-pump.webp": (THEME / "breast-pump.webp", "image/webp"),
     "/theme/seal-plush.webp": (THEME / "seal-plush.webp", "image/webp"),
+    "/theme/vintage-road-trip.webp": (THEME / "vintage-road-trip.webp", "image/webp"),
     "/theme/milk-bottle.webp": (THEME / "milk-bottle.webp", "image/webp"),
     "/theme/little-artist.webp": (THEME / "little-artist.webp", "image/webp"),
     "/theme/gallery-oak.webp": (THEME / "gallery-oak.webp", "image/webp"),

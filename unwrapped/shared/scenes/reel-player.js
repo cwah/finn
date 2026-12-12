@@ -450,8 +450,10 @@ export function mountReel(chapters, { onSceneChange } = {}) {
       if (direction < 0 ? options.atStart?.() : options.atEnd?.()) return;
       options.step(direction);
     }
-    else if (direction < 0) goTo(active - 1);
-    else if (active < scenes.length - 1) advance();
+    else if (!keyboard) {
+      if (direction < 0) goTo(active - 1);
+      else if (active < scenes.length - 1) advance();
+    }
     syncNavigation();
   }
   function clearEdgeHover() {

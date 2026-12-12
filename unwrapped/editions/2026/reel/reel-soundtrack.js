@@ -2,15 +2,14 @@ export function createReelSoundtrack(paths, playCabin, playbackBlocked) {
   const available = new Set(Array.isArray(paths) ? paths : []);
   const pathFor = cue => `/reel-audio/${cue}.mp3`;
   const music = new Audio();
-  const pump = new Audio();
-  music.preload = pump.preload = "none";
-  pump.volume = .88;
-  if (available.has(pathFor("pumping"))) pump.src = pathFor("pumping");
+  const overlay = new Audio();
+  music.preload = overlay.preload = "none";
+  overlay.volume = .88;
 
   let enabled = false;
   let wanted;
   let loaded;
-  let pumping = false;
+  let activeOverlay;
   let cabinPending = false;
   let changing = false;
   let carePosition = 0;
@@ -60,13 +59,14 @@ export function createReelSoundtrack(paths, playCabin, playbackBlocked) {
 
   function level() {
     if (loaded === "pump-music") return .46;
-    return ["shushing", "lullabies"].includes(loaded) ? .9 : .74;
+    if (loaded === "lullabies") return activeOverlay === "shushing" && overlay.hasAttribute("src") ? .45 : .9;
+    return .74;
   }
 
   function refreshPlayback() {
     if (!audible() || changing) return;
     play(music);
-    if (pumping) play(pump);
+    play(overlay);
   }
 
   function cancelTransition() {
@@ -97,7 +97,7 @@ export function createReelSoundtrack(paths, playCabin, playbackBlocked) {
         const path = pathFor(loaded);
         if (available.has(path)) {
           music.src = path;
-          music.loop = !["shushing", "pump-music"].includes(loaded);
+          music.loop = loaded !== "pump-music";
           if (loaded === "care") music.currentTime = previous === "pump-music" ? carePosition : 2;
           if (loaded === "maybe" && previous === "message") music.currentTime = finalePosition;
         } else {
@@ -131,7 +131,7 @@ export function createReelSoundtrack(paths, playCabin, playbackBlocked) {
     if (!audible()) {
       cancelTransition();
       music.pause();
-      pump.pause();
+      overlay.pause();
     } else if (!changing) {
       if (loaded !== wanted || cabinPending) transition();
       else {
@@ -145,13 +145,20 @@ export function createReelSoundtrack(paths, playCabin, playbackBlocked) {
     const cueChanged = cue !== wanted;
     wanted = cue;
     if (cueChanged || options.cabin) cabinPending = options.cabin;
-    if (pumping && !options.pumping) {
-      pump.pause();
-      if (pump.hasAttribute("src")) pump.currentTime = 0;
+    const overlayChanged = activeOverlay !== options.overlay;
+    if (overlayChanged) {
+      activeOverlay = options.overlay;
+      overlay.pause();
+      const path = pathFor(activeOverlay);
+      if (available.has(path)) overlay.src = path;
+      else {
+        overlay.removeAttribute("src");
+        overlay.load();
+      }
     }
-    pumping = options.pumping;
     if (!audible()) return;
     if (cueChanged || options.cabin) transition();
+    else if (overlayChanged) refresh();
   }
 
   return {
@@ -161,7 +168,7 @@ export function createReelSoundtrack(paths, playCabin, playbackBlocked) {
     connect(connectMedia) {
       if (gain) return;
       gain = connectMedia(music);
-      if (gain) connectMedia(pump);
+      if (gain) connectMedia(overlay);
     },
     setEnabled(value) {
       enabled = value;
