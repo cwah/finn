@@ -68,6 +68,10 @@ function drawClock(canvas, bins, hand, lanes, feedMax, newestOpacity = 1, sleepD
   const opacity = lane => lane === lanes ? newestOpacity : 1;
   context.setTransform(2, 0, 0, 2, 0, 0);
   context.clearRect(0, 0, CENTER * 2, CENTER * 2);
+  context.save();
+  context.translate(CENTER, CENTER);
+  context.scale(.92, .92);
+  context.translate(-CENTER, -CENTER);
 
   for (const [index, [radius, color]] of [[105, "#322638"], [84, "#52313f"], [65, "#344333"]].slice(0, lanes).entries()) {
     context.globalAlpha = opacity(index + 1);
@@ -126,17 +130,19 @@ function drawClock(canvas, bins, hand, lanes, feedMax, newestOpacity = 1, sleepD
     context.stroke();
   }
 
+  context.restore();
   context.fillStyle = "#f5f0e8";
-  context.font = "600 10px sans-serif";
+  context.font = "750 21px sans-serif";
   context.textAlign = "center";
   context.textBaseline = "middle";
-  for (const [text, x, y] of [["MIDNIGHT", 160, 27], ["6 AM", 298, 160], ["NOON", 160, 294], ["6 PM", 22, 160]]) {
+  for (const [text, x, y] of [
+    ["MIDNIGHT", 160, 26], ["NOON", 160, 294],
+  ]) {
     context.fillText(text, x, y);
   }
-}
-
-function continueReel(panel) {
-  panel.dispatchEvent(new Event("reel:continue", { bubbles: true }));
+  context.font = "750 18px sans-serif";
+  context.fillText("6 AM", 295, 160);
+  context.fillText("6 PM", 25, 160);
 }
 
 export function rhythmExplorer(months, { demo = false } = {}) {
@@ -178,7 +184,6 @@ export function rhythmExplorer(months, { demo = false } = {}) {
     schedule();
   });
   const skip = button("Skip to the end", finish);
-  const continueStory = button("Continue story", () => continueReel(panel));
   const exploreButton = button("Explore Finn’s daily rhythm", explore);
   const replay = button("Replay", () => {
     mode = "story";
@@ -190,8 +195,8 @@ export function rhythmExplorer(months, { demo = false } = {}) {
     (reducedMotion.matches ? nextStep : pause).focus({ preventScroll: true });
     schedule();
   });
-  nextStep.className = continueStory.className = "story-primary";
-  storyActions.append(nextStep, pause, skip, continueStory, exploreButton, replay);
+  nextStep.className = "story-primary";
+  storyActions.append(nextStep, pause, skip, exploreButton, replay);
 
   const exploration = element("div");
   exploration.className = "rhythm-exploration";
@@ -296,7 +301,7 @@ export function rhythmExplorer(months, { demo = false } = {}) {
     storyPanel.inert = exploring;
     updateStoryControls();
     skip.hidden = !story;
-    continueStory.hidden = exploreButton.hidden = replay.hidden = !end;
+    exploreButton.hidden = replay.hidden = !end;
     keys[1].inert = beat.lanes < 2;
     keys[2].inert = beat.lanes < 3;
     narrative.textContent = story ? beat.copy : "Finn’s days in one spin. Want a closer look?";
@@ -382,7 +387,7 @@ export function rhythmExplorer(months, { demo = false } = {}) {
     const restoreFocus = storyActions.contains(document.activeElement);
     mode = "end";
     render();
-    if (restoreFocus) continueStory.focus({ preventScroll: true });
+    if (restoreFocus) exploreButton.focus({ preventScroll: true });
   }
   function explore() {
     mode = "explore";
@@ -1373,8 +1378,12 @@ export function statTiles(values) {
   return list;
 }
 
+function hasPhotoSource(source) {
+  return typeof source === "string" && /^data:image\/(jpeg|png|webp|avif);base64,/.test(source);
+}
+
 function photoFrame(source, alt, className, open) {
-  if (typeof source !== "string" || !/^data:image\/(jpeg|png|webp|avif);base64,/.test(source)) return null;
+  if (!hasPhotoSource(source)) return null;
   const picture = open ? button("", open) : element("span");
   picture.className = "polaroid " + className;
   if (open) picture.setAttribute("aria-label", "Enlarge photo" + (alt ? ": " + alt : ""));
@@ -1477,27 +1486,71 @@ export function polaroidSpread(photos, label) {
   const status = element("span");
   status.className = "photo-position";
   status.setAttribute("aria-live", "polite");
-  const frames = photos.map(photo => photoFrame(photo.src, photo.alt, "spread-photo",
-    () => viewer.show(photo.src, photo.alt ?? label, photo.date))).filter(Boolean);
-  surface.append(...frames);
+  const pictures = photos.filter(photo => hasPhotoSource(photo?.src));
+  if (!pictures.length) return panel;
   let current = 0;
+  const front = photoFrame(pictures[0].src, pictures[0].alt, "spread-photo", () => {
+    const photo = pictures[current];
+    viewer.show(photo.src, photo.alt ?? label, photo.date);
+  });
+  front.dataset.position = "0";
+  const slots = [{ offset: 0, frame: front }];
+  for (const offset of pictures.length > 2 ? [-1, 1] : pictures.length === 2 ? [1] : []) {
+    const frame = photoFrame(pictures[0].src, "", "spread-photo");
+    frame.dataset.position = offset;
+    frame.setAttribute("aria-hidden", "true");
+    slots.push({ offset, frame });
+    surface.append(frame);
+  }
+  surface.append(front);
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const wrapIndex = index => (index + pictures.length) % pictures.length;
   function selectPhoto(offset) {
-    current = (current + frames.length + offset) % frames.length;
-    frames.forEach((frame, index) => {
-      const forward = (index - current + frames.length) % frames.length;
-      const position = forward <= frames.length / 2 ? forward : forward - frames.length;
-      frame.dataset.position = position;
-      frame.dataset.side = position < 0 ? "left" : "right";
-      frame.inert = position !== 0;
-      frame.setAttribute("aria-hidden", String(position !== 0));
-    });
-    status.textContent = (current + 1) + " / " + frames.length;
+    const animate = offset && !reducedMotion.matches;
+    const next = wrapIndex(current + offset);
+    const motion = { duration: 380, easing: "cubic-bezier(.22,.7,.24,1)" };
+    const previous = new Map();
+    if (animate) {
+      const visible = new Set(slots.map(slot => wrapIndex(next + slot.offset)));
+      for (const { frame, offset: position } of slots) {
+        const index = wrapIndex(current + position);
+        const transform = getComputedStyle(frame).transform;
+        previous.set(index, transform);
+        if (!visible.has(index)) {
+          const leaving = frame.cloneNode(true);
+          surface.prepend(leaving);
+          leaving.animate([
+            { transform, opacity: 1 },
+            { transform: `translateX(${-offset * 56}px) ${transform}`, opacity: 0 },
+          ], motion).finished.then(() => leaving.remove());
+        }
+      }
+    }
+    surface.style.removeProperty("--photo-drag");
+    current = next;
+    const photo = pictures[current];
+    front.firstElementChild.alt = photo.alt ?? "";
+    front.setAttribute("aria-label", "Enlarge photo: " + (photo.alt ?? label));
+    for (const slot of slots) {
+      slot.animation?.cancel();
+      const index = wrapIndex(current + slot.offset);
+      slot.frame.firstElementChild.src = pictures[index].src;
+      if (animate) {
+        const target = getComputedStyle(slot.frame).transform;
+        const origin = previous.get(index);
+        slot.animation = slot.frame.animate([
+          { transform: origin ?? `translateX(${offset * 56}px) ${target}`, opacity: origin ? 1 : 0 },
+          { transform: target, opacity: 1 },
+        ], motion);
+      }
+    }
+    status.textContent = (current + 1) + " / " + pictures.length;
   }
   const controls = element("div");
   controls.className = "collectible-controls photo-controls";
   controls.append(status);
-  controls.hidden = frames.length < 2;
-  if (frames.length > 1) {
+  controls.hidden = pictures.length < 2;
+  if (pictures.length > 1) {
     sceneSteps(panel, "photo", selectPhoto, { anchor: surface });
     surface.dataset.localTouch = "";
     horizontalDrag(surface, {
@@ -1506,15 +1559,15 @@ export function polaroidSpread(photos, label) {
         surface.style.setProperty("--photo-drag", dx + "px");
       },
       release: dx => {
+        if (dx) selectPhoto(-Math.sign(dx));
         delete surface.dataset.dragging;
         surface.style.removeProperty("--photo-drag");
-        if (dx) selectPhoto(-Math.sign(dx));
       },
     });
     horizontalWheel(surface, selectPhoto);
   }
   panel.append(surface, controls, viewer.dialog);
-  if (frames.length) selectPhoto(0);
+  selectPhoto(0);
   return panel;
 }
 

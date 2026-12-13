@@ -34,17 +34,19 @@ function makeQuiz({ answers, correct, alsoCorrect = [], explanation, visual, sta
       if (quiz.classList.contains("answered")) return;
       quiz.classList.add("answered");
       answer.setAttribute("aria-pressed", "true");
-      for (const choice of choices.children) {
-        choice.classList.toggle("correct-answer", accepted.has(choice.dataset.answer));
-        choice.setAttribute("aria-disabled", "true");
+      for (const choice of choices.children) choice.setAttribute("aria-disabled", "true");
+      function showAnswer() {
+        for (const choice of choices.children) {
+          choice.classList.toggle("correct-answer", accepted.has(choice.dataset.answer));
+        }
+        result.textContent = accepted.has(option) ? success : correction;
       }
-      const message = accepted.has(option) ? success : correction;
+      if (!visual?.delayFeedback) showAnswer();
       const reveal = visual?.reveal();
       for (const detail of effects) {
         quiz.dispatchEvent(new CustomEvent("reel:effect", { bubbles: true, detail }));
       }
-      if (visual?.delayFeedback) Promise.resolve(reveal).then(() => { result.textContent = message; });
-      else result.textContent = message;
+      if (visual?.delayFeedback) Promise.resolve(reveal).then(showAnswer);
     });
     answer.dataset.answer = option;
     choices.append(answer);

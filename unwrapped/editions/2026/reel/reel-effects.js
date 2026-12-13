@@ -10,12 +10,18 @@ function envelope(time, duration, attack = .025, release = .06) {
 // Original sound effects, synthesized locally without any family recordings.
 const sounds = {
   cabin: {
-    duration: .75,
-    gain: .15,
+    duration: 1.04,
+    gain: .16,
     sample(time) {
-      const chime = (elapsed, pitch) => (tone(pitch * elapsed) + .25 * tone(pitch * 2.01 * elapsed)) *
-        decay(elapsed, 7);
-      return chime(time, 780) + .8 * chime(time - .18, 620);
+      const chime = (elapsed, pitch) => {
+        if (elapsed < 0) return 0;
+        const strike = 1 - Math.exp(-elapsed * 190);
+        return strike * (tone(pitch * elapsed) * decay(elapsed, 6) +
+          .22 * tone(pitch * 2.76 * elapsed) * decay(elapsed, 16) +
+          .08 * tone(pitch * 4.1 * elapsed) * decay(elapsed, 28));
+      };
+      return .75 * chime(time, 783.99) + .89 * chime(time - .285, 659.25) +
+        .09 * (chime(time - .066, 783.99) + chime(time - .351, 659.25));
     },
   },
   film: {
@@ -142,13 +148,36 @@ export function createReelEffects() {
       }
       buffers.set(name, buffer);
     }
+    return playBuffer(buffers.get(name), { delay, rate });
+  }
+
+  async function playRecording(path, stillCurrent) {
+    if (!stillCurrent() || context?.state !== "running") return;
+    if (!buffers.has(path)) {
+      try {
+        const response = await fetch(path);
+        if (!response.ok) return;
+        buffers.set(path, await context.decodeAudioData(await response.arrayBuffer()));
+      } catch {
+        return;
+      }
+    }
+    if (stillCurrent() && context.state === "running") {
+      return playBuffer(buffers.get(path), { volume: .7 });
+    }
+  }
+
+  function playBuffer(buffer, { delay = 0, rate = 1, volume = 1 } = {}) {
     const source = context.createBufferSource();
-    source.buffer = buffers.get(name);
+    source.buffer = buffer;
     source.playbackRate.value = rate;
-    source.connect(context.destination);
+    const gain = context.createGain();
+    gain.gain.value = volume;
+    source.connect(gain).connect(context.destination);
     source.addEventListener("ended", () => {
       playing.delete(source);
       source.disconnect();
+      gain.disconnect();
     }, { once: true });
     playing.add(source);
     source.start(context.currentTime + delay);
@@ -169,5 +198,5 @@ export function createReelEffects() {
     return gain.gain;
   }
 
-  return { resume, play, stop, connectMedia, get ready() { return context?.state === "running"; } };
+  return { resume, play, playRecording, stop, connectMedia, get ready() { return context?.state === "running"; } };
 }

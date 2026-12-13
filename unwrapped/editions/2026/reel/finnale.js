@@ -11,6 +11,7 @@ const palette = {
 const headingFont = '"Special Gothic Expanded One", sans-serif';
 const bodyFont = '"DM Sans", sans-serif';
 const statFont = "Anton, sans-serif";
+const featureStatFont = "183px " + statFont;
 
 function text(ctx, value, x, y, font, color, maxWidth = width - 144) {
   ctx.font = font;
@@ -18,9 +19,9 @@ function text(ctx, value, x, y, font, color, maxWidth = width - 144) {
   ctx.fillText(value, x, y, maxWidth);
 }
 
-function photo(ctx, image, x, y, w, h, position = "50% 50%", border = 2) {
+function photo(ctx, image, x, y, w, h, position = "50% 50%", border = 2, zoom = 1) {
   const [px, py = 50] = String(position).match(/\d+(?:\.\d+)?(?=%)/g)?.map(Number) ?? [50, 50];
-  const scale = Math.max(w / image.naturalWidth, h / image.naturalHeight);
+  const scale = zoom * Math.max(w / image.naturalWidth, h / image.naturalHeight);
   const dw = image.naturalWidth * scale;
   const dh = image.naturalHeight * scale;
   ctx.save();
@@ -34,7 +35,7 @@ function photo(ctx, image, x, y, w, h, position = "50% 50%", border = 2) {
   ctx.stroke();
 }
 
-function albumCover(ctx, image, x, y, size, accent, position) {
+function albumCover(ctx, image, x, y, size, accent, position, zoom = 1) {
   const rim = 13;
   ctx.save();
   const finish = ctx.createLinearGradient(x, y, x + size, y + size);
@@ -56,7 +57,7 @@ function albumCover(ctx, image, x, y, size, accent, position) {
   ctx.beginPath();
   ctx.roundRect(x + 2, y + 2, size - 4, size - 4, 7);
   ctx.stroke();
-  photo(ctx, image, x + rim, y + rim, size - rim * 2, size - rim * 2, position, 1);
+  photo(ctx, image, x + rim, y + rim, size - rim * 2, size - rim * 2, position, 1, zoom);
   ctx.fillStyle = "#140f2273";
   ctx.fillRect(x + 5, y + 8, 4, size - 16);
   ctx.fillStyle = "#fff5ed91";
@@ -88,24 +89,24 @@ function background(ctx, base, glow, highlight) {
   ctx.stroke();
 }
 
-function hero(ctx, card, accent, y, maxWidth = 550, lines = [card.caption]) {
-  text(ctx, card.value, 72, y, "148px " + statFont, accent, maxWidth);
-  lines.forEach((line, index) => text(ctx, line, 75, y + 56 + index * 44,
-    "600 36px " + bodyFont, "#fff5f4", maxWidth));
+function hero(ctx, card, accent, y, maxWidth, lines = [card.caption], font = featureStatFont) {
+  text(ctx, card.value, 72, y, font, accent, maxWidth);
+  lines.forEach((line, index) => text(ctx, line, 75, y + 92 + index * 62,
+    "600 54px " + bodyFont, "#fff5f4", maxWidth));
 }
 
 function rows(ctx, card, accent, { x = 72, y, size = 68, w = 936 }) {
   card.rows.forEach(({ label, value }, index) => {
     const line = y + index * size;
     ctx.fillStyle = "#fff8ee38";
-    ctx.fillRect(x, line - 43, w, 2);
+    ctx.fillRect(x, line - 60, w, 2);
     if (card.key === "time-machine") {
-      text(ctx, value, x, line, "650 32px " + bodyFont, accent, 180);
-      text(ctx, label, x + 201, line, "600 38px " + bodyFont, "#fff5f4", w - 201);
+      text(ctx, value, x, line, "650 48px " + bodyFont, accent, 190);
+      text(ctx, label, x + 213, line, "600 57px " + bodyFont, "#fff5f4", w - 213);
     } else {
-      text(ctx, label, x, line, "600 37px " + bodyFont, "#fff5f4", w * .72);
+      text(ctx, label, x, line, "600 55.5px " + bodyFont, "#fff5f4", w * .69);
       ctx.textAlign = "right";
-      text(ctx, value, x + w, line, "700 37px " + bodyFont, accent, w * .26);
+      text(ctx, value, x + w, line, "700 55.5px " + bodyFont, accent, w * .28);
       ctx.textAlign = "left";
     }
   });
@@ -115,43 +116,60 @@ function drawCard(canvas, card, images, index, count) {
   const ctx = canvas.getContext("2d");
   const [accent, base, glow, highlight] = palette[card.key];
   background(ctx, base, glow, highlight);
-  text(ctx, "Finn Unwrapped 2026", 72, 107, "700 27px " + bodyFont, accent);
+  text(ctx, "Finn Unwrapped 2026", 72, 107, "700 40.5px " + bodyFont, accent);
   ctx.textAlign = "right";
   text(ctx, [index + 1, count].map(n => String(n).padStart(2, "0")).join("/"), 1008, 107,
-    "700 27px " + bodyFont, accent);
+    "700 40.5px " + bodyFont, accent);
   ctx.textAlign = "left";
-  text(ctx, card.title, 72, 203, "62px " + headingFont, "#fff5f4");
+  const titleSize = card.key === "paparazzi" ? 78 : 93;
+  text(ctx, card.title, 72, 224, titleSize + "px " + headingFont, "#fff5f4");
   const [first, second] = images;
   const position = card.photos[0].position;
 
   switch (card.key) {
     case "dining":
-      albumCover(ctx, first, 612, 260, 396, accent, position);
-      hero(ctx, card, accent, 472, 501);
-      text(ctx, "MOST-SERVED FOODS", 72, 713, "750 29px " + bodyFont, accent);
-      rows(ctx, card, accent, { y: 795, size: 91 });
+      albumCover(ctx, first, 612, 276, 396, accent, position, 1.08);
+      hero(ctx, card, accent, 525, 501, ["different foods", "tried"]);
+      text(ctx, "MOST SERVED FOODS", 72, 788, "750 43.5px " + bodyFont, accent);
+      rows(ctx, card, accent, { y: 880, size: 95 });
       break;
     case "dreamland":
-      albumCover(ctx, first, 492, 251, 516, accent, position);
-      hero(ctx, card, accent, 553, 344, ["of his life asleep", "(estimated)"]);
-      rows(ctx, card, accent, { y: 913, size: 109 });
+      albumCover(ctx, first, 578, 290, 430, accent, position);
+      hero(ctx, card, accent, 552, 465, ["of his life asleep", "(estimated)"]);
+      rows(ctx, card, accent, { y: 938, size: 109 });
       break;
     case "paparazzi": {
-      const photoHeight = first.naturalHeight / first.naturalWidth > 2 ? 950 : 630;
-      photo(ctx, first, 712, 243, 296, photoHeight, position);
-      hero(ctx, card, accent, 493, 552);
-      rows(ctx, card, accent, { y: 702, size: 110, w: 543 });
+      const aspect = first.naturalWidth / first.naturalHeight;
+      const photoWidth = Math.min(292, 945 * aspect);
+      const photoHeight = photoWidth / aspect;
+      const photoLeft = 1008 - photoWidth;
+      const columnWidth = photoLeft - 72 - 44;
+      ctx.save();
+      ctx.translate(photoLeft + photoWidth / 2, 285 + photoHeight / 2);
+      ctx.rotate(Math.PI / 60);
+      photo(ctx, first, -photoWidth / 2, -photoHeight / 2, photoWidth, photoHeight);
+      ctx.restore();
+      text(ctx, card.value, 72, 514, featureStatFont, accent, columnWidth);
+      text(ctx, card.caption.replace(/ by parents$/, ""), 75, 607, "650 59px " + bodyFont, "#fff5f4", columnWidth - 3);
+      text(ctx, "by parents", 75, 670, "600 48px " + bodyFont, "#fff5f4", columnWidth - 3);
+      card.rows.forEach(({ label, value }, index) => {
+        const y = 775 + index * 161;
+        ctx.fillStyle = "#fff8ee38";
+        ctx.fillRect(72, y - 55, columnWidth, 2);
+        text(ctx, label, 72, y, "600 49px " + bodyFont, "#fff5f4", columnWidth);
+        text(ctx, value, 72, y + 72, "750 68px " + bodyFont, accent, columnWidth);
+      });
       break;
     }
     case "time-machine":
       if (second) {
-        albumCover(ctx, first, 496, 258, 269, accent, position);
+        albumCover(ctx, first, 515, 270, 269, accent, position);
         albumCover(ctx, second, 699, 326, 309, accent, card.photos[1].position);
       } else {
         albumCover(ctx, first, 659, 285, 349, accent, position);
       }
-      hero(ctx, card, accent, 464, 366);
-      rows(ctx, card, accent, { y: 715, size: 89 });
+      hero(ctx, card, accent, 540, 432);
+      rows(ctx, card, accent, { y: 773, size: 88 });
       break;
   }
 }

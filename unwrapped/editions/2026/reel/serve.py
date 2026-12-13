@@ -18,6 +18,7 @@ MESSAGE_ASSETS = {
     "/fann-message.jpg": (CURATED / "finn_message_poster.jpg", "image/jpeg"),
 }
 SOUND_ASSETS = {
+    "cabin": "cabin.mp3",
     "opening": "opening.mp3",
     "maybe": "closing.mp3",
     "shushing": "shushing.mp3",
@@ -104,7 +105,7 @@ def preview_data():
         photography = data.setdefault("photography", {})
         photography["castPhotos"] = {**(photography.get("castPhotos") or {}), **portraits}
     for key, filename in (("sunFace", "sun-face.webp"), ("wrappingPhoto", "wrapping-photo.webp"),
-                          ("finnaleNow", "finnale-now.webp")):
+                          ("finnaleNow", "finnale-now.webp"), ("finnaleDreamland", "finnale-dreamland.webp")):
         try:
             image = (CURATED / filename).read_bytes()
         except FileNotFoundError:
