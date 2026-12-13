@@ -543,8 +543,48 @@ async function recentPosts() {
   }
 }
 
+// Only a worker able to handle the encrypted event may initiate the one-time
+// delivery. A post push has no payload and never enters this path.
+const REVIEW_URL = '/?review=2026';
+
+async function reviewSession(user) {
+  const who = await session();
+  if (!who || !user) return null;
+  // Local account-switch check only. PocketBase authenticates every request.
+  try {
+    const encoded = who.token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const claims = JSON.parse(atob(encoded));
+    return claims.id === user && claims.exp * 1000 > Date.now() ? who : null;
+  } catch { return null; }
+}
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type !== 'check-review-2026') return;
+  event.waitUntil((async () => {
+    const who = await reviewSession(event.data.user);
+    if (!who) return;
+    const sub = await self.registration.pushManager.getSubscription();
+    if (!sub) return;
+    const response = await fetch('/api/finnbook/review/2026/push', {
+      method: 'POST',
+      headers: { Authorization: who.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ endpoint: sub.endpoint }),
+    });
+    if (response.ok) console.info('[review] push:', (await response.json()).status);
+  })().catch(() => console.warn('[review] push check unavailable')));
+});
+
 self.addEventListener('push', (event) => {
   event.waitUntil((async () => {
+    if (event.data?.text()) {
+      const message = event.data.json();
+      if (message.type !== 'review-2026' || !await reviewSession(message.user)) return;
+      return self.registration.showNotification('Finnbook', {
+        body: '🎁 Finn’s Year in Review is ready!',
+        icon: '/assets/icon-192.png', badge: '/assets/icon-192.png',
+        tag: 'finnbook-review-2026', data: { url: REVIEW_URL },
+      });
+    }
     const posts = await recentPosts();
     const news = notification(posts, Date.now());
     await self.registration.showNotification(news.title, {
@@ -571,6 +611,19 @@ self.addEventListener('notificationclick', (event) => {
     // Focus the app if it is already open rather than opening a second copy — a scrapbook
     // in two tabs is two timelines that disagree about what has been read.
     const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (url === REVIEW_URL) {
+      const home = open.find(client => {
+        const page = new URL(client.url);
+        return page.origin === self.location.origin && page.pathname === '/' && !page.search;
+      });
+      if (home) {
+        try {
+          const reel = await home.navigate(new URL(REVIEW_URL, self.location.origin).href);
+          if (reel) return reel.focus();
+        } catch { /* closed during navigation */ }
+      }
+      return self.clients.openWindow(REVIEW_URL);
+    }
     for (const client of open) {
       if (new URL(client.url).origin !== self.location.origin) continue;
       await client.focus();

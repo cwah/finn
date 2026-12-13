@@ -21,6 +21,13 @@ COPY unwrapped/ /src/unwrapped/
 COPY deploy/bundle-review.py /src/deploy/bundle-review.py
 RUN python /src/deploy/bundle-review.py /review.html
 
+# Isolate the RFC 8291 sender from both browser apps and the normal post sender.
+FROM node:22-alpine AS push
+WORKDIR /sender
+COPY deploy/review-push/package*.json ./
+RUN npm ci --ignore-scripts --omit=dev --no-audit --no-fund
+COPY deploy/review-push/send.js ./
+
 # Fetch and verify PocketBase.
 FROM alpine:3.21 AS fetch
 
@@ -45,7 +52,8 @@ FROM alpine:3.21
 # openssl is not decoration: the JSVM has no asymmetric crypto, so VAPID's ES256
 # signature is produced by shelling out to `openssl dgst -sha256 -sign`. Without this
 # package the hook loads, the cron runs, and every push fails.
-RUN apk add --no-cache ca-certificates openssl
+RUN apk add --no-cache ca-certificates openssl nodejs
+COPY --from=push /sender/ /pb/review-push/
 
 # Outside pb_public. Only the authenticated review handler may serve it.
 COPY --from=review /review.html /pb/review.html

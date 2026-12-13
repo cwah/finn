@@ -6,11 +6,6 @@ const unpin = Date.parse(published.replace(' ', 'T')) + 7 * 86400000;
 
 export async function initReview(timeline, placeCard, scrubber, userId) {
   watchReviewSession(userId);
-  const key = 'finnbook.review.2026.seen.' + userId;
-  function acknowledge() {
-    try { localStorage.setItem(key, '1'); } catch { /* storage is optional */ }
-  }
-
   const styles = document.createElement('link');
   styles.rel = 'stylesheet';
   styles.href = '/css/review.css';
@@ -27,7 +22,6 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
       document.body.append(dialog);
       dialog.addEventListener('cancel', () => location.replace('/'));
       dialog.showModal();
-      acknowledge();
       return;
     } catch {
       history.replaceState(null, '', '/');
@@ -52,7 +46,6 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
 
   // Undated entries stay first in placeCard and are skipped by the month scrubber.
   let timer;
-  let notice;
   function release() {
     if (card.dataset.memoryDate) return;
     if (Date.now() < unpin) {
@@ -60,7 +53,6 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
       timer = setTimeout(release, unpin - Date.now());
       return;
     }
-    notice?.remove();
     card.remove();
     card.dataset.memoryDate = published.slice(0, 10);
     card.dataset.happenedAt = published;
@@ -73,14 +65,4 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
     document.addEventListener('visibilitychange', release);
   }
   release();
-
-  try { if (localStorage.getItem(key)) return; } catch { /* allow dismissal */ }
-  if (location.search || Date.now() >= unpin) return;
-  notice = document.createElement('div');
-  notice.className = 'review-notice';
-  notice.role = 'status';
-  notice.innerHTML = `<a href="${link}">Finn’s Year in Review is ready! ↗</a>
-    <button type="button" aria-label="Dismiss notification">×</button>`;
-  notice.querySelector('button').onclick = () => { acknowledge(); notice.remove(); };
-  timeline.before(notice);
 }
