@@ -8,8 +8,14 @@
 # down into both.
 
 # Secrets and local state
-# Unwrapped includes local data and media, and has no deployment target yet.
-unwrapped/
+# Only the player and its theme belong in the build context.
+unwrapped/**
+!unwrapped/shared/scenes/*.js
+!unwrapped/editions/2026/reel/*.js
+!unwrapped/editions/2026/reel/index.html
+!unwrapped/editions/2026/reel/reel.css
+!unwrapped/editions/2026/reel/serve.py
+!unwrapped/editions/2026/theme/**
 scrapbook/.env
 scrapbook/bot/.offset
 scrapbook/pb_data/

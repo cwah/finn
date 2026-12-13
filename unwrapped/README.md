@@ -22,6 +22,6 @@ unwrapped/
     └── reel/
 ```
 
-Keep source selection and statistical definitions in the edition. Shared pipeline code should accept edition configuration so future editions can use different sources. Store verified outputs in the edition's ignored `data/` directory and curated media in its ignored `assets/` directory. Keep credentials in local secret storage. Keep the entire project outside the existing Docker build context until private delivery is designed.
+Keep source selection and statistical definitions in the edition. Shared pipeline code should accept edition configuration so future editions can use different sources. Store verified outputs in the edition's ignored `data/` directory and curated media in its ignored `assets/` directory. Keep credentials in local secret storage. The Finnbook test includes only player code, theme files and sample data in the Docker build context. The build uses `deploy/bundle-review.py` to inline these assets in one document outside the public directory. PocketBase checks the exact `users` username `catherine` for every request. The test link is `/?review=2026`. Keep private snapshots, photos and audio out of the image.
 
 The tracked inventory defines the approved metrics. Its verification policy requires source evidence, coverage, and an applicable denominator before a result can appear in the reel. Missing and unverified metrics stay unavailable. The December snapshot in the research Page is preliminary. Refresh the 2026 edition in January after the December 31 cutoff.

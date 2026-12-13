@@ -2324,3 +2324,13 @@ button.polaroid:not(.photo-answer) { padding: 0; cursor: zoom-in; }
 #airtime {
   --cloud-tint: linear-gradient(180deg, #17274927 10%, #12223980 42%, #122239de 72%, #122239 100%);
 }
+
+.exit-reel {
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: 24px/1 sans-serif;
+}

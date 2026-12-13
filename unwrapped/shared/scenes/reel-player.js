@@ -350,7 +350,7 @@ export function mountReel(chapters, { onSceneChange } = {}) {
 
   function select(index) {
     const hash = "#" + scenes[index].id;
-    if (location.hash !== hash) history.replaceState(history.state, "", hash);
+    if (location.href !== "about:srcdoc" && location.hash !== hash) history.replaceState(history.state, "", hash);
     if (index === active) return;
     clearEdgeHover();
     sections[active]?.querySelector("[data-scene-playback]")?.dispatchEvent(new Event("reel:leave"));

@@ -15,7 +15,13 @@
 # Build:  docker build -f deploy/Dockerfile -t finn .
 # Run:    docker run -p 8080:8080 -v "$PWD/scrapbook/pb_data:/pb/pb_data" finn
 
-# ── Fetch the binary, and prove it is the one we meant ────────────────────────
+# Package only the sample edition and its visual assets.
+FROM python:3.12-alpine AS review
+COPY unwrapped/ /src/unwrapped/
+COPY deploy/bundle-review.py /src/deploy/bundle-review.py
+RUN python /src/deploy/bundle-review.py /review.html
+
+# Fetch and verify PocketBase.
 FROM alpine:3.21 AS fetch
 
 # Pinned deliberately. An unpinned "latest" would mean a deploy could change the backend
@@ -41,6 +47,8 @@ FROM alpine:3.21
 # package the hook loads, the cron runs, and every push fails.
 RUN apk add --no-cache ca-certificates openssl
 
+# Outside pb_public. Only the authenticated review handler may serve it.
+COPY --from=review /review.html /pb/review.html
 COPY --from=fetch /pb/pocketbase /pb/pocketbase
 
 # Schema is source, and travels with the code. It lives OUTSIDE pb_data on purpose: the

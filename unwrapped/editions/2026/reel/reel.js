@@ -15,10 +15,20 @@ const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 const answerOrder = new Intl.Collator("en-US", { numeric: true });
 const percent = new Intl.NumberFormat("en-US", { style: "percent" });
 const format = value => Number.isFinite(value) ? number.format(value) : null;
-const demo = new URLSearchParams(location.search).get("demo") === "1";
+const embedded = document.head.hasAttribute("data-finnbook");
+if (embedded) {
+  const exit = document.createElement("button");
+  exit.className = "exit-reel";
+  exit.type = "button";
+  exit.textContent = "×";
+  exit.setAttribute("aria-label", "Return to Finnbook");
+  exit.onclick = () => window.parent.location.replace("/");
+  document.querySelector(".player-options").append(exit);
+}
+const demo = embedded || new URLSearchParams(location.search).get("demo") === "1";
 const fixtures = demo ? await import("/demo-data.js") : null;
 const messageVideo = "/fann-message.mp4";
-const [responseData, hasFannMessage, soundPaths] = await Promise.all([
+const [responseData, hasFannMessage, soundPaths] = embedded ? [null, false, []] : await Promise.all([
   fetch(demo ? "/demo-stats.json" : "/preview-data.json", { cache: "no-store" })
     .then(response => response.ok ? response.json() : null)
     .catch(() => null),
@@ -289,7 +299,7 @@ const birthScene = {
 addChapter("Hello, world", "coral", "hello", "intro", [
   {
     id: "hello", kind: "cover", art: "hello", artworkText: "2026",
-    heading: "Small human,|big year.", label: demo ? "" : "Finn Unwrapped",
+    heading: "Small human,|big year.", label: embedded ? "Preview · Sample data" : demo ? "" : "Finn Unwrapped",
   },
   photography?.wrappingPhoto && {
     ...birthScene, id: "unwrap", wrapPhoto: photography.wrappingPhoto,
@@ -677,7 +687,7 @@ addChapter("Look at Finn now", "periwinkle", "star", "violet", [
   receiptRows.length && {
     id: "receipt", kind: "interactive-scene",
     heading: "The year,|itemized.", accent: "lime",
-    interaction: () => yearReceipt(receiptRows, null, { shareScene: "receipt" }),
+    interaction: () => yearReceipt(receiptRows, null, { shareScene: embedded ? null : "receipt" }),
   },
   hasFannMessage && {
     id: "top-finn-fanns", kind: "fann-reveal", accent: "lime", art: false,

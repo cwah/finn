@@ -371,6 +371,13 @@ async function init() {
 
   initLightbox(timeline);
 
+  if (config.reviewEnabled) {
+    optional('year in review', async () => {
+      const { initReview } = await import('./review.js');
+      await initReview(timeline, placeCard, scrubber, currentAuthorId);
+    });
+  }
+
   await loadMore();
   pageObserver.observe(sentinel);
   initSync();

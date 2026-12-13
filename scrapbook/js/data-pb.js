@@ -74,6 +74,7 @@ export async function getConfig() {
   const me = pb.currentUser();
   return {
     ..._config,
+    reviewEnabled: me?.username === 'catherine',
     currentAuthor: me ? { id: me.id, name: me.name || me.email } : null,
     // Whether this account may ADD to the scrapbook, as opposed to read it. The stored
     // record is refreshed by requireSession() on the way in, so this is current without
