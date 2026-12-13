@@ -1,4 +1,4 @@
-export function createReelSoundtrack(paths, playCabin, playbackBlocked) {
+export function createReelSoundtrack(paths, playCabin, playbackBlocked, resolveMedia) {
   const available = new Set(Array.isArray(paths) ? paths : []);
   const pathFor = cue => `/reel-audio/${cue}.mp3`;
   const music = new Audio();
@@ -85,7 +85,12 @@ export function createReelSoundtrack(paths, playCabin, playbackBlocked) {
       return;
     }
     changing = true;
-    function startTrack() {
+    async function startTrack() {
+      const next = wanted;
+      const path = pathFor(next);
+      const url = available.has(path) ? (resolveMedia ? await resolveMedia(path) : path) : null;
+      if (transitionRevision !== revision) return;
+      if (next !== wanted) return transition();
       changing = false;
       if (!audible()) return;
       playbackBlocked(false);
@@ -94,9 +99,8 @@ export function createReelSoundtrack(paths, playCabin, playbackBlocked) {
         if (previous === "care" && wanted === "pump-music") carePosition = music.currentTime;
         if (wanted === "message") finalePosition = previous === "maybe" ? music.currentTime : 0;
         loaded = wanted;
-        const path = pathFor(loaded);
-        if (available.has(path)) {
-          music.src = path;
+        if (url) {
+          music.src = url;
           music.loop = loaded !== "pump-music";
           if (loaded === "care") music.currentTime = previous === "pump-music" ? carePosition : 2;
           if (loaded === "maybe" && previous === "message") music.currentTime = finalePosition;
@@ -150,7 +154,15 @@ export function createReelSoundtrack(paths, playCabin, playbackBlocked) {
       activeOverlay = options.overlay;
       overlay.pause();
       const path = pathFor(activeOverlay);
-      if (available.has(path)) overlay.src = path;
+      if (available.has(path) && resolveMedia) {
+        overlay.removeAttribute("src");
+        resolveMedia(path).then(url => {
+          if (url && pathFor(activeOverlay) === path) {
+            overlay.src = url;
+            refresh();
+          }
+        });
+      } else if (available.has(path)) overlay.src = path;
       else {
         overlay.removeAttribute("src");
         overlay.load();

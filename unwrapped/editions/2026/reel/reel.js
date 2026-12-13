@@ -25,10 +25,28 @@ if (embedded) {
   exit.onclick = () => window.parent.location.replace("/");
   document.querySelector(".player-options").append(exit);
 }
-const demo = embedded || new URLSearchParams(location.search).get("demo") === "1";
+const edition = embedded && window.frameElement?.review;
+const demo = embedded ? !edition : new URLSearchParams(location.search).get("demo") === "1";
+const media = new Map();
+function mediaUrl(path) {
+  if (!edition) return path;
+  const name = path.split("/").pop();
+  if (!edition.files.includes(name)) return null;
+  if (!media.has(name)) {
+    // Object URLs live only as long as the player document.
+    media.set(name, edition.load(name).then(blob => URL.createObjectURL(blob)).catch(() => {
+      media.delete(name);
+      return null;
+    }));
+  }
+  return media.get(name);
+}
 const fixtures = demo ? await import("/demo-data.js") : null;
 const messageVideo = "/fann-message.mp4";
-const [responseData, hasFannMessage, soundPaths] = embedded ? [null, false, []] : await Promise.all([
+const [responseData, hasFannMessage, soundPaths] = embedded ? [
+  edition?.data, edition?.files.includes("fann-message.mp4"),
+  (edition?.files ?? []).filter(name => name.endsWith(".mp3")).map(name => "/reel-audio/" + name),
+] : await Promise.all([
   fetch(demo ? "/demo-stats.json" : "/preview-data.json", { cache: "no-store" })
     .then(response => response.ok ? response.json() : null)
     .catch(() => null),
@@ -299,7 +317,7 @@ const birthScene = {
 addChapter("Hello, world", "coral", "hello", "intro", [
   {
     id: "hello", kind: "cover", art: "hello", artworkText: "2026",
-    heading: "Small human,|big year.", label: embedded ? "Preview · Sample data" : demo ? "" : "Finn Unwrapped",
+    heading: "Small human,|big year.", label: embedded && sample ? "Preview · Sample data" : demo ? "" : "Finn Unwrapped",
   },
   photography?.wrappingPhoto && {
     ...birthScene, id: "unwrap", wrapPhoto: photography.wrappingPhoto,
@@ -514,8 +532,8 @@ function fannMessage() {
   message.dataset.sceneInteraction = "";
   message.innerHTML = `
     <div class="fann-video-frame">
-      <video playsinline preload="none" poster="/fann-message.jpg" tabindex="0" aria-label="Finn’s exclusive Fann message. Press Enter to play or pause." data-scene-interaction>
-        <track kind="captions" src="/fann-message.vtt" srclang="en" label="English" default>
+      <video playsinline preload="none" tabindex="0" aria-label="Finn’s exclusive Fann message. Press Enter to play or pause." data-scene-interaction>
+        <track kind="captions" srclang="en" label="English" default>
       </video>
       <input class="fann-seek" type="range" min="0" max="1" step="0.05" value="0" aria-label="Video playback position" disabled>
     </div>
@@ -581,9 +599,21 @@ function fannMessage() {
   heart.addEventListener("click", () => {
     heart.setAttribute("aria-pressed", String(heart.getAttribute("aria-pressed") === "false"));
   });
-  video.src = messageVideo;
-  message.addEventListener("reel:enter", () => {
+  for (const [node, field, path] of [[video, "poster", "/fann-message.jpg"], [captions, "src", "/fann-message.vtt"]]) {
+    Promise.resolve(mediaUrl(path)).then(url => { if (url) node[field] = url; });
+  }
+  if (!edition) video.src = messageVideo;
+  message.addEventListener("reel:enter", async () => {
     active = true;
+    if (!video.hasAttribute("src")) {
+      const url = await mediaUrl(messageVideo);
+      if (!active) return;
+      if (!url) {
+        message.querySelector(".fann-credit").textContent = "Video unavailable. Reopen the reel to retry.";
+        return;
+      }
+      video.src = url;
+    }
     video.preload = "metadata";
     if (matchMedia("(prefers-reduced-motion: reduce)").matches || video.ended) return;
     video.play().catch(error => {
@@ -736,14 +766,15 @@ function reelSound(paths) {
     const onTravel = () => stillCurrent() && activeSection?.id === "travel";
     if (!onTravel()) return;
     if (paths.includes(cabinPath)) {
-      const duration = await effects.playRecording(cabinPath, onTravel);
+      const url = await mediaUrl(cabinPath);
+      const duration = url && onTravel() && await effects.playRecording(url, onTravel);
       if (duration) return duration;
     }
     if (onTravel()) return effects.play("cabin");
   }, blocked => {
     playbackBlocked = blocked;
     updateButton();
-  });
+  }, edition ? mediaUrl : null);
   try { enabled = localStorage.getItem(preference) === "on"; } catch {}
   soundtrack.setEnabled(enabled);
 

@@ -1,4 +1,4 @@
-import { fetchReview, watchReviewSession } from './pb.js';
+import { fetchReview, reviewContent, watchReviewSession } from './pb.js';
 
 const link = '/?review=2026';
 const published = '2026-12-13 21:30:00.000Z';
@@ -11,11 +11,20 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
   styles.href = '/css/review.css';
   document.head.append(styles);
 
+  const status = reviewContent('status');
   if (new URLSearchParams(location.search).get('review') === '2026') {
     try {
       const frame = document.createElement('iframe');
       frame.title = 'Finn Unwrapped 2026';
-      frame.srcdoc = await fetchReview();
+      const [{ release, files }, html] = await Promise.all([status, fetchReview()]);
+      if (release !== 'sample') {
+        const data = await reviewContent('stats.json', release);
+        if (!data?.snapshot) throw new Error('Missing snapshot');
+        // Pass structured values to the same-origin player without interpolating
+        // content into HTML, publishing bearer tokens or caching any media.
+        frame.review = { data, files, load: name => reviewContent(name, release) };
+      }
+      frame.srcdoc = html;
       const dialog = document.createElement('dialog');
       dialog.className = 'review-player';
       dialog.append(frame);
@@ -42,7 +51,11 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
       <path stroke="#ff968b" stroke-width="8" d="M32 17v41"/>
       <path fill="none" stroke="#ff968b" stroke-width="5" d="M32 17C4 22 14-13 32 17C50-13 60 22 32 17Z"/>
     </svg>
-    <span><small>2026 · Sample preview</small><strong>Finn Unwrapped</strong>Watch Finn’s Year in Review →</span>`;
+    <span><small>2026</small><strong>Finn Unwrapped</strong>Watch Finn’s Year in Review →</span>`;
+
+  status.then(({ release }) => {
+    if (release === 'sample') card.querySelector('small').textContent = '2026 · Sample preview';
+  }).catch(() => { card.querySelector('small').textContent = '2026 · Unavailable'; });
 
   // Undated entries stay first in placeCard and are skipped by the month scrubber.
   let timer;

@@ -234,3 +234,13 @@ export async function fetchReview() {
   }
   return res.text();
 }
+
+// Version pinning keeps an open reel from mixing two different uploads.
+export async function reviewContent(name, release) {
+  const path = '/api/finnbook/review/2026/content/' + encodeURIComponent(name);
+  const response = await fetch(path + (release ? '?release=' + encodeURIComponent(release) : ''), {
+    headers: { Authorization: auth.token }, cache: 'no-store',
+  });
+  if (!response.ok) throw new Error('Review content unavailable');
+  return name === 'status' || name === 'stats.json' ? response.json() : response.blob();
+}
