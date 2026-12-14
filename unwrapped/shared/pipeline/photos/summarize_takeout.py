@@ -8,6 +8,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -39,6 +40,16 @@ KINDS = {"photo": "photos", "video": "videos"}
 def by_content(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").digest()
+
+
+def load_babka_labels(path):
+    labels = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(labels, dict) or any(
+        not re.fullmatch(r"[0-9a-f]{64}", digest) or not isinstance(label, bool)
+        for digest, label in labels.items()
+    ):
+        raise ValueError("expected an object mapping lowercase SHA-256 digests to true or false")
+    return {bytes.fromhex(digest): label for digest, label in labels.items()}
 
 
 def sidecar_capture_date(path, zone):
@@ -214,7 +225,9 @@ def analyze_babka(detector, path, kind, seconds, ffmpeg):
     return False, failures
 
 
-def summarize(root, year, through, zone, ffprobe, daycare_marker, appearances=None, report=None, *, babka=None, ffmpeg=None, undated_files=None):
+def summarize(root, year, through, zone, ffprobe, daycare_marker, appearances=None, report=None,
+              *, babka=None, ffmpeg=None, undated_files=None, babka_labels=None):
+    babka_labels = {} if babka_labels is None else babka_labels
     start = date(year, 1, 1)
     groups = {}
     scanned = unreadable = 0
@@ -270,9 +283,10 @@ def summarize(root, year, through, zone, ffprobe, daycare_marker, appearances=No
     with_finn = {person: Counter() for person in appearances.references} if appearances else None
     coverage = {kind: Counter() for kind in KINDS}
     babka_coverage = {kind: Counter() for kind in KINDS}
+    babka_review = Counter()
     runtime = parent_runtime = 0.0
     parent_videos_with_duration = 0
-    for index, item in enumerate(groups.values(), 1):
+    for index, (fingerprint, item) in enumerate(groups.items(), 1):
         if index % 250 == 0:
             print(f"Summarized {index:,} of {len(groups):,} unique media", file=sys.stderr)
         path, kind, issues = item["path"], item["kind"], item["issues"]
@@ -326,7 +340,12 @@ def summarize(root, year, through, zone, ffprobe, daycare_marker, appearances=No
                 log_issue(report, root, path, kind, "appearanceAnalysisIncomplete", failures)
 
         if babka:
-            matched, failures = analyze_babka(babka, path, kind, seconds, ffmpeg)
+            label = babka_labels.get(fingerprint) if kind == "photo" else None
+            if label is None:
+                matched, failures = analyze_babka(babka, path, kind, seconds, ffmpeg)
+            else:
+                matched, failures = label, []
+                babka_review[label] += 1
             status = "matched" if matched else "incomplete" if failures else "unmatched"
             babka_coverage[kind][status] += 1
             if failures:
@@ -374,6 +393,10 @@ def summarize(root, year, through, zone, ffprobe, daycare_marker, appearances=No
                 for kind, counts in babka_coverage.items()
             },
         } if babka else {}),
+        **({"babkaReview": {
+            "photosConfirmedAsBabka": babka_review[True],
+            "photosConfirmedAsOtherCats": babka_review[False],
+        }} if babka and babka_labels else {}),
         "appearanceCoverage": {
             KINDS[kind]: {status: counts[status] for status in ("matched", "unmatched", "noFace", "incomplete")}
             for kind, counts in coverage.items()
@@ -419,6 +442,8 @@ def main():
                             help="Photo cropped around Babka, repeat 3–5 times")
     babka_mode.add_argument("--babka-only-cat", action="store_true", help="Treat every confident cat detection as Babka")
     parser.add_argument("--babka-threshold", type=float, default=0.84, help="Minimum Babka cosine similarity")
+    parser.add_argument("--babka-labels", type=Path,
+                        help="Private review JSON (defaults to babka-labels.json beside the aggregate output)")
     args = parser.parse_args()
     if not args.export.is_dir():
         parser.error("export must be an extracted directory")
@@ -449,6 +474,21 @@ def main():
         parser.error("keep Babka reference photos outside the scanned export")
     if not -1 <= args.babka_threshold <= 1:
         parser.error("Babka threshold must be between -1 and 1")
+    babka_enabled = bool(babka_references or args.babka_only_cat)
+    if args.babka_labels is not None and not babka_enabled:
+        parser.error("--babka-labels requires --babka-reference or --babka-only-cat")
+    babka_labels = None
+    if babka_enabled:
+        labels_path = args.babka_labels or args.output.with_name("babka-labels.json")
+        if labels_path.resolve() in destinations:
+            parser.error("Babka labels and reports must use different files")
+        try:
+            babka_labels = load_babka_labels(labels_path)
+        except FileNotFoundError:
+            if args.babka_labels is not None:
+                parser.error(f"Babka labels file not found: {labels_path}")
+        except (OSError, ValueError) as error:
+            parser.error(f"Cannot load Babka labels: {error}")
     appearances = babka = None
     ffmpeg = shutil.which("ffmpeg")
     ffprobe = shutil.which("ffprobe")
@@ -459,7 +499,7 @@ def main():
             appearances = Appearances(references, args.face_tolerance, ffmpeg, tolerances=tolerances)
         except (ImportError, ValueError) as error:
             parser.error(f"Cannot initialize appearance matching: {error}")
-    if args.babka_reference or args.babka_only_cat:
+    if babka_enabled:
         if not ffprobe or not ffmpeg:
             parser.error("Babka detection requires FFmpeg and ffprobe for video support")
         try:
@@ -468,7 +508,8 @@ def main():
             parser.error(f"Cannot initialize Babka detection: {error}")
     scan_args = (root, args.year, through, zone, ffprobe, args.daycare_marker.lower(), appearances)
     undated_files = [] if args.undated_report else None
-    scan_options = {"babka": babka, "ffmpeg": ffmpeg, "undated_files": undated_files}
+    scan_options = {"babka": babka, "ffmpeg": ffmpeg, "undated_files": undated_files,
+                    "babka_labels": babka_labels}
     if args.diagnostics:
         with NamedTemporaryFile(mode="w", encoding="utf-8", dir=args.diagnostics.parent, delete=False) as report:
             report_path = Path(report.name)

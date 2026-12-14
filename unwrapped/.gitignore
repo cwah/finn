@@ -9,6 +9,8 @@
 !/editions/*/assets/README.md
 !/editions/*/assets/curated/
 !/editions/*/assets/curated/.gitkeep
+!/editions/*/assets/audio/
+!/editions/*/assets/audio/.gitkeep
 
 # Local credentials, source exports, analysis caches, and builds.
 .env

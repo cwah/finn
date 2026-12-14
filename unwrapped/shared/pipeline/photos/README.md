@@ -119,6 +119,21 @@ once if any sampled frame matches, so brief appearances can be missed.
 type. With `--diagnostics`, analysis failures are written to the private JSONL
 report.
 
+### Reuse manual photo labels
+
+Babka scans automatically load `babka-labels.json` beside the aggregate output
+when the file exists. Use `--babka-labels /path/to/babka-labels.json` when the
+labels are stored elsewhere. Keep this private file in the ignored edition data
+directory or outside the checkout. To reuse labels on another machine, copy the
+file privately.
+
+The file maps lowercase SHA-256 digests of original photo bytes to JSON booleans.
+Use `true` for a confirmed Babka photo and `false` for a confirmed rejection.
+The scanner applies the label in place of inference for the matching photo.
+Labels survive renames and copies with identical bytes. Unreviewed photos and
+videos still use the detector. The summary includes counts of the manual labels
+applied to eligible photos under `babkaReview`.
+
 Run the detector tests with:
 
 ```sh

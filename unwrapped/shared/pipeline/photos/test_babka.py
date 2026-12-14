@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 from PIL import Image
 
 from babka import BabkaDetector
-from summarize_takeout import analyze_babka, summarize
+from summarize_takeout import analyze_babka, by_content, load_babka_labels, main, summarize
 
 
 class BabkaDetectorTests(unittest.TestCase):
@@ -99,6 +99,47 @@ class BabkaDetectorTests(unittest.TestCase):
                 (True, ["Frame at 0.50s: decode failed"]),
             )
             detector.matches.assert_called_once_with(self.photo)
+
+    def test_cli_reuses_labels_for_renamed_and_duplicate_photos(self):
+        root = self.photo.parent / "album"
+        root.mkdir()
+        renamed = root / "renamed.png"
+        duplicate = root / "duplicate.png"
+        rejected = root / "rejected.png"
+        unreviewed = root / "unreviewed.png"
+        shutil.copyfile(self.photo, renamed)
+        shutil.copyfile(self.photo, duplicate)
+        Image.new("RGB", (20, 20), "red").save(rejected)
+        Image.new("RGB", (20, 20), "blue").save(unreviewed)
+        for path in (renamed, duplicate, rejected, unreviewed):
+            path.with_suffix(".png.json").write_text(json.dumps({
+                "title": path.name, "photoTakenTime": {"timestamp": "1770000000"},
+            }))
+        labels_path = self.photo.parent / "babka-labels.json"
+        labels_path.write_text(json.dumps({
+            by_content(self.photo).hex(): True, by_content(rejected).hex(): False,
+        }))
+        output = labels_path.with_name("summary.json")
+        detector = Mock()
+        detector.matches.return_value = True
+        args = ["summarize_takeout.py", str(root), str(output), "--year", "2026",
+                "--through", "2026-12-31", "--babka-only-cat"]
+        with patch("sys.argv", args), patch("summarize_takeout.shutil.which", side_effect=lambda name: name), \
+                patch("summarize_takeout.BabkaDetector", return_value=detector):
+            main()
+        result = json.loads(output.read_text())
+        self.assertEqual(result["appearsWithBabka"], {"photos": 2, "videos": 0})
+        self.assertEqual(result["babkaCoverage"]["photos"], {"matched": 2, "unmatched": 1, "incomplete": 0})
+        self.assertEqual(result["babkaReview"], {
+            "photosConfirmedAsBabka": 1, "photosConfirmedAsOtherCats": 1,
+        })
+        detector.matches.assert_called_once_with(unreviewed.resolve())
+
+    def test_labels_reject_non_boolean_values(self):
+        labels_path = self.photo.with_name("babka-labels.json")
+        labels_path.write_text(json.dumps({by_content(self.photo).hex(): "false"}))
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            load_babka_labels(labels_path)
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires FFmpeg")
     def test_scan_counts_photo_and_video_and_records_decode_failure(self):

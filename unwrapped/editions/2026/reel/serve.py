@@ -92,6 +92,7 @@ def preview_data():
 
 class PreviewHandler(BaseHTTPRequestHandler):
     include_private_data = False
+    include_fann_message = False
     demo_snapshot = b"{}"
 
     def log_message(self, *args):
@@ -107,7 +108,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
         route = urlsplit(self.path).path
         if route in MESSAGE_ASSETS:
             required = ("/fann-message.mp4", "/fann-message.vtt")
-            if not self.include_private_data or not all(MESSAGE_ASSETS[key][0].is_file() for key in required):
+            if not self.include_fann_message or not all(MESSAGE_ASSETS[key][0].is_file() for key in required):
                 self.send_error(404)
                 return
             path, content_type = MESSAGE_ASSETS[route]
@@ -189,8 +190,13 @@ def main():
     parser.add_argument("--port", type=int, default=8767)
     parser.add_argument("--show-approved-demo-stats", action="store_true")
     parser.add_argument("--show-approved-demo-rhythm", action="store_true")
+    parser.add_argument(
+        "--show-approved-fann-message", action="store_true",
+        help="Serve the curated message on a preview protected by authentication or an SSH tunnel.",
+    )
     args = parser.parse_args()
     PreviewHandler.include_private_data = args.host in {"localhost", "127.0.0.1"}
+    PreviewHandler.include_fann_message = PreviewHandler.include_private_data or args.show_approved_fann_message
     demo = {}
     if args.show_approved_demo_stats:
         path = EDITION / "data" / "approved-demo-stats.json"

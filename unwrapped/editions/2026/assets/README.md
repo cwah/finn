@@ -1,3 +1,3 @@
 # Local edition assets
 
-Place selected photos, video, and audio under `curated/`. Keep these files local. Source media stays under `../data/originals/`.
+Place selected photos and video under `curated/` and audio clips under `audio/`. Keep these files local. Source media stays under `../data/originals/`.
