@@ -1,7 +1,7 @@
 # Publish a private Finn Unwrapped edition
 
 The 2026 reel at `/?review=2026` is available only to the authenticated Finnbook
-users `catherine` and `adam`. Until the first upload the gift card opens the labeled sample.
+users `catherine`, `adam`, and `vardhan`. The review push audience is managed separately. Until the first upload the gift card opens the labeled sample.
 Only the 2026 player and routes are enabled. Each year gets its own directory.
 
 ## Prepare a release on the computer holding the approved files

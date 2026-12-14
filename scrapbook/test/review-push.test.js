@@ -83,6 +83,7 @@ test('push route denies anonymous users and other accounts before selecting any 
   });
   assert.throws(() => call(null), NotFoundError);
   assert.throws(() => call('users', 'other'), NotFoundError);
+  assert.throws(() => call('users', 'vardhan'), NotFoundError);
   assert.throws(() => call('_superusers', 'catherine'), NotFoundError);
   assert.equal(call('users', 'adam'), 'eligible');
   assert.throws(() => call('users', 'Adam'), NotFoundError);

@@ -3,7 +3,7 @@
 routerAdd('GET', '/api/finnbook/review/2026/content/{name}', (e) => {
   e.response.header().set('Cache-Control', 'private, no-store');
   e.response.header().set('X-Content-Type-Options', 'nosniff');
-  if (!e.auth || e.auth.collection().name !== 'users' || !['catherine', 'adam'].includes(e.auth.get('username'))) {
+  if (!e.auth || e.auth.collection().name !== 'users' || !['catherine', 'adam', 'vardhan'].includes(e.auth.get('username'))) {
     throw new NotFoundError();
   }
 
