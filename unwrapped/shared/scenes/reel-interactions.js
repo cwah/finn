@@ -3,6 +3,8 @@ const CENTER = 160;
 const SLICE = 2 * Math.PI / BINS;
 const ANGLE_ORIGIN = -Math.PI / 2;
 
+export { horizontalDrag, horizontalWheel, sceneSteps };
+
 function element(tag, text) {
   const item = document.createElement(tag);
   if (text != null) item.textContent = text;
@@ -16,165 +18,414 @@ function button(text, action) {
   return item;
 }
 
+export function shareButton(label, action) {
+  const item = button("", action);
+  item.classList.add("share-button");
+  const namespace = "http://www.w3.org/2000/svg";
+  const icon = document.createElementNS(namespace, "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  const mark = document.createElementNS(namespace, "path");
+  mark.setAttribute("d", "M12 16V3m-4 4 4-4 4 4M7 10H5v11h14V10h-2");
+  icon.append(mark);
+  item.append(icon, element("span", label));
+  return item;
+}
+
+function reactionIcon(pathData) {
+  const namespace = "http://www.w3.org/2000/svg";
+  const icon = document.createElementNS(namespace, "svg");
+  icon.setAttribute("viewBox", "0 0 32 28");
+  icon.setAttribute("aria-hidden", "true");
+  icon.setAttribute("focusable", "false");
+  const path = document.createElementNS(namespace, "path");
+  path.setAttribute("d", pathData);
+  icon.append(path);
+  return icon;
+}
+
+export function heartIcon() {
+  return reactionIcon("M16 25C13.5 23.6 2.5 17.5 2.5 10.2 2.5 3.2 11.2.7 16 6.6 20.8.7 29.5 3.2 29.5 10.2 29.5 17.5 18.5 23.6 16 25Z");
+}
+
+function playEffect(panel, name, options) {
+  panel.dispatchEvent(new CustomEvent("reel:effect", { bubbles: true, detail: { name, ...options } }));
+}
+
+function sceneSteps(panel, label, step, options = {}) {
+  panel.dataset.sceneStep = "";
+  panel.sceneNavigation = { label, step, ...options };
+}
+
 function timeLabel(index) {
   const hour = Math.floor(index / 4);
   const minute = String(index % 4 * 15).padStart(2, "0");
   return (hour % 12 || 12) + ":" + minute + (hour < 12 ? " AM" : " PM");
 }
 
-function drawClock(canvas, bins, selected) {
+function drawClock(canvas, bins, hand, lanes, feedMax, newestOpacity = 1, sleepDelays = null) {
   const context = canvas.getContext("2d");
+  const opacity = lane => lane === lanes ? newestOpacity : 1;
   context.setTransform(2, 0, 0, 2, 0, 0);
   context.clearRect(0, 0, CENTER * 2, CENTER * 2);
-  context.lineCap = "butt";
+  context.save();
+  context.translate(CENTER, CENTER);
+  context.scale(.92, .92);
+  context.translate(-CENTER, -CENTER);
+
+  for (const [index, [radius, color]] of [[105, "#322638"], [84, "#52313f"], [65, "#344333"]].slice(0, lanes).entries()) {
+    context.globalAlpha = opacity(index + 1);
+    context.beginPath();
+    context.arc(CENTER, CENTER, radius, 0, 2 * Math.PI);
+    context.lineWidth = radius === 105 ? 19 : 1;
+    context.strokeStyle = color;
+    context.stroke();
+  }
+
   bins.forEach((bin, index) => {
-    const { milk, solids } = bin;
-    const start = ANGLE_ORIGIN + (index - 0.5) * SLICE;
-    const drawRing = (radius, width, color) => {
-      context.beginPath();
-      context.arc(CENTER, CENTER, radius, start + 0.004, start + SLICE - 0.004);
-      context.lineWidth = width;
-      context.strokeStyle = color;
-      context.stroke();
-    };
+    const angle = ANGLE_ORIGIN + index * SLICE;
     const coverage = bin.eligibleMinutes ?? bin.observedDays;
-    const recorded = bin.recordedSleepMinutes ?? bin.sleepDays;
-    const fraction = coverage ? recorded / coverage : 0;
-    const sleepColor = coverage ? "hsl(182 64% " + (16 + Math.min(fraction, 1) * 65) + "%)" : "#28252e";
-    drawRing(105, 20, sleepColor);
-    drawRing(86, 10, milk ? "rgba(255,150,139," + Math.min(0.99, 0.38 + milk / 18) + ")" : "#35272b");
-    drawRing(73, 9, solids ? "rgba(208,244,119," + Math.min(0.99, 0.4 + solids / 14) + ")" : "#303426");
+    const asleep = bin.recordedSleepMinutes ?? bin.sleepDays;
+    const fraction = coverage ? Math.min(asleep / coverage, 1) : 0;
+    context.globalAlpha = sleepDelays
+      ? Math.max(0, Math.min(1, (newestOpacity - sleepDelays[index]) / .22))
+      : opacity(1);
+    context.beginPath();
+    context.arc(CENTER, CENTER, 105, angle - SLICE / 2 + .004, angle + SLICE / 2 - .004);
+    context.lineWidth = 19;
+    context.strokeStyle = coverage ? "hsl(" + (285 - 105 * fraction) + " 65% " + (14 + 72 * fraction) + "%)" : "#504658";
+    context.stroke();
+    if (!coverage) {
+      context.beginPath();
+      context.arc(CENTER, CENTER, 105, angle - .009, angle + .009);
+      context.lineWidth = 5;
+      context.strokeStyle = "#b9b0c4";
+      context.stroke();
+    }
+
+    if (lanes >= 2 && bin.milk > 0) {
+      context.globalAlpha = opacity(2);
+      const size = 1.1 + 1.7 * Math.sqrt(bin.milk / feedMax.milk);
+      context.beginPath();
+      context.arc(CENTER + Math.cos(angle) * 84, CENTER + Math.sin(angle) * 84, size, 0, 2 * Math.PI);
+      context.fillStyle = "#ff968b";
+      context.fill();
+    }
+    if (lanes >= 3 && bin.solids > 0) {
+      context.globalAlpha = opacity(3);
+      const size = 2 + 2.4 * Math.sqrt(bin.solids / feedMax.solids);
+      context.fillStyle = "#d0f477";
+      context.fillRect(CENTER + Math.cos(angle) * 65 - size / 2, CENTER + Math.sin(angle) * 65 - size / 2, size, size);
+    }
   });
 
-  const angle = ANGLE_ORIGIN + selected * SLICE;
-  context.beginPath();
-  context.moveTo(CENTER + Math.cos(angle) * 63, CENTER + Math.sin(angle) * 63);
-  context.lineTo(CENTER + Math.cos(angle) * 124, CENTER + Math.sin(angle) * 124);
-  context.lineWidth = 2;
-  context.strokeStyle = "#fff9ec";
-  context.stroke();
+  context.globalAlpha = 1;
+  if (hand !== null) {
+    const angle = ANGLE_ORIGIN + hand * SLICE;
+    context.beginPath();
+    context.moveTo(CENTER + Math.cos(angle) * 54, CENTER + Math.sin(angle) * 54);
+    context.lineTo(CENTER + Math.cos(angle) * 123, CENTER + Math.sin(angle) * 123);
+    context.lineWidth = 2;
+    context.strokeStyle = "#fff9ec";
+    context.stroke();
+  }
 
+  context.restore();
   context.fillStyle = "#f5f0e8";
-  context.font = "600 10px sans-serif";
+  context.font = "750 21px sans-serif";
   context.textAlign = "center";
   context.textBaseline = "middle";
-  for (const [text, x, y] of [["MIDNIGHT", 160, 29], ["6 AM", 298, 160], ["NOON", 160, 291], ["6 PM", 22, 160]]) {
+  for (const [text, x, y] of [
+    ["MIDNIGHT", 160, 26], ["NOON", 160, 294],
+  ]) {
     context.fillText(text, x, y);
   }
+  context.font = "750 18px sans-serif";
+  context.fillText("6 AM", 295, 160);
+  context.fillText("6 PM", 25, 160);
 }
 
 export function rhythmExplorer(months, { demo = false } = {}) {
   const panel = element("div");
   panel.className = "rhythm-panel";
   panel.dataset.sceneInteraction = "";
-  let selectedMonth = demo ? 0 : months.length - 1;
-  let selectedBin = 24;
-  let handPosition = selectedBin;
-  let pointerId = null;
-  let pendingHand = handPosition;
-  let frame = 0;
-
+  panel.dataset.scenePlayback = "";
+  const clock = element("div");
+  clock.className = "rhythm-clock";
   const chart = element("canvas");
-  chart.width = 640;
-  chart.height = 640;
-  chart.tabIndex = 0;
-  chart.setAttribute("role", "slider");
-  chart.setAttribute("aria-label", "Time of day on a 24-hour clock");
-  chart.setAttribute("aria-valuemin", "0");
-  chart.setAttribute("aria-valuemax", String(BINS - 1));
+  chart.width = chart.height = CENTER * 4;
+  const face = element("div");
+  face.className = "rhythm-face";
+  face.setAttribute("aria-hidden", "true");
+  const timeValue = element("strong");
+  const faceLabel = element("small");
+  face.append(timeValue, faceLabel);
+  clock.append(chart, face);
 
   const legend = element("ul");
   legend.className = "rhythm-legend";
-  for (const [kind, label] of [
-    ["sleep", "Brighter teal = more time asleep that month"], ["milk", "Milk feeds"], ["solids", "Solids"], ["missing", "No sleep coverage"],
-  ]) {
+  const keys = [
+    ["sleep", "Sleep"], ["milk", "Milk feeds"], ["solids", "Solids"], ["missing", "No sleep coverage"],
+  ].map(([kind, label]) => {
     const item = element("li", label);
     item.dataset.ring = kind;
     legend.append(item);
-  }
+    return item;
+  });
 
-  const controls = element("div");
-  controls.className = "rhythm-controls";
-  const month = element("select");
-  for (const [index, entry] of months.entries()) {
-    const option = element("option", entry.name);
-    option.value = index;
-    month.append(option);
-  }
-  month.value = selectedMonth;
-  const monthLabel = element("label", "Month");
-  monthLabel.append(month);
+  const narrative = element("p");
+  narrative.className = "rhythm-narrative";
+  const storyActions = element("div");
+  storyActions.className = "story-actions rhythm-story-actions";
+  const nextStep = button("Continue", advance);
+  const pause = button("Pause", () => {
+    paused = !paused;
+    updateStoryControls();
+    schedule();
+  });
+  const skip = button("Skip to the end", finish);
+  const exploreButton = button("Explore Finn’s daily rhythm", explore);
+  const replay = button("Replay", () => {
+    mode = "story";
+    step = 0;
+    paused = false;
+    fadeElapsed = 0;
+    sleepDelays = randomSleepDelays();
+    render();
+    (reducedMotion.matches ? nextStep : pause).focus({ preventScroll: true });
+    schedule();
+  });
+  nextStep.className = "story-primary";
+  storyActions.append(nextStep, pause, skip, exploreButton, replay);
 
-  controls.append(monthLabel);
-
-  const timeValue = element("strong");
-  timeValue.className = "rhythm-time";
-  timeValue.setAttribute("aria-hidden", "true");
-  const clock = element("div");
-  clock.className = "rhythm-clock";
-  clock.append(chart, timeValue);
-
+  const exploration = element("div");
+  exploration.className = "rhythm-exploration";
+  const scrubberLabel = element("label");
+  const monthValue = element("strong");
+  const month = element("input");
+  month.type = "range";
+  month.min = "0";
+  month.max = String(months.length - 1);
+  month.setAttribute("aria-label", "Month");
+  scrubberLabel.append(monthValue, month);
   const readout = element("output");
   readout.className = "rhythm-readout";
   readout.setAttribute("aria-live", "polite");
-  panel.append(clock, legend, controls, readout);
-  if (!demo) {
-    const coverage = element("p", "Periods without recordings may include sleep or awake time.");
-    coverage.className = "rhythm-coverage";
-    panel.append(coverage);
+  const coverageDetails = element("details");
+  coverageDetails.className = "rhythm-coverage";
+  const coverageCopy = element("p");
+  coverageDetails.append(element("summary", "How to read the clock"), coverageCopy);
+  const done = button("Done exploring", () => {
+    finish();
+    exploreButton.focus({ preventScroll: true });
+  });
+  done.className = "story-secondary";
+  const exploreActions = element("div");
+  exploreActions.className = "rhythm-explore-actions";
+  exploreActions.append(coverageDetails, done);
+  exploration.append(scrubberLabel, readout, exploreActions);
+  const storyPanel = element("div");
+  storyPanel.className = "rhythm-story";
+  storyPanel.append(narrative, storyActions);
+  const modeSlot = element("div");
+  modeSlot.className = "rhythm-mode-slot";
+  modeSlot.append(storyPanel, exploration);
+
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const firstSleep = Math.max(0, months.findIndex(entry => entry.bins.some(bin => (bin.eligibleMinutes ?? bin.observedDays) > 0)));
+  const firstSolids = months.findIndex(entry => entry.bins.some(bin => bin.solids > 0));
+  const feedMax = {
+    milk: Math.max(1, ...months.flatMap(entry => entry.bins.map(bin => bin.milk))),
+    solids: Math.max(1, ...months.flatMap(entry => entry.bins.map(bin => bin.solids))),
+  };
+  const beats = [
+    { index: firstSleep, lanes: 1, copy: "Finn slept. Brighter cyan means more time asleep." },
+    { index: firstSleep, lanes: 2, copy: "Finn drank. Coral dots show recorded milk feeds." },
+    { index: firstSolids < 0 ? firstSleep : firstSolids, lanes: 3,
+      copy: firstSolids < 0 ? "The lime ring is for solids." : "Finn dined. Lime squares show recorded solids." },
+    ...months.map((entry, index) => ({ index, lanes: 3, copy: "Look how Finn’s days changed." })),
+  ];
+  const last = months.length - 1;
+  const monthDelay = 1450;
+  const fadeDuration = 1700;
+  let mode = "story";
+  let step = 0;
+  let selectedMonth = last;
+  let selectedBin = 24;
+  let hand = selectedBin;
+  let pointerId = null;
+  let pendingHand = hand;
+  let frame = 0;
+  let timer;
+  let active = false;
+  let paused = false;
+  let fadeElapsed = 0;
+  let fadeFrame = 0;
+  let sleepDelays = randomSleepDelays();
+
+  panel.append(clock, legend, modeSlot);
+
+  function laneOpacity() {
+    return mode === "story" && step < 3 && !reducedMotion.matches ? fadeElapsed / fadeDuration : 1;
   }
 
-  function update() {
-    const bins = months[selectedMonth].bins;
-    const bin = bins[selectedBin];
+  function randomSleepDelays() {
+    return Array.from({ length: BINS }, () => Math.random() * .78);
+  }
+
+  function drawBeat(beat) {
+    const exploring = mode === "explore";
+    const staggerSleep = mode === "story" && step === 0 && !reducedMotion.matches;
+    drawClock(chart, months[beat.index].bins, exploring ? hand : null, beat.lanes, feedMax,
+      laneOpacity(), staggerSleep ? sleepDelays : null);
+  }
+
+  function updateStoryControls() {
+    const story = mode === "story";
+    const ready = laneOpacity() === 1;
+    nextStep.hidden = !story || !(reducedMotion.matches || (step < 3 && ready));
+    pause.hidden = !story || reducedMotion.matches || (step < 3 && ready);
+    pause.textContent = paused ? "Resume" : "Pause";
+  }
+
+  function render() {
+    const exploring = mode === "explore";
+    const story = mode === "story";
+    const end = mode === "end";
+    const beat = story ? beats[step] : { index: exploring ? selectedMonth : last, lanes: 3 };
+    const entry = months[beat.index];
+    panel.dataset.mode = mode;
+    panel.dataset.lanes = beat.lanes;
+    panel.dataset.month = entry.name;
+    exploration.inert = !exploring;
+    storyPanel.inert = exploring;
+    updateStoryControls();
+    skip.hidden = !story;
+    exploreButton.hidden = replay.hidden = !end;
+    keys[1].inert = beat.lanes < 2;
+    keys[2].inert = beat.lanes < 3;
+    narrative.textContent = story ? beat.copy : "Finn’s days in one spin. Want a closer look?";
+    chart.tabIndex = exploring ? 0 : -1;
+    chart.toggleAttribute("data-local-touch", exploring);
+    chart.setAttribute("role", exploring ? "slider" : "img");
+    chart.setAttribute("aria-label", exploring ? "Time of day on a 24-hour clock" : entry.name + " daily rhythm");
+    timeValue.textContent = exploring ? timeLabel(selectedBin) : entry.name;
+    faceLabel.textContent = exploring ? entry.name : "24 hours";
+    monthValue.textContent = months[selectedMonth].name;
+    if (exploring) {
+      chart.setAttribute("aria-valuemin", "0");
+      chart.setAttribute("aria-valuemax", String(BINS - 1));
+      month.value = selectedMonth;
+      month.setAttribute("aria-valuetext", entry.name);
+      updateReadout();
+    } else {
+      for (const attribute of ["aria-valuemin", "aria-valuemax", "aria-valuenow", "aria-valuetext"]) chart.removeAttribute(attribute);
+    }
+    drawBeat(beat);
+    panel.sceneNavigation.label = exploring ? "month" : "rhythm step";
+    panel.dispatchEvent(new Event("reel:options", { bubbles: true }));
+  }
+
+  function updateReadout() {
+    const bin = months[selectedMonth].bins[selectedBin];
     const label = timeLabel(selectedBin);
     chart.setAttribute("aria-valuetext", label);
     chart.setAttribute("aria-valuenow", String(selectedBin));
     timeValue.textContent = label;
-    if (demo) {
-      readout.textContent = bin.observedDays
-        ? label + " · Sleep on " + bin.sleepDays + " of " + bin.observedDays + " sample days · " + bin.milk + " milk, " + bin.solids + " solids"
-        : label + " · No sample observations";
-    } else {
-      const sleep = bin.eligibleMinutes
-        ? Math.round(bin.recordedSleepMinutes) + " of " + Math.round(bin.eligibleMinutes) + " min asleep across " + bin.eligibleDays + " days with sleep recordings"
-        : "No sleep coverage";
-      readout.textContent = label + " · " + sleep + " · " + bin.milk + " milk, " + bin.solids + " solids";
-    }
-    drawClock(chart, bins, handPosition);
+    const total = demo ? bin.observedDays : bin.eligibleMinutes;
+    const asleep = demo ? bin.sleepDays : bin.recordedSleepMinutes;
+    const sleep = total ? Math.round(Math.min(asleep / total, 1) * 100) + "% of covered time asleep" : "No sleep coverage";
+    readout.textContent = label + " · " + sleep + " · " + bin.milk + " milk · " + bin.solids + " solids";
+    const detail = total
+      ? (demo ? bin.sleepDays + " of " + bin.observedDays + " sample days asleep."
+        : Math.round(asleep) + " of " + Math.round(total) + " min asleep across " + bin.eligibleDays + " covered days.")
+      : "No sleep recordings cover this slot.";
+    coverageCopy.textContent = detail + " Larger dots and squares mean more feeds recorded in the same 15-minute slot across the month.";
   }
 
-  month.addEventListener("change", () => {
-    selectedMonth = Number(month.value);
-    update();
-  });
+  function stopPlayback() {
+    clearTimeout(timer);
+    cancelAnimationFrame(fadeFrame);
+  }
+  function schedule() {
+    stopPlayback();
+    if (!active || mode !== "story" || paused || reducedMotion.matches) return;
+    if (step >= 3) {
+      timer = setTimeout(advance, monthDelay);
+    } else if (fadeElapsed < fadeDuration) {
+      const beat = beats[step];
+      let start;
+      function fade(now) {
+        start ??= now - fadeElapsed;
+        fadeElapsed = Math.min(fadeDuration, now - start);
+        drawBeat(beat);
+        if (fadeElapsed < fadeDuration) {
+          fadeFrame = requestAnimationFrame(fade);
+        } else {
+          const usedPause = document.activeElement === pause;
+          updateStoryControls();
+          if (usedPause) nextStep.focus({ preventScroll: true });
+        }
+      }
+      fadeFrame = requestAnimationFrame(fade);
+    }
+  }
+  function advance() {
+    const restoreFocus = document.activeElement === nextStep;
+    if (++step >= beats.length) {
+      finish();
+      return;
+    }
+    paused = false;
+    fadeElapsed = 0;
+    render();
+    if (restoreFocus && nextStep.hidden) pause.focus({ preventScroll: true });
+    schedule();
+  }
+  function finish() {
+    stopPlayback();
+    const restoreFocus = storyActions.contains(document.activeElement);
+    mode = "end";
+    render();
+    if (restoreFocus) exploreButton.focus({ preventScroll: true });
+  }
+  function explore() {
+    mode = "explore";
+    selectedMonth = last;
+    render();
+    month.focus({ preventScroll: true });
+  }
+  panel.addEventListener("reel:enter", () => { active = true; schedule(); });
+  panel.addEventListener("reel:leave", () => { active = false; stopPlayback(); });
+  reducedMotion.addEventListener("change", () => { render(); schedule(); });
+  month.addEventListener("input", () => { selectedMonth = Number(month.value); render(); });
+
   function clockPoint(event) {
     const rect = chart.getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width - 0.5;
     const y = (event.clientY - rect.top) / rect.height - 0.5;
     return { radius: Math.hypot(x, y), position: ((Math.atan2(y, x) - ANGLE_ORIGIN) / SLICE + BINS) % BINS };
   }
-
   function moveHand(position) {
     pendingHand = position;
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      handPosition = pendingHand;
-      const bin = Math.round(handPosition) % BINS;
-      if (bin === selectedBin) {
-        drawClock(chart, months[selectedMonth].bins, handPosition);
-        return;
+      if (mode !== "explore") return;
+      hand = pendingHand;
+      const bin = Math.round(hand) % BINS;
+      if (selectedBin !== bin) {
+        selectedBin = bin;
+        updateReadout();
       }
-      selectedBin = bin;
-      update();
+      drawClock(chart, months[selectedMonth].bins, hand, 3, feedMax);
     });
   }
 
   chart.addEventListener("pointerdown", event => {
-    if (!event.isPrimary || event.button !== 0) return;
+    if (mode !== "explore" || !event.isPrimary || event.button !== 0) return;
     const { radius, position } = clockPoint(event);
-    if (radius < 0.18 || radius > 0.405) return;
+    if (radius < 0.15 || radius > 0.41) return;
     pointerId = event.pointerId;
     chart.setPointerCapture(pointerId);
     chart.classList.add("sweeping");
@@ -183,22 +434,42 @@ export function rhythmExplorer(months, { demo = false } = {}) {
   chart.addEventListener("pointermove", event => {
     if (event.pointerId !== pointerId) return;
     const { radius, position } = clockPoint(event);
-    if (radius >= 0.1) moveHand(position);
+    if (radius >= .1) moveHand(position);
   });
   chart.addEventListener("lostpointercapture", () => {
     pointerId = null;
     chart.classList.remove("sweeping");
   });
   chart.addEventListener("keydown", event => {
+    if (mode !== "explore") return;
     const moves = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -4, PageUp: 4,
       Home: -BINS, End: BINS };
     if (!Object.hasOwn(moves, event.key)) return;
     event.preventDefault();
     selectedBin = Math.max(0, Math.min(BINS - 1, selectedBin + moves[event.key]));
-    handPosition = selectedBin;
-    update();
+    hand = selectedBin;
+    render();
   });
-  update();
+  sceneSteps(panel, "rhythm step", direction => {
+    if (mode === "explore") {
+      selectedMonth = Math.max(0, Math.min(last, selectedMonth + direction));
+      render();
+    } else if (mode === "end" ? direction < 0 : step + direction >= 0) {
+      const next = mode === "end" ? beats.length - 1 : step + direction;
+      if (next === beats.length) {
+        finish();
+        return;
+      }
+      stopPlayback();
+      mode = "story";
+      step = next;
+      paused = true;
+      fadeElapsed = fadeDuration;
+      render();
+    }
+  }, { anchor: clock, atStart: () => mode === "explore" ? selectedMonth === 0 : mode === "story" && step === 0,
+    atEnd: () => mode === "explore" ? selectedMonth === last : mode === "end" });
+  render();
   return panel;
 }
 
@@ -215,6 +486,8 @@ export function collectibleCarousel(cards, year) {
 
   const card = element("div");
   card.className = "collectible-card";
+  card.tabIndex = 0;
+  card.setAttribute("role", "button");
   const artwork = element("div");
   artwork.className = "collectible-art";
   artwork.setAttribute("aria-hidden", "true");
@@ -232,10 +505,7 @@ export function collectibleCarousel(cards, year) {
   status.className = "collectible-status";
   status.setAttribute("role", "status");
 
-  const controls = element("div");
-  controls.className = "collectible-controls";
-  const previous = button("Previous card", () => move(-1));
-  const flip = button("Flip card", () => {
+  function flipCard() {
     const outgoing = takeCurrentCard();
     flipped = !flipped;
     update();
@@ -249,13 +519,27 @@ export function collectibleCarousel(cards, year) {
         { transform: "rotateY(0deg)" },
       ], { duration: 200, delay: 170, fill: "backwards", easing: "ease-out" });
     }
-  });
-  flip.setAttribute("aria-pressed", "false");
-  const next = button("Next card", () => move(1));
-  controls.append(previous, flip, next);
-  previous.disabled = next.disabled = cards.length < 2;
+  }
   stack.append(card);
-  panel.append(stack, controls, status);
+  panel.append(stack, status);
+  card.addEventListener("click", flipCard);
+  card.addEventListener("keydown", event => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    flipCard();
+  });
+  if (cards.length > 1) {
+    sceneSteps(panel, "card", move, { anchor: stack });
+    card.dataset.localTouch = "";
+    horizontalDrag(card, {
+      move: dx => card.style.setProperty("--collectible-drag", dx + "px"),
+      release: dx => {
+        if (dx) move(-Math.sign(dx), dx);
+        else card.style.removeProperty("--collectible-drag");
+      },
+    });
+    horizontalWheel(stack, move);
+  }
 
   function takeCurrentCard() {
     stack.querySelector(".collectible-outgoing")?.remove();
@@ -264,6 +548,7 @@ export function collectibleCarousel(cards, year) {
     const outgoing = card.cloneNode(true);
     outgoing.classList.add("collectible-outgoing");
     outgoing.setAttribute("aria-hidden", "true");
+    outgoing.removeAttribute("tabindex");
     stack.append(outgoing);
     return outgoing;
   }
@@ -273,15 +558,16 @@ export function collectibleCarousel(cards, year) {
     animation.onfinish = () => outgoing.remove();
   }
 
-  function move(offset) {
+  function move(offset, dx = 0) {
     const outgoing = takeCurrentCard();
+    card.style.removeProperty("--collectible-drag");
     selected = (selected + offset + cards.length) % cards.length;
     flipped = false;
     update();
     if (outgoing) {
       animateOutgoing(outgoing, [
-        { transform: "translateX(0) rotate(0)", opacity: 1 },
-        { transform: `translateX(${offset * -49}%) rotate(${offset * -13}deg)`, opacity: 0 },
+        { transform: `translateX(${dx}px) rotate(0)`, opacity: 1 },
+        { transform: `translateX(${-offset * (card.offsetWidth + Math.abs(dx))}px) rotate(${-offset * 13}deg)`, opacity: 0 },
       ], { duration: 320, easing: "ease-in" });
       card.animate([
         { transform: `translateX(${offset * 12}px) translateY(10px) rotate(${offset * 4}deg) scale(.96)` },
@@ -294,65 +580,321 @@ export function collectibleCarousel(cards, year) {
     const current = cards[selected];
     card.dataset.scene = current.art;
     card.classList.toggle("flipped", flipped);
-    flip.setAttribute("aria-pressed", String(flipped));
+    card.setAttribute("aria-pressed", String(flipped));
+    card.setAttribute("aria-label", current.title + ", flip card");
     name.textContent = current.title;
     body.textContent = flipped ? current.detail : current.caption;
-    status.textContent = "Card " + (selected + 1) + " of " + cards.length + " · " + current.title + (flipped ? " · " + current.detail : "");
+    status.textContent = "Card " + (selected + 1) + " of " + cards.length;
   }
   update();
   return panel;
 }
 
-function sequenceControls(panel, count, label, interval, render) {
+function autoplaySequence(panel, count, label, interval, render, anchor) {
   panel.dataset.sceneInteraction = "";
   let index = 0;
   let timer;
   let started = false;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-  const controls = element("div");
-  controls.className = "collectible-controls";
-  const previous = button("Previous", () => { pause(); show(index - 1); });
-  const play = button("Play " + label, () => {
-    if (timer) pause();
-    else {
-      if (index === count - 1) show(0);
-      start();
-    }
-  });
-  const next = button("Next", () => { pause(); show(index + 1); });
-  controls.append(previous, play, next);
 
   function show(position) {
     index = Math.max(0, Math.min(position, count - 1));
     render(index, !reducedMotion.matches);
-    previous.disabled = index === 0;
-    next.disabled = index === count - 1;
-    if (next.disabled) pause();
+    if (index === count - 1) pause();
+    panel.dispatchEvent(new Event("reel:options", { bubbles: true }));
   }
 
   function start() {
     started = true;
-    timer = setInterval(() => show(index + 1), interval);
-    play.textContent = "Pause " + label;
+    timer = setTimeout(tick, interval);
+  }
+
+  function tick() {
+    show(index + 1);
+    if (timer) start();
   }
 
   function pause() {
-    clearInterval(timer);
+    clearTimeout(timer);
     timer = undefined;
-    play.textContent = index === count - 1 ? "Replay " + label : "Play " + label;
+  }
+
+  function seek(position) {
+    started = true;
+    show(position);
+    pause();
   }
 
   show(0);
   if (count > 1) {
+    sceneSteps(panel, label, direction => seek(index + direction),
+      { anchor, atStart: () => index === 0, atEnd: () => index === count - 1 });
     new IntersectionObserver(([entry]) => {
       if (entry.intersectionRatio < 0.85) pause();
       else if (!started && !reducedMotion.matches) start();
     }, { threshold: 0.85 }).observe(panel);
     reducedMotion.addEventListener("change", () => { if (reducedMotion.matches) pause(); });
-  } else {
-    controls.hidden = true;
   }
-  return controls;
+  function suspend() {
+    const wasPlaying = Boolean(timer);
+    pause();
+    return () => { if (wasPlaying && !reducedMotion.matches) start(); };
+  }
+  return { suspend, move: offset => seek(index + offset) };
+}
+
+export function dreamDial(answer, hours, weeks) {
+  const panel = element("div");
+  panel.className = "dream-dial";
+  panel.dataset.sceneInteraction = panel.dataset.scenePlayback = "";
+  const ring = element("div");
+  ring.className = "dream-ring";
+  ring.tabIndex = 0;
+  ring.setAttribute("role", "slider");
+  ring.setAttribute("aria-label", "Your guess");
+  ring.setAttribute("aria-valuemin", "0");
+  ring.setAttribute("aria-valuemax", "100");
+  ring.innerHTML = `
+    <svg viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+      <defs><linearGradient id="dream-progress-color" x1="0" y1="0" x2="1" y2="1">
+        <stop stop-color="#bdffff"/><stop offset=".52" stop-color="#9da6ff"/><stop offset="1" stop-color="#ecb9fa"/>
+      </linearGradient></defs>
+      <circle class="dream-track" cx="100" cy="100" r="88"/>
+      <circle class="dream-progress" cx="100" cy="100" r="88" pathLength="100" transform="rotate(-90 100 100)"/>
+      <circle class="dream-handle" r="6"/>
+      <path class="dream-guess-marker" d="M0 -7 7 0 0 7 -7 0Z"/>
+    </svg>`;
+  const progress = ring.querySelector(".dream-progress");
+  const handle = ring.querySelector(".dream-handle");
+  const guessMarker = ring.querySelector(".dream-guess-marker");
+  const readout = element("span", "0%");
+  readout.setAttribute("aria-hidden", "true");
+  ring.append(readout);
+  const markers = element("div");
+  markers.className = "dream-markers";
+  const guessLabel = element("span");
+  guessLabel.className = "dream-guess-label";
+  guessLabel.hidden = true;
+  markers.append(guessLabel);
+  const hint = element("p", "Drag to guess the share of Finn’s life spent asleep.");
+  hint.className = "dream-hint";
+  const reveal = element("div");
+  reveal.className = "dream-reveal";
+  reveal.setAttribute("role", "status");
+  const title = element("strong", "Living the dream. Literally.");
+  const result = element("p");
+  reveal.append(title, result);
+  const lock = button("Lock in your guess", submit);
+  lock.className = "dream-lock";
+  let animation = 0;
+  let guess;
+  let selection = 0;
+  let drag;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+  function show(value) {
+    const whole = Math.round(value);
+    const theta = value * Math.PI / 50;
+    progress.setAttribute("stroke-dasharray", value + " 100");
+    handle.setAttribute("cx", 100 + 88 * Math.sin(theta));
+    handle.setAttribute("cy", 100 - 88 * Math.cos(theta));
+    ring.setAttribute("aria-valuenow", whole);
+    ring.setAttribute("aria-valuetext", whole + " percent");
+    readout.textContent = whole + "%";
+  }
+
+  function finish() {
+    cancelAnimationFrame(animation);
+    animation = 0;
+    show(answer);
+    result.textContent = "Finn spent an estimated " + answer + "% of his life asleep. " + hours +
+      " hours, or " + weeks + " weeks.";
+    panel.dataset.phase = "revealed";
+  }
+
+  function submit() {
+    if (guess !== undefined) return;
+    guess = Math.round(selection);
+    const theta = guess * Math.PI / 50;
+    guessMarker.setAttribute("transform", `translate(${100 + 88 * Math.sin(theta)} ${100 - 88 * Math.cos(theta)})`);
+    guessLabel.textContent = "Your guess: " + guess + "%";
+    guessLabel.hidden = false;
+    panel.dataset.phase = "revealing";
+    lock.disabled = true;
+    ring.tabIndex = -1;
+    ring.setAttribute("aria-disabled", "true");
+    ring.setAttribute("aria-label", "Estimated share of life asleep");
+    if (reducedMotion.matches) {
+      finish();
+      return;
+    }
+    const start = performance.now();
+    show(0);
+    function grow(now) {
+      const elapsed = now - start;
+      const value = answer > 50
+        ? (elapsed < 650 ? 50 * elapsed / 650 : 50 + (answer - 50) * Math.max(0, (elapsed - 950) / 450))
+        : answer * elapsed / 850;
+      if (value >= answer) finish();
+      else {
+        show(Math.max(0, value));
+        animation = requestAnimationFrame(grow);
+      }
+    }
+    animation = requestAnimationFrame(grow);
+  }
+
+  function update(value) {
+    selection = Math.max(0, Math.min(100, value));
+    show(selection);
+  }
+
+  function point(event) {
+    const rect = ring.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width - .5;
+    const y = (event.clientY - rect.top) / rect.height - .5;
+    return { angle: (Math.atan2(x, -y) * 50 / Math.PI + 100) % 100, radius: Math.hypot(x, y) };
+  }
+
+  ring.addEventListener("pointerdown", event => {
+    if (guess !== undefined || !event.isPrimary || event.button !== 0) return;
+    const { angle, radius } = point(event);
+    if (radius < .25 || radius > .53) return;
+    drag = { id: event.pointerId, angle };
+    ring.focus({ preventScroll: true });
+    ring.setPointerCapture(event.pointerId);
+    update(angle < 1 && selection > 50 ? 100 : angle);
+  });
+  ring.addEventListener("pointermove", event => {
+    if (drag?.id !== event.pointerId || guess !== undefined) return;
+    const { angle, radius } = point(event);
+    if (radius < .18) return;
+    const delta = (angle - drag.angle + 150) % 100 - 50;
+    drag.angle = angle;
+    update(selection + delta);
+  });
+  ring.addEventListener("lostpointercapture", () => { drag = undefined; });
+  ring.addEventListener("keydown", event => {
+    if (guess !== undefined) return;
+    const steps = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 };
+    if (!Object.hasOwn(steps, event.key) && event.key !== "Home" && event.key !== "End") return;
+    event.preventDefault();
+    update(event.key === "Home" ? 0 : event.key === "End" ? 100 : Math.round(selection) + steps[event.key]);
+  });
+  sceneSteps(panel, "guess", direction => {
+    if (guess === undefined) update(Math.round(selection) + direction);
+  }, { keyboardOnly: true });
+  panel.addEventListener("reel:leave", () => { if (animation) finish(); });
+  reducedMotion.addEventListener("change", () => { if (animation && reducedMotion.matches) finish(); });
+  show(selection);
+  panel.append(ring, markers, hint, lock, reveal);
+  return panel;
+}
+
+export function signatureSleepStyles(collection) {
+  const panel = element("div");
+  panel.className = "sleep-styles";
+  const groups = Array.isArray(collection) ? collection.filter(group =>
+    group?.title && Array.isArray(group.photos) && group.photos.some(photo => photo?.src)) : [];
+  if (!groups.length) {
+    panel.append(element("p", "Finn’s sleeping-photo collection is coming soon."));
+    return panel;
+  }
+  const slides = element("div");
+  slides.className = "sleep-styles-slides";
+  const viewport = element("div");
+  viewport.className = "sleep-styles-viewport";
+  viewport.dataset.localTouch = "";
+  viewport.append(slides);
+  const dialog = element("dialog");
+  dialog.className = "artwork-viewer sleep-photo-viewer";
+  dialog.setAttribute("aria-label", "Sleep photo");
+  const close = button("Close photo", () => dialog.close());
+  close.autofocus = true;
+  const enlarged = element("img");
+  dialog.append(close, enlarged);
+  dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
+  let resume;
+  dialog.addEventListener("close", () => {
+    enlarged.removeAttribute("src");
+    resume?.();
+    resume = undefined;
+  });
+
+  function thumbnail(photo, title, index) {
+    const description = photo.alt ?? title;
+    const tile = button("", () => {
+      resume = suspend();
+      enlarged.src = photo.src;
+      enlarged.alt = description;
+      dialog.showModal();
+    });
+    tile.className = "sleep-photo-tile";
+    tile.setAttribute("aria-label", "Enlarge photo " + (index + 1) + ": " + description);
+    const image = element("img");
+    image.src = photo.src;
+    image.alt = "";
+    image.draggable = false;
+    image.decoding = "async";
+    if (photo.position) image.style.objectPosition = photo.position;
+    tile.append(image);
+    return tile;
+  }
+
+  const photoGroups = groups.map(group => {
+    const slide = element("figure");
+    slide.className = "sleep-styles-slide";
+    const photos = element("div");
+    photos.className = "sleep-styles-photos";
+    const available = group.photos.filter(photo => photo?.src && !photo.mosaicOnly);
+    const square = available.length >= 6;
+    const isLandscape = photo => photo.width > photo.height;
+    const selected = square ? available.slice(0, 6)
+      : [...available.filter(isLandscape), ...available.filter(photo => !isLandscape(photo))].slice(0, 4);
+    photos.dataset.layout = square ? "square" : "landscape";
+    photos.append(...selected.map((photo, index) => thumbnail(photo, group.title, index)));
+    const caption = element("figcaption");
+    caption.append(element("strong", group.title));
+    if (group.caption) caption.append(element("span", group.caption));
+    slide.append(photos, caption);
+    return slide;
+  });
+  const mosaic = element("figure");
+  mosaic.className = "sleep-styles-slide";
+  const grid = element("div");
+  grid.className = "sleep-styles-mosaic";
+  const allPhotos = groups.flatMap(group => group.photos.filter(photo => photo?.src)
+    .map(photo => ({ photo, title: group.title })));
+  grid.append(...allPhotos.map(({ photo, title }, index) => thumbnail(photo, title, index)));
+  mosaic.append(grid, element("figcaption", "Anywhere. Anytime. Any position."));
+  const pages = [...photoGroups, mosaic];
+  slides.append(...pages);
+  const { suspend, move } = autoplaySequence(panel, pages.length, "sleep style", 3200, index => {
+    slides.style.setProperty("--sleep-slide", index);
+    pages.forEach((page, position) => {
+      const selected = index === position;
+      page.dataset.selected = String(selected);
+      page.inert = !selected;
+    });
+  }, () => slides.querySelector('[data-selected="true"] > div'));
+  let resumeAfterDrag;
+  horizontalDrag(viewport, {
+    move: dx => {
+      resumeAfterDrag ??= suspend();
+      slides.dataset.dragging = "";
+      slides.style.setProperty("--sleep-drag", Math.max(-72, Math.min(72, dx)) + "px");
+    },
+    release: dx => {
+      delete slides.dataset.dragging;
+      slides.style.removeProperty("--sleep-drag");
+      if (dx) move(-Math.sign(dx));
+      else resumeAfterDrag?.();
+      resumeAfterDrag = undefined;
+    },
+  });
+  horizontalWheel(viewport, move);
+  panel.append(viewport, dialog);
+  return panel;
 }
 
 function flipClock() {
@@ -424,8 +966,10 @@ export function napFlipClock(total, date) {
       : Math.min(total, minutes + Math.max(1, Math.round(fastStep * (1 - slowing))));
     const progress = Math.max(0, (minutes - slowAt) / (total - slowAt));
     const pace = Math.round(85 + 570 * progress ** 2);
-    clock.style.setProperty("--flip-half", Math.floor(pace * .4) + "ms");
+    const half = Math.floor(pace * .4);
+    clock.style.setProperty("--flip-half", half + "ms");
     render(true);
+    playEffect(panel, "clock-flip", { delay: half / 1000 });
     if (minutes === total) pause();
     else timer = setTimeout(tick, pace);
   }
@@ -453,17 +997,23 @@ export function napFlipClock(total, date) {
 
 export function milestoneTimeline(milestones, formatDate, photos) {
   const panel = element("div");
+  const viewer = mediaViewer("photo");
   panel.className = "milestone-panel";
   const route = element("div");
   route.className = "milestone-route";
-  route.setAttribute("aria-hidden", "true");
   const path = element("div");
   path.className = "milestone-path";
+  path.tabIndex = 0;
+  path.setAttribute("role", "slider");
+  path.setAttribute("aria-label", "Milestone timeline");
+  path.setAttribute("aria-valuemin", "1");
+  path.setAttribute("aria-valuemax", String(milestones.length));
   const dates = milestones.map(item => Date.parse(item.date));
   const span = dates.at(-1) - dates[0] || 1;
-  const markers = dates.map(date => {
+  const positions = dates.map(date => (date - dates[0]) / span);
+  const markers = positions.map(position => {
     const marker = element("i");
-    marker.style.left = (date - dates[0]) / span * 100 + "%";
+    marker.style.left = position * 100 + "%";
     path.append(marker);
     return marker;
   });
@@ -483,7 +1033,9 @@ export function milestoneTimeline(milestones, formatDate, photos) {
     heading.append(stamp, element("h3", title));
     row.append(heading);
     const image = photos?.[date]?.[title];
-    const photo = photoFrame(image?.src ?? image, image?.alt ?? title, "milestone-photo");
+    const caption = image?.alt ?? title;
+    const photo = photoFrame(image?.src ?? image, caption, "milestone-photo",
+      () => viewer.show(image?.src ?? image, caption, image?.date));
     if (photo) {
       row.classList.add("with-photo");
       if (image.caption) photo.append(element("small", image.caption));
@@ -496,17 +1048,75 @@ export function milestoneTimeline(milestones, formatDate, photos) {
   const status = element("p");
   status.className = "milestone-status";
   status.setAttribute("role", "status");
-  const controls = sequenceControls(panel, rows.length, "timeline", 2700, index => {
-    path.style.setProperty("--progress", (dates[index] - dates[0]) / span * 100 + "%");
+  let selected = 0;
+  function show(index) {
+    const next = Math.max(0, Math.min(rows.length - 1, index));
+    if (next !== selected) playEffect(panel, "milestone");
+    selected = next;
+    const { date, title } = milestones[selected];
+    path.setAttribute("aria-valuenow", String(selected + 1));
+    path.setAttribute("aria-valuetext", formatDate(date) + ", " + title);
+    path.style.setProperty("--progress", positions[selected] * 100 + "%");
     markers.forEach((marker, offset) => {
-      marker.classList.toggle("reached", offset <= index);
-      marker.classList.toggle("current", offset === index);
+      marker.classList.toggle("reached", offset <= selected);
+      marker.classList.toggle("current", offset === selected);
     });
-    rows.forEach((row, offset) => row.setAttribute("aria-hidden", String(offset !== index)));
-    status.textContent = "Milestone " + (index + 1) + " of " + rows.length;
+    rows.forEach((row, offset) => {
+      row.inert = offset !== selected;
+      row.setAttribute("aria-hidden", String(row.inert));
+    });
+    status.textContent = "Milestone " + (selected + 1) + " of " + rows.length;
+    panel.dispatchEvent(new Event("reel:options", { bubbles: true }));
+  }
+  path.addEventListener("click", event => {
+    const bounds = path.getBoundingClientRect();
+    const point = (event.clientX - bounds.left) / bounds.width;
+    const nearest = positions.reduce((closest, position, index) =>
+      Math.abs(position - point) < Math.abs(positions[closest] - point) ? index : closest, 0);
+    const next = selected + 1;
+    const sameDate = positions[selected] === positions[nearest] && positions[next] === positions[nearest];
+    show(sameDate ? next : nearest);
   });
-  panel.append(route, viewport, controls, status);
+  path.addEventListener("keydown", event => {
+    const targets = { Home: 0, End: rows.length - 1, ArrowDown: selected - 1, ArrowUp: selected + 1 };
+    if (!Object.hasOwn(targets, event.key)) return;
+    event.preventDefault();
+    show(targets[event.key]);
+  });
+  if (rows.length > 1) sceneSteps(panel, "milestone", direction => show(selected + direction), {
+    anchor: viewport, atStart: () => selected === 0, atEnd: () => selected === rows.length - 1,
+  });
+  show(0);
+  panel.append(route, viewport, status, viewer.dialog);
   return panel;
+}
+
+function mediaViewer(kind, formatDate = value => new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium", timeZone: "UTC",
+}).format(new Date(value))) {
+  const dialog = element("dialog");
+  dialog.className = "artwork-viewer";
+  dialog.setAttribute("aria-label", kind === "photo" ? "Enlarged photo" : "Enlarged artwork");
+  const close = button("Close " + kind, () => dialog.close());
+  close.autofocus = true;
+  const image = element("img");
+  const title = element("h3");
+  const date = element("time");
+  dialog.append(close, image, title, date);
+  dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
+  dialog.addEventListener("close", () => image.removeAttribute("src"));
+  function show(source, label, day, alt = label) {
+    image.src = source;
+    image.alt = alt;
+    title.textContent = label;
+    date.hidden = !day || !Number.isFinite(Date.parse(day));
+    if (!date.hidden) {
+      date.dateTime = day;
+      date.textContent = formatDate(day);
+    }
+    dialog.showModal();
+  }
+  return { dialog, show };
 }
 
 export function artworkGallery(works, formatDate) {
@@ -517,24 +1127,13 @@ export function artworkGallery(works, formatDate) {
   hint.className = "artwork-hint";
   const viewport = element("div");
   viewport.className = "artwork-viewport";
-  viewport.tabIndex = 0;
   viewport.setAttribute("role", "group");
-  viewport.setAttribute("aria-label", "Artwork wall. Use arrow keys to pan.");
+  viewport.setAttribute("aria-label", "Artwork wall");
   const wall = element("div");
   wall.className = "artwork-wall";
   viewport.append(wall);
 
-  const dialog = element("dialog");
-  dialog.className = "artwork-viewer";
-  dialog.setAttribute("aria-labelledby", "artwork-viewer-title");
-  const close = button("Close artwork", () => dialog.close());
-  close.autofocus = true;
-  const image = element("img");
-  const title = element("h3");
-  title.id = "artwork-viewer-title";
-  const date = element("time");
-  dialog.append(close, image, title, date);
-  dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
+  const viewer = mediaViewer("artwork", formatDate);
 
   const finishes = ["brass", "ebony", "oak", "pearl", "rose"];
   function fitRow(row) {
@@ -544,17 +1143,7 @@ export function artworkGallery(works, formatDate) {
   }
 
   const frames = works.map((work, index) => {
-    const frame = button("", () => {
-      image.src = work.src;
-      image.alt = work.alt;
-      title.textContent = work.title;
-      date.hidden = !work.createdOn;
-      if (work.createdOn) {
-        date.dateTime = work.createdOn;
-        date.textContent = formatDate(work.createdOn);
-      }
-      dialog.showModal();
-    });
+    const frame = button("", () => viewer.show(work.src, work.title, work.createdOn, work.alt));
     frame.className = "artwork-frame";
     frame.dataset.finish = finishes[index % finishes.length];
     frame.setAttribute("aria-label", work.title);
@@ -621,18 +1210,11 @@ export function artworkGallery(works, formatDate) {
     event.stopPropagation();
     suppressClick = false;
   }, true);
-  viewport.addEventListener("keydown", event => {
-    const arrows = { ArrowLeft: [-100, 0], ArrowRight: [100, 0], ArrowUp: [0, -100], ArrowDown: [0, 100] };
-    const distance = arrows[event.key];
-    if (!distance) return;
-    event.preventDefault();
-    viewport.scrollBy(...distance);
-  });
-  panel.append(hint, viewport, dialog);
+  panel.append(hint, viewport, viewer.dialog);
   return panel;
 }
 
-export function yearReceipt(rows, asOf, { title = "Finn Unwrapped", shareScene, copyReceipt = !shareScene } = {}) {
+export function yearReceipt(rows, asOf, { title = "Finn Unwrapped", shareScene } = {}) {
   const panel = element("div");
   panel.className = "receipt-panel";
   panel.dataset.sceneInteraction = "";
@@ -656,31 +1238,32 @@ export function yearReceipt(rows, asOf, { title = "Finn Unwrapped", shareScene, 
   const status = element("p");
   status.className = "receipt-status";
   status.setAttribute("role", "status");
-  async function copyText(text, label) {
-    try {
-      await navigator.clipboard.writeText(text);
-      status.textContent = label + " copied.";
-    } catch {
-      status.textContent = "Couldn’t copy the " + label.toLowerCase() + ".";
-    }
-  }
-  const actions = element("div");
-  actions.className = "receipt-actions";
-  if (copyReceipt) actions.append(button("Copy receipt", () => {
-    const lines = [title, asOf && "Through " + asOf, ...rows.map(([label, value]) => label + ": " + value)];
-    return copyText(lines.filter(Boolean).join("\n"), "Receipt");
-  }));
-  if (shareScene) actions.append(button("Copy share link", () => {
+  async function shareReceipt() {
     const link = new URL(location.href);
     link.hash = shareScene;
-    return copyText(link.href, "Link");
-  }));
-  for (const action of actions.children) action.className = "receipt-copy";
-  panel.append(receipt, actions, status);
+    if (navigator.share) {
+      try {
+        await navigator.share({ title, url: link.href });
+        return;
+      } catch (error) {
+        if (error.name === "AbortError") return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(link.href);
+      status.textContent = "Link copied.";
+    } catch {
+      status.textContent = "Couldn’t copy the link.";
+    }
+  }
+  panel.append(receipt);
   if (shareScene) {
-    const access = element("p", "The link requires access to this reel.");
-    access.className = "receipt-access";
-    panel.append(access);
+    const actions = element("div");
+    actions.className = "receipt-actions";
+    const action = shareButton("Share", shareReceipt);
+    action.classList.add("receipt-copy");
+    actions.append(action);
+    panel.append(actions, status);
   }
   return panel;
 }
@@ -706,7 +1289,9 @@ export function nursingRecord(leftPercent, { nursingLeftHours, nursingRightHours
     caption.className = "record-caption";
     const detail = element("span");
     detail.className = "record-hours";
-    detail.hidden = true;
+    detail.textContent = Number.isFinite(time) ? hours.format(time) + " hours" : "";
+    detail.classList.add("pending-hours");
+    detail.setAttribute("aria-hidden", "true");
     caption.append(detail);
     record.append(disc, caption);
     choices.set(label, record);
@@ -714,10 +1299,8 @@ export function nursingRecord(leftPercent, { nursingLeftHours, nursingRightHours
       center.textContent = share.toFixed(1) + "%";
       record.setAttribute("aria-label", label + ", " + center.textContent +
         (Number.isFinite(time) ? ", " + hours.format(time) + " hours" : ""));
-      if (Number.isFinite(time)) {
-        detail.textContent = hours.format(time) + " hours";
-        detail.hidden = false;
-      }
+      detail.classList.remove("pending-hours");
+      detail.removeAttribute("aria-hidden");
     };
   });
   return {
@@ -742,8 +1325,12 @@ export function metricSwitcher(options, initial = 0) {
   const buttons = options.map((option, index) => button(option.label, () => show(index)));
   controls.append(...buttons);
   panel.append(reading, controls);
+  let selected = initial;
+  if (options.length > 1) sceneSteps(panel, "metric", direction => show((selected + direction + options.length) % options.length),
+    { anchor: reading });
 
   function show(index) {
+    selected = index;
     value.textContent = options[index].value;
     caption.textContent = options[index].caption;
     buttons.forEach((choice, position) => choice.setAttribute("aria-pressed", String(position === index)));
@@ -758,13 +1345,20 @@ export function foodRanking(foods) {
   panel.dataset.sceneInteraction = "";
   const list = element("ul");
   list.className = "ranking-list";
+  const max = Math.max(1, ...foods.map(([, meals]) => meals));
   const rows = foods.map(([name, meals]) => {
     const row = element("li");
     row.append(element("span", name), element("strong", String(meals)));
-    const bar = element("meter");
-    bar.max = foods[0][1];
-    bar.value = meals;
+    const bar = element("div");
+    bar.className = "food-ranking-bar";
+    bar.setAttribute("role", "meter");
+    bar.setAttribute("aria-valuemin", "0");
+    bar.setAttribute("aria-valuemax", String(max));
+    bar.setAttribute("aria-valuenow", String(meals));
     bar.setAttribute("aria-label", name + " meals");
+    const fill = element("i");
+    fill.style.width = (meals / max * 100) + "%";
+    bar.append(fill);
     row.append(bar);
     return row;
   });
@@ -784,10 +1378,15 @@ export function statTiles(values) {
   return list;
 }
 
-function photoFrame(source, alt, className) {
-  if (typeof source !== "string" || !/^data:image\/(jpeg|png|webp|avif);base64,/.test(source)) return null;
-  const picture = element("span");
+function hasPhotoSource(source) {
+  return typeof source === "string" && /^data:image\/(jpeg|png|webp|avif);base64,/.test(source);
+}
+
+function photoFrame(source, alt, className, open) {
+  if (!hasPhotoSource(source)) return null;
+  const picture = open ? button("", open) : element("span");
   picture.className = "polaroid " + className;
+  if (open) picture.setAttribute("aria-label", "Enlarge photo" + (alt ? ": " + alt : ""));
   const image = element("img");
   image.loading = "lazy";
   image.draggable = false;
@@ -798,36 +1397,86 @@ function photoFrame(source, alt, className) {
 }
 
 function horizontalDrag(target, { enabled = () => true, move, release }) {
-  let start;
+  let drag;
+  let suppressClick = false;
+  target.addEventListener("click", event => {
+    if (!suppressClick || event.detail === 0) return;
+    suppressClick = false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, { capture: true });
   target.addEventListener("pointerdown", event => {
     if (!enabled() || !event.isPrimary || event.button !== 0) return;
-    start = { x: event.clientX, y: event.clientY };
-    target.setPointerCapture(event.pointerId);
+    suppressClick = false;
+    drag = {
+      id: event.pointerId, x: event.clientX, y: event.clientY,
+      startedAt: event.timeStamp, horizontal: false,
+    };
   });
   target.addEventListener("pointermove", event => {
-    if (!event.isPrimary || !start) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    move(Math.abs(dx) > Math.abs(dy) ? dx : 0);
+    if (drag?.id !== event.pointerId) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.horizontal) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
+      if (Math.abs(dx) <= Math.abs(dy) * 1.25) {
+        drag = null;
+        return;
+      }
+      drag.horizontal = true;
+      target.setPointerCapture(event.pointerId);
+    }
+    move(dx);
   });
-  target.addEventListener("pointercancel", cancel);
-  target.addEventListener("lostpointercapture", cancel);
-  function cancel() {
-    if (!start) return;
-    start = null;
-    release(0);
+  for (const type of ["pointercancel", "lostpointercapture", "pointerleave"]) {
+    target.addEventListener(type, event => {
+      if (type === "lostpointercapture" && event.target !== target) return;
+      if (event.pointerId !== drag?.id || (type === "pointerleave" && drag.horizontal)) return;
+      const { horizontal } = drag;
+      drag = null;
+      if (horizontal) release(0);
+    });
   }
   target.addEventListener("pointerup", event => {
-    if (!event.isPrimary || !start) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    start = null;
-    release(Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.25 ? dx : 0);
+    if (event.pointerId !== drag?.id) return;
+    const { horizontal, x, startedAt } = drag;
+    drag = null;
+    if (!horizontal) return;
+    suppressClick = true;
+    const dx = event.clientX - x;
+    const speed = Math.abs(dx) / Math.max(1, event.timeStamp - startedAt);
+    const committed = Math.abs(dx) >= 42 || (Math.abs(dx) >= 22 && speed >= .45);
+    release(committed ? dx : 0);
   });
+}
+
+function horizontalWheel(target, change) {
+  let distance = 0;
+  let lastEvent = -Infinity;
+  let handled = false;
+  target.addEventListener("wheel", event => {
+    const shifted = event.shiftKey && !event.deltaX;
+    const dx = shifted ? event.deltaY : event.deltaX;
+    if (!dx || (!shifted && Math.abs(dx) <= Math.abs(event.deltaY)) || event.ctrlKey) return;
+    event.preventDefault();
+    if (event.timeStamp - lastEvent > 160) {
+      distance = 0;
+      handled = false;
+    }
+    lastEvent = event.timeStamp;
+    if (handled) return;
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? target.clientWidth : 1;
+    distance += dx * unit;
+    if (Math.abs(distance) >= 32) {
+      handled = true;
+      change(Math.sign(distance));
+    }
+  }, { passive: false });
 }
 
 export function polaroidSpread(photos, label) {
   const panel = element("div");
+  const viewer = mediaViewer("photo");
   panel.className = "polaroid-spread";
   panel.dataset.sceneInteraction = "";
   panel.setAttribute("role", "group");
@@ -837,58 +1486,101 @@ export function polaroidSpread(photos, label) {
   const status = element("span");
   status.className = "photo-position";
   status.setAttribute("aria-live", "polite");
-  const frames = photos.map(photo => photoFrame(photo.src, photo.alt, "spread-photo")).filter(Boolean);
-  surface.append(...frames);
+  const pictures = photos.filter(photo => hasPhotoSource(photo?.src));
+  if (!pictures.length) return panel;
   let current = 0;
+  const front = photoFrame(pictures[0].src, pictures[0].alt, "spread-photo", () => {
+    const photo = pictures[current];
+    viewer.show(photo.src, photo.alt ?? label, photo.date);
+  });
+  front.dataset.position = "0";
+  const slots = [{ offset: 0, frame: front }];
+  for (const offset of pictures.length > 2 ? [-1, 1] : pictures.length === 2 ? [1] : []) {
+    const frame = photoFrame(pictures[0].src, "", "spread-photo");
+    frame.dataset.position = offset;
+    frame.setAttribute("aria-hidden", "true");
+    slots.push({ offset, frame });
+    surface.append(frame);
+  }
+  surface.append(front);
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const wrapIndex = index => (index + pictures.length) % pictures.length;
   function selectPhoto(offset) {
-    current = (current + frames.length + offset) % frames.length;
-    frames.forEach((frame, index) => {
-      const forward = (index - current + frames.length) % frames.length;
-      const position = forward <= frames.length / 2 ? forward : forward - frames.length;
-      frame.dataset.position = position;
-      frame.dataset.side = position < 0 ? "left" : "right";
-      frame.setAttribute("aria-hidden", String(position !== 0));
-    });
-    status.textContent = (current + 1) + " / " + frames.length;
+    const animate = offset && !reducedMotion.matches;
+    const next = wrapIndex(current + offset);
+    const motion = { duration: 380, easing: "cubic-bezier(.22,.7,.24,1)" };
+    const previous = new Map();
+    if (animate) {
+      const visible = new Set(slots.map(slot => wrapIndex(next + slot.offset)));
+      for (const { frame, offset: position } of slots) {
+        const index = wrapIndex(current + position);
+        const transform = getComputedStyle(frame).transform;
+        previous.set(index, transform);
+        if (!visible.has(index)) {
+          const leaving = frame.cloneNode(true);
+          surface.prepend(leaving);
+          leaving.animate([
+            { transform, opacity: 1 },
+            { transform: `translateX(${-offset * 56}px) ${transform}`, opacity: 0 },
+          ], motion).finished.then(() => leaving.remove());
+        }
+      }
+    }
+    surface.style.removeProperty("--photo-drag");
+    current = next;
+    const photo = pictures[current];
+    front.firstElementChild.alt = photo.alt ?? "";
+    front.setAttribute("aria-label", "Enlarge photo: " + (photo.alt ?? label));
+    for (const slot of slots) {
+      slot.animation?.cancel();
+      const index = wrapIndex(current + slot.offset);
+      slot.frame.firstElementChild.src = pictures[index].src;
+      if (animate) {
+        const target = getComputedStyle(slot.frame).transform;
+        const origin = previous.get(index);
+        slot.animation = slot.frame.animate([
+          { transform: origin ?? `translateX(${offset * 56}px) ${target}`, opacity: origin ? 1 : 0 },
+          { transform: target, opacity: 1 },
+        ], motion);
+      }
+    }
+    status.textContent = (current + 1) + " / " + pictures.length;
   }
   const controls = element("div");
   controls.className = "collectible-controls photo-controls";
-  const previous = button("‹", () => selectPhoto(-1));
-  const next = button("›", () => selectPhoto(1));
-  previous.setAttribute("aria-label", "Previous photo");
-  next.setAttribute("aria-label", "Next photo");
-  controls.append(previous, status, next);
-  controls.hidden = frames.length < 2;
-  if (frames.length > 1) {
+  controls.append(status);
+  controls.hidden = pictures.length < 2;
+  if (pictures.length > 1) {
+    sceneSteps(panel, "photo", selectPhoto, { anchor: surface });
+    surface.dataset.localTouch = "";
     horizontalDrag(surface, {
       move: dx => {
         surface.dataset.dragging = "";
         surface.style.setProperty("--photo-drag", dx + "px");
       },
       release: dx => {
+        if (dx) selectPhoto(-Math.sign(dx));
         delete surface.dataset.dragging;
         surface.style.removeProperty("--photo-drag");
-        if (dx) selectPhoto(-Math.sign(dx));
       },
     });
-    panel.addEventListener("keydown", event => {
-      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-      event.preventDefault();
-      selectPhoto(event.key === "ArrowLeft" ? -1 : 1);
-    });
+    horizontalWheel(surface, selectPhoto);
   }
-  panel.append(surface, controls);
-  if (frames.length) selectPhoto(0);
+  panel.append(surface, controls, viewer.dialog);
+  selectPhoto(0);
   return panel;
 }
 
 export function polaroidPile(photos, label) {
+  const panel = element("div");
   const pile = element("div");
+  const viewer = mediaViewer("photo");
   pile.className = "polaroid-pile";
   pile.dataset.sceneInteraction = "";
   pile.setAttribute("role", "group");
   pile.setAttribute("aria-label", label);
   let foreground;
+  let raisedByViewer = false;
   function raise(photo) {
     foreground?.setAttribute("aria-pressed", "false");
     photo.setAttribute("aria-pressed", "true");
@@ -897,7 +1589,13 @@ export function polaroidPile(photos, label) {
   for (const photo of photos) {
     const frame = photoFrame(photo.src, "", "pile-photo");
     if (!frame) continue;
-    const print = button("", () => raise(print));
+    const print = button("", () => {
+      if (foreground === print && raisedByViewer) viewer.show(photo.src, photo.alt ?? label, photo.date);
+      else {
+        raise(print);
+        raisedByViewer = true;
+      }
+    });
     print.className = "pile-print";
     print.setAttribute("aria-label", photo.alt);
     print.setAttribute("aria-pressed", "false");
@@ -905,99 +1603,176 @@ export function polaroidPile(photos, label) {
     pile.append(print);
   }
   if (pile.firstElementChild) raise(pile.firstElementChild);
-  return pile;
+  const prints = [...pile.children];
+  if (prints.length > 1) sceneSteps(pile, "photo", direction => {
+    raise(prints[(prints.indexOf(foreground) + direction + prints.length) % prints.length]);
+    raisedByViewer = true;
+  }, { anchor: pile });
+  panel.append(pile, viewer.dialog);
+  return panel;
 }
 
 export function foodReactionGame(rounds) {
   const panel = element("div");
   panel.className = "food-reaction";
-  panel.dataset.sceneInteraction = "";
-  const card = element("p");
-  card.className = "reaction-card";
+  panel.dataset.sceneInteraction = panel.dataset.scenePlayback = "";
   const progress = element("p");
   progress.className = "reaction-progress";
-  const feedback = element("p");
+  const stack = element("div");
+  stack.className = "reaction-stack";
+  const card = element("div");
+  card.className = "reaction-card";
+  const artwork = element("div");
+  artwork.className = "reaction-art";
+  artwork.setAttribute("aria-hidden", "true");
+  const title = element("p");
+  title.className = "reaction-name";
+  const stamp = element("span");
+  stamp.className = "reaction-stamp";
+  stamp.setAttribute("aria-hidden", "true");
+  card.append(artwork, title, stamp);
+  const feedback = element("div");
   feedback.className = "reaction-feedback";
   feedback.setAttribute("role", "status");
+  stack.append(card, feedback);
+
+  function choiceButton(label, isLoved) {
+    const control = button("", () => guess(isLoved));
+    control.className = "reaction-option";
+    control.dataset.verdict = isLoved ? "loved" : "meh";
+    const mark = element("span");
+    mark.append(isLoved ? heartIcon() : reactionIcon("M5 3 27 25M27 3 5 25"));
+    mark.setAttribute("aria-hidden", "true");
+    const hint = element("span", isLoved ? "Swipe right" : "Swipe left");
+    hint.className = "reaction-direction";
+    control.setAttribute("aria-label", label);
+    control.append(mark, element("span", label), hint);
+    return control;
+  }
   const options = element("div");
-  options.className = "collectible-controls";
-  const meh = button("← Meh", () => guess(false));
-  const loved = button("Loved →", () => guess(true));
-  const advance = button("Next food", next);
+  options.className = "reaction-options";
+  const meh = choiceButton("Meh", false);
+  const loved = choiceButton("Loved", true);
   options.append(meh, loved);
-  panel.append(progress, card, options, feedback, advance);
+  const replay = button("Play again", () => {
+    index = scored = 0;
+    render();
+    meh.focus({ preventScroll: true });
+  });
+  replay.className = "reaction-replay";
+  panel.append(progress, stack, options);
   let index = 0;
   let scored = 0;
   let answered = false;
   let toss;
+  let advanceTimer;
+  let active = false;
+  let restoreFocus = false;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
   function clearDrag() {
     card.style.removeProperty("--reaction-drag");
     card.style.removeProperty("--reaction-angle");
+    stamp.style.removeProperty("--stamp-opacity");
     delete card.dataset.dragging;
   }
 
   function render() {
     toss?.cancel();
+    delete panel.dataset.finished;
+    delete stack.dataset.revealed;
     const round = rounds[index];
     progress.textContent = "Food " + (index + 1) + " of " + rounds.length;
-    card.textContent = round.label;
-    feedback.textContent = "";
+    title.textContent = round.name;
+    artwork.dataset.illustrated = String(round.artwork >= 0);
+    artwork.textContent = round.artwork >= 0 ? "" : round.icon;
+    if (round.artwork >= 0) {
+      artwork.style.backgroundPosition = (round.artwork % 3 * 50) + "% " + (Math.floor(round.artwork / 3) * 50) + "%";
+    }
+    feedback.replaceChildren();
     meh.disabled = loved.disabled = answered = false;
-    advance.hidden = true;
   }
+
   function guess(choice, dx = 0) {
     if (answered) return;
+    playEffect(panel, choice ? "swipe-right" : "swipe-left");
     const round = rounds[index];
     const correct = choice === round.loved;
     if (correct) scored++;
+    restoreFocus = options.contains(document.activeElement);
     answered = meh.disabled = loved.disabled = true;
-    feedback.textContent = (correct ? "You got it. " : "") + (round.loved ? "Finn loved it." : "Finn thought it was meh.");
-    advance.hidden = false;
-    advance.textContent = index === rounds.length - 1 ? "See your score" : "Next food";
-    if (!reducedMotion.matches) {
-      const direction = choice ? 1 : -1;
-      toss = card.animate([
-        { transform: `translateX(${dx}px) rotate(${dx / 14}deg)`, opacity: 1 },
-        { transform: `translateX(${direction * (panel.offsetWidth + Math.abs(dx))}px) rotate(${direction * 24}deg)`, opacity: 0 },
-      ], { duration: 260, easing: "ease-out", fill: "forwards" });
+
+    function showVerdict() {
+      stack.dataset.revealed = "";
+      const heading = element("strong", correct
+        ? round.loved ? "It’s a match!" : "You know his type"
+        : "Plot twist");
+      heading.dataset.verdict = round.loved ? "loved" : "meh";
+      feedback.append(heading, element("p", "Finn’s verdict on " + round.name.toLowerCase() + (round.loved ? " was loved." : " was meh.")));
+      const advance = button("", next);
+      advance.className = "reaction-advance";
+      advance.setAttribute("aria-label", index < rounds.length - 1 ? "Next food" : "Show score");
+      feedback.append(advance);
+      scheduleAdvance();
     }
-    advance.focus({ preventScroll: true });
+
+    if (reducedMotion.matches) {
+      showVerdict();
+      return;
+    }
+    const direction = choice ? 1 : -1;
+    toss = card.animate([
+      { transform: `translateX(${dx}px) rotate(${dx / 14}deg)`, opacity: 1 },
+      { transform: `translateX(${direction * (panel.offsetWidth + Math.abs(dx))}px) rotate(${direction * 24}deg)`, opacity: 0 },
+    ], { duration: 260, easing: "ease-out", fill: "forwards" });
+    toss.finished.then(showVerdict, () => {});
   }
+
+  function scheduleAdvance() {
+    if (!active || !stack.hasAttribute("data-revealed") || panel.hasAttribute("data-finished")) return;
+    clearTimeout(advanceTimer);
+    advanceTimer = setTimeout(next, 1900);
+  }
+
   function next() {
-    if (advance.textContent === "Play again") {
-      index = scored = 0;
-      render();
-      meh.focus({ preventScroll: true });
-    } else if (index < rounds.length - 1) {
+    if (!stack.hasAttribute("data-revealed") || panel.hasAttribute("data-finished")) return;
+    clearTimeout(advanceTimer);
+    const keepFocus = feedback.contains(document.activeElement) ||
+      (restoreFocus && document.activeElement === document.body);
+    if (index < rounds.length - 1) {
       index++;
       render();
-      meh.focus({ preventScroll: true });
+      if (keepFocus) meh.focus({ preventScroll: true });
     } else {
       toss?.cancel();
+      panel.dataset.finished = "";
       progress.textContent = "All foods guessed";
-      card.textContent = scored + " / " + rounds.length + " correct";
-      feedback.textContent = "";
-      advance.textContent = "Play again";
+      feedback.replaceChildren(element("strong", Math.round(100 * scored / rounds.length) + "%"),
+        element("p", "Taste compatibility"), replay);
+      if (keepFocus) replay.focus({ preventScroll: true });
     }
   }
+
   horizontalDrag(card, {
     enabled: () => !answered,
     move: dx => {
       card.dataset.dragging = "";
       card.style.setProperty("--reaction-drag", dx + "px");
       card.style.setProperty("--reaction-angle", dx / 14 + "deg");
+      stamp.style.setProperty("--stamp-opacity", Math.min(1, Math.abs(dx) / 58));
+      stamp.dataset.verdict = dx > 0 ? "loved" : "meh";
+      stamp.textContent = dx > 0 ? "Loved" : "Meh";
     },
     release: dx => {
       clearDrag();
       if (dx) guess(dx > 0, dx);
     },
   });
-  panel.addEventListener("keydown", event => {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-    event.preventDefault();
-    guess(event.key === "ArrowRight");
+  sceneSteps(panel, "reaction", direction => guess(direction > 0), { keyboardOnly: true });
+  panel.addEventListener("reel:enter", () => { active = true; scheduleAdvance(); });
+  panel.addEventListener("reel:leave", () => {
+    active = false;
+    clearTimeout(advanceTimer);
   });
   render();
   return panel;
@@ -1007,7 +1782,9 @@ export function pinnedPhotoChoices(names, photos) {
   return new Map(names.map(name => {
     const choice = element("button");
     choice.className = "answer photo-answer polaroid";
-    const photo = photoFrame(photos?.[name.toLowerCase()], "", "photo-answer-image");
+    const entry = photos?.[name.toLowerCase()];
+    const source = entry?.src ?? entry;
+    const photo = photoFrame(source, "", "photo-answer-image");
     const placeholder = element("span", name[0]);
     placeholder.className = "photo-answer-placeholder";
     placeholder.setAttribute("aria-hidden", "true");
@@ -1017,52 +1794,116 @@ export function pinnedPhotoChoices(names, photos) {
 }
 
 export function familyPhotoTiles(appearances, photos) {
+  const panel = element("div");
+  panel.dataset.sceneInteraction = "";
+  const viewer = mediaViewer("photo");
   const list = statTiles(appearances.map(({ name, breakdown, total }) => [
     "With " + name,
     breakdown.length ? breakdown.join(" · ") : Number.isFinite(total) ? total.toLocaleString("en-US") : "Pending",
   ]));
   appearances.forEach(({ role, name }, index) => {
-    const picture = photoFrame(photos?.[role], "Finn with " + name, "cast-photo");
+    const entry = photos?.[role];
+    const source = entry?.src ?? entry;
+    const label = entry?.alt ?? "Finn with " + name;
+    const picture = photoFrame(source, label, "cast-photo", () => viewer.show(source, label, entry?.date));
     if (!picture) return;
     const row = list.children[index];
     row.classList.add("with-portrait");
     row.firstElementChild.prepend(picture);
   });
   if (list.querySelectorAll(".cast-photo").length === appearances.length) list.classList.add("cast-polaroids");
-  return list;
+  panel.append(list, viewer.dialog);
+  return panel;
 }
 
-export function gardenFoodSummary(categories) {
-  const list = element("dl");
-  list.className = "garden-foods";
-  const format = new Intl.NumberFormat("en-US");
-  for (const [label, count, rankedItems] of categories) {
-    const category = element("div");
-    const heading = element("dt", label);
-    if (Number.isFinite(count)) {
-      const total = element("span", format.format(count) + " tried");
-      total.className = "garden-count";
-      heading.append(total);
-    }
-    category.append(heading);
-    if (rankedItems?.length) {
-      const details = element("dd");
-      const cloud = element("ul");
-      cloud.setAttribute("role", "list");
-      cloud.className = "garden-cloud";
-      const topMeals = Math.max(...rankedItems.map(([, meals]) => meals));
-      for (const [name, meals] of rankedItems) {
-        const item = element("li", name);
-        const countLabel = format.format(meals) + (meals === 1 ? " meal" : " meals");
-        item.title = countLabel;
-        item.setAttribute("aria-label", name + " · " + countLabel);
-        item.style.setProperty("--word-scale", String(0.88 + 0.45 * meals / topMeals));
-        cloud.append(item);
-      }
-      details.append(cloud);
-      category.append(details);
-    }
-    list.append(category);
+export function flavorUniverse(groups, { portrait, cutout } = {}) {
+  const panel = element("div");
+  panel.className = "flavor-universe";
+  panel.dataset.sceneInteraction = "";
+  const sky = element("div");
+  sky.className = "flavor-sky";
+  const orbit = element("div");
+  orbit.className = "flavor-orbit";
+  const center = element("span");
+  center.className = "flavor-center";
+  center.setAttribute("aria-hidden", "true");
+  if (portrait) {
+    const face = element("img");
+    face.className = "flavor-sun-face";
+    if (cutout) face.classList.add("flavor-sun-cutout");
+    face.src = portrait;
+    face.alt = "";
+    center.append(face);
   }
-  return list;
+  sky.append(center, orbit);
+
+  const filters = element("div");
+  filters.className = "flavor-filters";
+  filters.setAttribute("role", "group");
+  filters.setAttribute("aria-label", "Food categories");
+  const detail = element("div");
+  detail.className = "flavor-detail";
+  detail.setAttribute("aria-live", "polite");
+  const portions = groups.map(group => {
+    const portion = element("div");
+    portion.className = "flavor-detail-page";
+    if (Number.isFinite(group.meals)) {
+      const frequency = element("p", group.meals + (group.meals === 1 ? " meal" : " meals"));
+      frequency.className = "flavor-frequency";
+      portion.append(frequency);
+    }
+    if (group.foods.length) {
+      portion.append(element("p", group.foods.join(" · ")));
+    }
+    detail.append(portion);
+    return portion;
+  });
+
+  const largest = Math.max(1, ...groups.map(group => group.meals ?? 0));
+  const planets = groups.map((group, index) => {
+    const angle = index * 2 * Math.PI / groups.length;
+    const planet = button("", () => explore(index));
+    planet.className = "flavor-planet";
+    const icon = element("span", group.icon);
+    icon.setAttribute("aria-hidden", "true");
+    planet.append(icon);
+    planet.style.setProperty("--planet-color", group.color);
+    if (Number.isFinite(group.meals)) {
+      planet.style.setProperty("--planet-scale", Math.max(.43, Math.sqrt(group.meals / largest)));
+    }
+    planet.style.left = (50 + Math.sin(angle) * 36) + "%";
+    planet.style.top = (50 - Math.cos(angle) * 36) + "%";
+    planet.title = group.label;
+    planet.setAttribute("aria-label", "Explore " + group.label.toLowerCase());
+    orbit.append(planet);
+    return planet;
+  });
+  const chips = groups.map(({ label, color }, index) => {
+    const chip = button(label, () => explore(index));
+    chip.style.setProperty("--planet-color", color);
+    filters.append(chip);
+    return chip;
+  });
+  panel.append(sky, filters, detail);
+  let selected = 0;
+  if (groups.length > 1) sceneSteps(panel, "food category", direction => explore((selected + direction + groups.length) % groups.length),
+    { anchor: sky });
+
+  function explore(index) {
+    select(index);
+    playEffect(panel, "planet", { rate: 2 ** ([0, 2, 4, 7, 9][index % 5] / 12) });
+  }
+
+  function select(index) {
+    selected = index;
+    planets.forEach((planet, i) => planet.setAttribute("aria-pressed", String(i === index)));
+    chips.forEach((chip, i) => chip.setAttribute("aria-pressed", String(i === index)));
+    portions.forEach((portion, i) => {
+      portion.dataset.selected = String(i === index);
+      portion.setAttribute("aria-hidden", String(i !== index));
+    });
+  }
+
+  select(0);
+  return panel;
 }

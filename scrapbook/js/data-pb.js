@@ -22,6 +22,7 @@ import * as pb from './pb.js';
 const PAGE_ORDER = '-memoryDate,-happenedAt,-created';
 
 let _config = null;
+let reviewControllerListener;
 
 /** Ensure there is a live session, refreshing the stored token. */
 export async function requireSession() {
@@ -74,6 +75,7 @@ export async function getConfig() {
   const me = pb.currentUser();
   return {
     ..._config,
+    reviewEnabled: me?.username === 'catherine',
     currentAuthor: me ? { id: me.id, name: me.name || me.email } : null,
     // Whether this account may ADD to the scrapbook, as opposed to read it. The stored
     // record is refreshed by requireSession() on the way in, so this is current without
@@ -125,10 +127,24 @@ export async function savePushSubscription(sub) {
     perPage: 1,
     filter: `user=${pb.quote(me.id)} && endpoint=${pb.quote(sub.endpoint)}`,
   });
-  if (existing.items.length) {
-    return pb.update('pushSubscriptions', existing.items[0].id, body);
+  const saved = existing.items.length
+    ? await pb.update('pushSubscriptions', existing.items[0].id, body)
+    : await pb.create('pushSubscriptions', body);
+  if (me.username === 'catherine' && Date.now() < Date.parse('2026-12-20T21:30:00Z')) {
+    // The previous worker ignores this message. Try again when the new one takes control.
+    const signal = () => navigator.serviceWorker.controller?.postMessage({
+      type: 'check-review-2026', user: me.id,
+    });
+    try {
+      if (reviewControllerListener) {
+        navigator.serviceWorker.removeEventListener('controllerchange', reviewControllerListener);
+      }
+      reviewControllerListener = signal;
+      navigator.serviceWorker.addEventListener('controllerchange', signal, { once: true });
+      signal();
+    } catch { /* the optional review must never change the bell state */ }
   }
-  return pb.create('pushSubscriptions', body);
+  return saved;
 }
 
 /**

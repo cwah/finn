@@ -12,16 +12,35 @@ REEL = Path(__file__).resolve().parent
 EDITION = REEL.parent
 THEME = EDITION / "theme"
 CURATED = EDITION / "assets" / "curated"
+FINNALE_COVERS = {
+    "finnaleDreamland": "finnale-dreamland.webp",
+    "finnaleDining": "finnale-dining.webp",
+}
 MESSAGE_ASSETS = {
     "/fann-message.mp4": (CURATED / "finn_message_edit.mp4", "video/mp4"),
     "/fann-message.vtt": (CURATED / "finn_message_edit.vtt", "text/vtt; charset=utf-8"),
     "/fann-message.jpg": (CURATED / "finn_message_poster.jpg", "image/jpeg"),
 }
+SOUND_ASSETS = {
+    "cabin": "cabin.mp3",
+    "opening": "opening.mp3",
+    "maybe": "closing.mp3",
+    "shushing": "shushing.mp3",
+    "lullabies": "lullabies.mp3",
+    "pumping": "pump-from-27s.mp3",
+    "care": "you-are-the-best-thing.mp3",
+    "pump-music": "pump-up-the-jam.mp3",
+}
 SHARED = EDITION.parents[1] / "shared" / "scenes"
 ASSETS = {
+    "/theme/food-reactions.webp": (THEME / "food-reactions.webp", "image/webp"),
     "/": (REEL / "index.html", "text/html; charset=utf-8"),
+    "/favicon.ico": (THEME / "finn-unwrapped.ico", "image/x-icon"),
     "/reel.css": (REEL / "reel.css", "text/css; charset=utf-8"),
     "/reel.js": (REEL / "reel.js", "text/javascript; charset=utf-8"),
+    "/reel-effects.js": (REEL / "reel-effects.js", "text/javascript; charset=utf-8"),
+    "/reel-soundtrack.js": (REEL / "reel-soundtrack.js", "text/javascript; charset=utf-8"),
+    "/finnale.js": (REEL / "finnale.js", "text/javascript; charset=utf-8"),
     "/demo-data.js": (REEL / "demo-data.js", "text/javascript; charset=utf-8"),
     "/north-america.js": (REEL / "north-america.js", "text/javascript; charset=utf-8"),
     "/shared/reel-player.js": (SHARED / "reel-player.js", "text/javascript; charset=utf-8"),
@@ -34,6 +53,7 @@ ASSETS = {
     "/theme/mom-collectible.webp": (THEME / "mom-collectible.webp", "image/webp"),
     "/theme/breast-pump.webp": (THEME / "breast-pump.webp", "image/webp"),
     "/theme/seal-plush.webp": (THEME / "seal-plush.webp", "image/webp"),
+    "/theme/vintage-road-trip.webp": (THEME / "vintage-road-trip.webp", "image/webp"),
     "/theme/milk-bottle.webp": (THEME / "milk-bottle.webp", "image/webp"),
     "/theme/little-artist.webp": (THEME / "little-artist.webp", "image/webp"),
     "/theme/gallery-oak.webp": (THEME / "gallery-oak.webp", "image/webp"),
@@ -51,6 +71,7 @@ def preview_data():
     for name, path in (
         ("snapshot", EDITION / "data" / "snapshot.json"),
         ("rhythm", EDITION / "data" / "rhythm.json"),
+        ("sleepStyles", EDITION / "data" / "sleep-styles.json"),
         ("milestones", EDITION / "data" / "finnbook-milestones.json"),
         ("artwork", EDITION / "data" / "finnart-gallery.json"),
         ("photography", EDITION / "data" / "photo-summary.json"),
@@ -72,7 +93,7 @@ def preview_data():
         analysis = None
     if isinstance(analysis, dict):
         photography = data.setdefault("photography", {})
-        for field in ("takenByBothParents", "appearsWithFinn", "appearanceRoles", "castPhotos",
+        for field in ("takenByBothParents", "appearsWithFinn", "appearsWithBabka", "appearanceRoles", "castPhotos",
                       "milestonePhotos", "familyPhotos", "quizPhotos", "offMenuPhotos"):
             if field in analysis:
                 photography.setdefault(field, analysis[field])
@@ -87,12 +108,36 @@ def preview_data():
     if portraits:
         photography = data.setdefault("photography", {})
         photography["castPhotos"] = {**(photography.get("castPhotos") or {}), **portraits}
+    preview_images = {"sunFace": "sun-face.webp", "wrappingPhoto": "wrapping-photo.webp",
+                      "finnaleNow": "finnale-now.webp", **FINNALE_COVERS}
+    for key, filename in preview_images.items():
+        try:
+            image = (CURATED / filename).read_bytes()
+        except FileNotFoundError:
+            continue
+        data.setdefault("photography", {})[key] = "data:image/webp;base64," + b64encode(image).decode("ascii")
     return json.dumps(data).encode()
+
+
+def available_sounds():
+    audio = CURATED / "audio"
+    sounds = {
+        f"/reel-audio/{cue}.mp3": CURATED / "audio" / filename
+        for cue, filename in SOUND_ASSETS.items()
+        if (audio / filename).is_file()
+    }
+    adventure = next((audio / filename for filename in ("upside-down.mp3", "send-me-on-my-way.mp3")
+                      if (audio / filename).is_file()), None)
+    if adventure:
+        sounds["/reel-audio/adventure.mp3"] = adventure
+    return sounds
 
 
 class PreviewHandler(BaseHTTPRequestHandler):
     include_private_data = False
+    default_to_demo = False
     include_fann_message = False
+    include_audio = False
     demo_snapshot = b"{}"
 
     def log_message(self, *args):
@@ -105,7 +150,15 @@ class PreviewHandler(BaseHTTPRequestHandler):
         self.respond(include_body=True)
 
     def respond(self, include_body):
-        route = urlsplit(self.path).path
+        request = urlsplit(self.path)
+        route = request.path
+        if route == "/" and not request.query and self.default_to_demo:
+            self.send_response(302)
+            self.send_header("Location", "/?demo=1")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if route in MESSAGE_ASSETS:
             required = ("/fann-message.mp4", "/fann-message.vtt")
             if not self.include_fann_message or not all(MESSAGE_ASSETS[key][0].is_file() for key in required):
@@ -116,9 +169,19 @@ class PreviewHandler(BaseHTTPRequestHandler):
                 self.send_error(404)
                 return
             if route == "/fann-message.mp4":
-                self.send_video(path, content_type, include_body)
+                self.send_media(path, content_type, include_body)
                 return
             body = path.read_bytes()
+        elif route == "/reel-audio.json":
+            sounds = available_sounds() if self.include_audio else {}
+            body, content_type = json.dumps(list(sounds)).encode(), "application/json"
+        elif route.startswith("/reel-audio/"):
+            path = available_sounds().get(route) if self.include_audio else None
+            if not path:
+                self.send_error(404)
+                return
+            self.send_media(path, "audio/mpeg", include_body)
+            return
         elif route == "/preview-data.json":
             body = preview_data() if self.include_private_data else b"{}"
             content_type = "application/json"
@@ -145,7 +208,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
         self.send_header("X-Robots-Tag", "noindex, nofollow")
         self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'")
 
-    def send_video(self, path, content_type, include_body):
+    def send_media(self, path, content_type, include_body):
         size = path.stat().st_size
         start, end = 0, size - 1
         requested = self.headers.get("Range")
@@ -174,13 +237,13 @@ class PreviewHandler(BaseHTTPRequestHandler):
         self.end_headers()
         if include_body:
             try:
-                with path.open("rb") as video:
-                    video.seek(start)
-                    while remaining and (chunk := video.read(min(remaining, 64 * 1024))):
+                with path.open("rb") as media:
+                    media.seek(start)
+                    while remaining and (chunk := media.read(min(remaining, 64 * 1024))):
                         self.wfile.write(chunk)
                         remaining -= len(chunk)
             except (BrokenPipeError, ConnectionResetError):
-                # Browsers cancel in-flight ranges when seeking or closing the video.
+                # Browsers cancel in-flight ranges when seeking or leaving a scene.
                 return
 
 
@@ -194,9 +257,15 @@ def main():
         "--show-approved-fann-message", action="store_true",
         help="Serve the curated message on a preview protected by authentication or an SSH tunnel.",
     )
+    parser.add_argument(
+        "--show-approved-audio", action="store_true",
+        help="Serve the curated soundtrack on a preview protected by authentication or an SSH tunnel.",
+    )
     args = parser.parse_args()
     PreviewHandler.include_private_data = args.host in {"localhost", "127.0.0.1"}
+    PreviewHandler.default_to_demo = args.show_approved_demo_stats and not PreviewHandler.include_private_data
     PreviewHandler.include_fann_message = PreviewHandler.include_private_data or args.show_approved_fann_message
+    PreviewHandler.include_audio = PreviewHandler.include_private_data or args.show_approved_audio
     demo = {}
     if args.show_approved_demo_stats:
         path = EDITION / "data" / "approved-demo-stats.json"

@@ -210,3 +210,37 @@ export function fileUrl(collectionIdOrName, recordId, filename, thumb = null) {
 export function quote(value) {
   return `"${String(value).replace(/["\\]/g, '\\$&')}"`;
 }
+
+// Recheck when a suspended tab returns or another tab switches accounts.
+export function watchReviewSession(id) {
+  const check = () => {
+    if (load()?.record?.id !== id) location.replace('/');
+  };
+  window.addEventListener('storage', (event) => {
+    if (!event.key || event.key === TOKEN_KEY) check();
+  });
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) check();
+  });
+}
+
+// Keep the token in the Authorization header. The reel never gets a public URL.
+export async function fetchReview() {
+  const res = await fetch('/api/finnbook/review/2026', {
+    headers: { Authorization: auth.token }, cache: 'no-store',
+  });
+  if (!res.ok || !res.headers.get('Content-Type')?.startsWith('text/html')) {
+    throw new Error('Review unavailable');
+  }
+  return res.text();
+}
+
+// Version pinning keeps an open reel from mixing two different uploads.
+export async function reviewContent(name, release) {
+  const path = '/api/finnbook/review/2026/content/' + encodeURIComponent(name);
+  const response = await fetch(path + (release ? '?release=' + encodeURIComponent(release) : ''), {
+    headers: { Authorization: auth.token }, cache: 'no-store',
+  });
+  if (!response.ok) throw new Error('Review content unavailable');
+  return name === 'status' || name === 'stats.json' ? response.json() : response.blob();
+}

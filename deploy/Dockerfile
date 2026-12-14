@@ -15,7 +15,20 @@
 # Build:  docker build -f deploy/Dockerfile -t finn .
 # Run:    docker run -p 8080:8080 -v "$PWD/scrapbook/pb_data:/pb/pb_data" finn
 
-# ── Fetch the binary, and prove it is the one we meant ────────────────────────
+# Package only the sample edition and its visual assets.
+FROM python:3.12-alpine AS review
+COPY unwrapped/ /src/unwrapped/
+COPY deploy/bundle-review.py /src/deploy/bundle-review.py
+RUN python /src/deploy/bundle-review.py /review.html
+
+# Isolate the RFC 8291 sender from both browser apps and the normal post sender.
+FROM node:22-alpine AS push
+WORKDIR /sender
+COPY deploy/review-push/package*.json ./
+RUN npm ci --ignore-scripts --omit=dev --no-audit --no-fund
+COPY deploy/review-push/send.js ./
+
+# Fetch and verify PocketBase.
 FROM alpine:3.21 AS fetch
 
 # Pinned deliberately. An unpinned "latest" would mean a deploy could change the backend
@@ -39,8 +52,11 @@ FROM alpine:3.21
 # openssl is not decoration: the JSVM has no asymmetric crypto, so VAPID's ES256
 # signature is produced by shelling out to `openssl dgst -sha256 -sign`. Without this
 # package the hook loads, the cron runs, and every push fails.
-RUN apk add --no-cache ca-certificates openssl
+RUN apk add --no-cache ca-certificates openssl nodejs
+COPY --from=push /sender/ /pb/review-push/
 
+# Outside pb_public. Only the authenticated review handler may serve it.
+COPY --from=review /review.html /pb/review.html
 COPY --from=fetch /pb/pocketbase /pb/pocketbase
 
 # Schema is source, and travels with the code. It lives OUTSIDE pb_data on purpose: the

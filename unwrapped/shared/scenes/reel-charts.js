@@ -18,7 +18,7 @@ function canvasGraph(width, height, description) {
 
 export function photoCountBars(counts) {
   const chart = create("dl", "photo-count-bars");
-  chart.hidden = true;
+  chart.setAttribute("aria-hidden", "true");
   const totals = counts.map(([, count]) => count);
   const max = Math.max(...totals);
   const firstFinish = Math.min(...totals);
@@ -28,7 +28,8 @@ export function photoCountBars(counts) {
   const bars = counts.map(([label, count]) => {
     const row = create("div", "photo-count-row");
     const name = create("dt", "", label);
-    const value = create("dd", "", number.format(count) + " photos");
+    const value = create("dd", "photo-count-number", number.format(count) + " photos");
+    value.setAttribute("aria-hidden", "true");
     const track = create("div", "photo-count-track");
     track.setAttribute("aria-hidden", "true");
     const bar = create("span", "photo-count-fill");
@@ -36,42 +37,28 @@ export function photoCountBars(counts) {
     track.append(bar);
     row.append(name, value, track);
     chart.append(row);
-    return { bar, count };
+    return { bar, count, value };
   });
-  function reveal() {
-    chart.hidden = false;
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  async function reveal() {
+    chart.classList.add("bars-revealed");
+    chart.removeAttribute("aria-hidden");
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const animations = [];
     for (const { bar, count } of bars) {
-      if (!count) continue;
+      if (!count || reducedMotion) continue;
       const duration = count === firstFinish ? togetherMs : togetherMs + sprintMs;
       const frames = [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }];
       if (count > firstFinish && togetherMs > 0) frames.splice(1, 0, {
         offset: togetherMs / duration,
         transform: "scaleX(" + firstFinish / count + ")",
       });
-      bar.animate(frames, { duration, easing: "linear" });
+      animations.push(bar.animate(frames, { duration, easing: "linear" }).finished);
     }
+    if (animations.length) await Promise.allSettled(animations);
+    chart.classList.add("counts-revealed");
+    for (const { value } of bars) value.removeAttribute("aria-hidden");
   }
-  return { node: chart, afterAnswers: true, reveal };
-}
-
-function controls(choices, onChange) {
-  const row = create("div", "collectible-controls");
-  const items = choices.map(([label, value]) => {
-    const button = create("button", "", label);
-    button.type = "button";
-    button.addEventListener("click", () => {
-      mark(value);
-      onChange(value);
-    });
-    row.append(button);
-    return [button, value];
-  });
-  function mark(value) {
-    for (const [button, item] of items) button.setAttribute("aria-pressed", String(item === value));
-  }
-  mark(choices[0][1]);
-  return row;
+  return { node: chart, afterAnswers: true, reveal, delayFeedback: true };
 }
 
 function sphericalArc(origin, destination) {
@@ -87,67 +74,100 @@ function sphericalArc(origin, destination) {
   });
 }
 
-export function flightMap(map, outlines) {
+function albers(latitude, longitude) {
+  // Standard parallels for the contiguous U.S. keep the map familiar at this scale.
+  const radians = Math.PI / 180;
+  const first = 29.5 * radians;
+  const n = (Math.sin(first) + Math.sin(45.5 * radians)) / 2;
+  const c = Math.cos(first) ** 2 + 2 * n * Math.sin(first);
+  const radius = Math.sqrt(c - 2 * n * Math.sin(latitude * radians)) / n;
+  const angle = n * (longitude + 96) * radians;
+  return [radius * Math.sin(angle), radius * Math.cos(angle)];
+}
+
+export function flightMap(map, geography) {
   const panel = create("div", "flight-map");
-  panel.dataset.sceneInteraction = "";
-  const width = 360, height = 184;
-  const { canvas, ctx } = canvasGraph(width, height, "Flight routes linking San Francisco, Vancouver and Chicago.");
-  const label = create("p", "chart-readout");
-  label.setAttribute("role", "status");
-  const routes = map.routes.map(route => {
-    const names = route.endpoints.map(code => map.airports[code].name);
-    const caption = names.includes("San Francisco") ? names.find(name => name !== "San Francisco") : names.join(" and ");
-    return { ...route, caption, arc: sphericalArc(...route.endpoints.map(code => map.airports[code].coordinates)) };
-  });
-  const points = ([lat, lon]) => [(lon + 132) * width / 51, (54 - lat) * height / 21];
-  function path(pointsOnMap) {
-    ctx.beginPath();
-    pointsOnMap.forEach((point, i) => {
+  const width = 380, height = 226;
+  const routeNames = map.routes.map(route => route.endpoints.map(code => map.airports[code].name).join(" and "));
+  const { canvas, ctx } = canvasGraph(width, height, "Map of the contiguous United States and neighboring areas. Flight routes between " +
+    routeNames.join("; ") + ".");
+  const project = ([longitude, latitude]) => albers(latitude, longitude);
+  const airports = Object.values(map.airports);
+  const routes = map.routes.map(route =>
+    sphericalArc(...route.endpoints.map(code => map.airports[code].coordinates)).map(([lat, lon]) => albers(lat, lon)));
+  const fit = [
+    ...geography.countries.USA.flatMap(([outer]) => outer.map(project)),
+    ...routes.flat(),
+    ...airports.map(({ coordinates }) => albers(...coordinates)),
+  ];
+  const xs = fit.map(([x]) => x);
+  const ys = fit.map(([, y]) => y);
+  const xMin = Math.min(...xs), xMax = Math.max(...xs);
+  const yMin = Math.min(...ys), yMax = Math.max(...ys);
+  const topPadding = 32;
+  const bottomPadding = 12;
+  const scale = Math.min((width - 34) / (xMax - xMin), (height - topPadding - bottomPadding) / (yMax - yMin));
+  const mapCenterY = (height + topPadding - bottomPadding) / 2;
+  const points = ([x, y]) => [
+    width / 2 + (x - (xMin + xMax) / 2) * scale,
+    mapCenterY + (y - (yMin + yMax) / 2) * scale,
+  ];
+  function trace(line) {
+    line.forEach((point, i) => {
       const [x, y] = points(point);
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     });
   }
-
-  function draw(selected) {
-    ctx.fillStyle = "#141827";
-    ctx.fillRect(0, 0, width, height);
-    for (const ring of outlines) {
-      path(ring.map(([longitude, latitude]) => [latitude, longitude]));
-      ctx.closePath();
-      ctx.fillStyle = "#272744";
-      ctx.fill();
-      ctx.strokeStyle = "#8586aa70";
-      ctx.lineWidth = 0.75;
+  function polygons(shapes, fill, stroke) {
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = .75;
+    for (const rings of shapes) {
+      ctx.beginPath();
+      for (const ring of rings) {
+        trace(ring.map(project));
+        ctx.closePath();
+      }
+      ctx.fill("evenodd");
       ctx.stroke();
     }
+  }
+
+  function draw() {
+    ctx.fillStyle = "#141827";
+    ctx.fillRect(0, 0, width, height);
+    for (const [code, shapes] of Object.entries(geography.countries)) {
+      if (code !== "USA") polygons(shapes, "#202136", "#8586aa58");
+    }
+    polygons(geography.countries.USA, "#303053", "#9597bc92");
+    ctx.beginPath();
+    for (const line of geography.states) trace(line.map(project));
+    ctx.strokeStyle = "#9597bc6b";
+    ctx.lineWidth = .65;
+    ctx.stroke();
+    polygons(geography.lakes, "#141827", "#8586aa70");
     routes.forEach((route, i) => {
-      path(route.arc);
-      ctx.lineWidth = selected === i ? 3.5 : 2;
+      ctx.beginPath();
+      trace(route);
+      ctx.lineWidth = 2;
       ctx.strokeStyle = i === 0 ? "#c5ffff" : "#ff968b";
-      ctx.globalAlpha = selected === -1 || selected === i ? 1 : 0.22;
       ctx.stroke();
     });
-    ctx.globalAlpha = 1;
-    for (const { name, coordinates } of Object.values(map.airports)) {
-      const [x, y] = points(coordinates);
+    for (const { name, coordinates } of airports) {
+      const [x, y] = points(albers(...coordinates));
       ctx.beginPath();
       ctx.arc(x, y, 3.5, 0, 2 * Math.PI);
       ctx.fillStyle = "#fff9f2";
       ctx.fill();
       ctx.font = "700 11px sans-serif";
-      ctx.textAlign = name === "Chicago" ? "right" : "left";
-      ctx.fillText(name, x + (name === "Chicago" ? -7 : 7), y - 8);
-    }
-    if (selected === -1) {
-      label.textContent = routes.length === 1 ? "One route" : routes.length + " routes";
-    } else {
-      const route = routes[selected];
-      label.textContent = route.endpoints.map(code => map.airports[code].name).join(" ↔ ") + " · " + route.flights + (route.flights === 1 ? " flight" : " flights");
+      const alignRight = name === "Chicago" || x + ctx.measureText(name).width + 8 > width;
+      ctx.textAlign = alignRight ? "right" : "left";
+      ctx.fillText(name, x + (alignRight ? -7 : 7), y - 8);
     }
   }
-  panel.append(canvas, controls([["All routes", -1], ...routes.map(({ caption }, i) => [caption, i])], draw), label);
-  draw(-1);
+  panel.append(canvas);
+  draw();
   return panel;
 }
 
@@ -157,11 +177,11 @@ const rate = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 
 export function overnightTrend(months) {
   return monthlyBars(months, {
-    description: "Monthly overnight milk feeds per day with a milk feeding recorded. Select a month to hear the value.",
+    description: "Monthly overnight milk feeds per day. Select a month to hear the value.",
     metric: month => month.feeds / month.loggedDays,
     detail: month => {
       const feeds = month.feeds === 1 ? " overnight feed across " : " overnight feeds across ";
-      return rate.format(month.feeds / month.loggedDays) + " per day. " + month.feeds + feeds + month.loggedDays + " days with feeding records.";
+      return rate.format(month.feeds / month.loggedDays) + " per day. " + month.feeds + feeds + month.loggedDays + " days.";
     },
     initial: Math.max(0, months.length - 2),
     barColors: { selected: "#ff968b", regular: "#ff968b8c" },
@@ -185,6 +205,7 @@ function monthlyBars(months, {
 }) {
   const panel = create("div", "monthly-trend");
   panel.dataset.sceneInteraction = "";
+  panel.dataset.scenePlayback = "";
   const width = 360, height = 136;
   const { canvas, ctx } = canvasGraph(width, height, description);
   const outcome = create("p", "chart-readout");
@@ -196,6 +217,11 @@ function monthlyBars(months, {
   const baseline = height - 20;
   const plot = { left: 27, right: 350, top: 8 };
   const step = (plot.right - plot.left) / months.length;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  let selected = initial;
+  let progress = 1;
+  let frame = 0;
+  let startedAt;
   months.forEach((row, index) => {
     const prettyMonth = monthName.format(new Date(row.month + "-15T12:00:00Z"));
     const option = create("option", "", prettyMonth);
@@ -203,7 +229,7 @@ function monthlyBars(months, {
     select.append(option);
   });
 
-  function draw(index) {
+  function draw() {
     ctx.clearRect(0, 0, width, height);
     ctx.font = "11px sans-serif";
     ctx.fillStyle = "#d8d2eb";
@@ -219,26 +245,63 @@ function monthlyBars(months, {
     }
     months.forEach((row, i) => {
       const value = metric(row);
-      const h = Math.max(2, value / ceiling * (baseline - plot.top));
+      const h = Math.max(2, value / ceiling * (baseline - plot.top)) * progress;
       const x = plot.left + step * i + step * 0.17;
-      ctx.fillStyle = i === index ? barColors.selected : barColors.regular;
+      ctx.fillStyle = i === selected ? barColors.selected : barColors.regular;
       ctx.fillRect(x, baseline - h, step * 0.66, h);
       if (i % 3 === 0 || i === months.length - 1) {
         ctx.fillStyle = "#d8d2eb";
         ctx.fillText(shortMonth.format(new Date(row.month + "-15T12:00:00Z")), x, height - 4);
       }
     });
+  }
+  function selectMonth(index) {
+    selected = index;
     outcome.textContent = select.options[index].textContent + " · " + detail(months[index]);
     select.value = index;
+    draw();
+    panel.dispatchEvent(new Event("reel:options", { bubbles: true }));
   }
-  select.addEventListener("change", () => draw(Number(select.value)));
+  if (months.length > 1) {
+    panel.dataset.sceneStep = "";
+    panel.sceneNavigation = {
+      label: "month",
+      anchor: canvas,
+      step: direction => selectMonth(Math.max(0, Math.min(months.length - 1, selected + direction))),
+      atStart: () => selected === 0,
+      atEnd: () => selected === months.length - 1,
+    };
+  }
+  function grow(now) {
+    startedAt ??= now;
+    const elapsed = Math.min(1, (now - startedAt) / 850);
+    progress = 1 - (1 - elapsed) ** 3;
+    draw();
+    frame = elapsed < 1 ? requestAnimationFrame(grow) : 0;
+  }
+  function stop() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    progress = 1;
+    draw();
+  }
+  panel.addEventListener("reel:enter", () => {
+    if (reducedMotion.matches) return;
+    startedAt = undefined;
+    progress = 0;
+    draw();
+    frame = requestAnimationFrame(grow);
+  });
+  panel.addEventListener("reel:leave", stop);
+  reducedMotion.addEventListener("change", () => { if (reducedMotion.matches) stop(); });
+  select.addEventListener("change", () => selectMonth(Number(select.value)));
   canvas.addEventListener("click", event => {
     const rect = canvas.getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width * width;
     const index = Math.floor((x - plot.left) / step);
-    if (months[index]) draw(index);
+    if (months[index]) selectMonth(index);
   });
   panel.append(canvas, picker, outcome);
-  draw(initial);
+  selectMonth(initial);
   return panel;
 }
