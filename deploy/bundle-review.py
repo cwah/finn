@@ -3,6 +3,7 @@ import base64
 import json
 from pathlib import Path
 import sys
+from review_images import clean_image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'unwrapped/editions/2026/reel'))
 from serve import ASSETS
@@ -13,7 +14,7 @@ def data_url(mime, content):
 
 
 # Reuse the preview server's explicit asset list. Never walk the private edition tree.
-images = {url: data_url(mime, path.read_bytes()) for url, (path, mime) in ASSETS.items()
+images = {url: data_url(mime, clean_image(path.read_bytes()) if mime in ("image/jpeg", "image/png", "image/webp") else path.read_bytes()) for url, (path, mime) in ASSETS.items()
           if mime.startswith(('image/', 'font/'))}
 
 

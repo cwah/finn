@@ -18,7 +18,7 @@
 # Package only the sample edition and its visual assets.
 FROM python:3.12-alpine AS review
 COPY unwrapped/ /src/unwrapped/
-COPY deploy/bundle-review.py /src/deploy/bundle-review.py
+COPY deploy/bundle-review.py deploy/review_images.py /src/deploy/
 RUN python /src/deploy/bundle-review.py /review.html
 
 # Isolate the RFC 8291 sender from both browser apps and the normal post sender.

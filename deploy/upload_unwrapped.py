@@ -13,6 +13,8 @@ import sys
 import tarfile
 import tempfile
 
+from review_images import clean_embedded, clean_image
+
 HERE = Path(__file__).resolve().parent
 EDITIONS = HERE.parent / 'unwrapped/editions'
 # Keep the server-side filenames in sync with the existing 2026 preview.
@@ -105,6 +107,7 @@ def package(args, work):
         photography = stats.setdefault('photography', {})
         for key, path in covers.items():
             photography[key] = 'data:image/webp;base64,' + base64.b64encode(path.read_bytes()).decode('ascii')
+    stats = clean_embedded(stats)
     check_values(stats, work)
     (folder / 'stats.json').write_text(json.dumps(stats, allow_nan=False, separators=(',', ':')))
     if args.audio:
@@ -125,6 +128,8 @@ def package(args, work):
                 continue
             clip = folder / route[1:]
             shutil.copyfile(source(args.message, path.name), clip)
+            if clip.suffix == '.jpg':
+                clip.write_bytes(clean_image(clip.read_bytes()))
             if clip.suffix == '.vtt':
                 text = clip.read_text(encoding='utf-8-sig')
                 require(text.startswith('WEBVTT') and '-->' in text, 'Invalid captions')

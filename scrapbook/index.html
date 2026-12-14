@@ -7,7 +7,7 @@
   <script>
     if (new URLSearchParams(location.search).get('review') === '2026') {
       document.querySelector('meta[name="theme-color"]').content = '#000000';
-      document.documentElement.style.backgroundColor = '#000000';
+      document.documentElement.classList.add('review-open');
     }
   </script>
   <!-- Static, and never touched afterwards. Matching the manifest name means the tab, the
@@ -22,6 +22,7 @@
   <link rel="apple-touch-icon" href="assets/icon-180.png" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/review.css" />
   <link rel="stylesheet" href="css/cards.css" />
   <link rel="stylesheet" href="css/compose.css" />
   <link rel="stylesheet" href="css/scrubber.css" />

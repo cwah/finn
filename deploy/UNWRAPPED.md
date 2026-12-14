@@ -20,7 +20,7 @@ Keep the inputs in the ignored edition directories or outside the checkout.
   yourself. Validation checks structure and decodability and cannot decide which
   personal details are appropriate to share. The uploader never scans raw exports.
 - Optional `--covers DIR` embeds the approved `finnale-dreamland.webp` and
-  `finnale-dining.webp` covers found in that directory into the private snapshot.
+  `finnale-dining.webp` covers and the `finnale-now.webp` family portrait found in that directory into the private snapshot.
 - Optional `--audio DIR` includes the recognized MP3 cue names listed in the reel README.
   Optional `--message DIR` includes `finn_message_edit.mp4` (H.264),
   `finn_message_edit.vtt` and an optional `finn_message_poster.jpg`. Include only
@@ -72,3 +72,12 @@ printf '%s\n' '{"snapshot":{"food":{"namedLabels":42}}}' > "$work/approved-demo-
 ./deploy/upload-unwrapped.sh 2026 --rollback --local-root "$work/disk"
 python3 deploy/test_upload_unwrapped.py
 ```
+
+## Playback activity
+
+In PocketBase Admin, filter `reviewEvents` by `session` and sort by `created`.
+Each `scene-time` row measures one visible interval in milliseconds. Sum
+`durationMs` by scene for total viewing time. Button rows record the control
+identifier and zero duration. Controls without a dedicated action use their
+class and zero-based position in the scene. Only the review account can submit
+events and only administrators can read them. Delivery is best effort.

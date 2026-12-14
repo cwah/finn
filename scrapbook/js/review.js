@@ -1,4 +1,4 @@
-import { fetchReview, reviewContent, watchReviewSession } from './pb.js';
+import { logReview, fetchReview, reviewContent, watchReviewSession } from './pb.js';
 
 const link = '/?review=2026';
 const published = '2026-12-13 21:30:00.000Z';
@@ -6,44 +6,77 @@ const unpin = Date.parse(published.replace(' ', 'T')) + 7 * 86400000;
 
 export async function initReview(timeline, placeCard, scrubber, userId) {
   watchReviewSession(userId);
-  const styles = document.createElement('link');
-  styles.rel = 'stylesheet';
-  styles.href = '/css/review.css';
-  document.head.append(styles);
+  const theme = document.querySelector('meta[name="theme-color"]');
+  const viewport = document.querySelector('meta[name="viewport"]');
+  const initialViewport = viewport.content;
+  let dialog;
 
-  const status = reviewContent('status');
-  if (new URLSearchParams(location.search).get('review') === '2026') {
+  function closeReview() {
+    dialog?.querySelector('iframe')?.contentWindow?.dispatchEvent(new Event('review-close'));
+    dialog?.remove();
+    dialog = null;
+    document.documentElement.classList.remove('review-open');
+    theme.content = '#f2f4ec';
+    viewport.content = initialViewport;
+  }
+
+  function exitReview() {
+    if (history.state?.fromFeed) history.back();
+    else {
+      history.replaceState(null, '', '/');
+      closeReview();
+    }
+  }
+
+  async function openReview() {
+    if (dialog) return;
+    const current = document.createElement('dialog');
+    dialog = current;
+    current.className = 'review-player';
+    current.setAttribute('aria-label', 'Finn Unwrapped 2026');
+    current.addEventListener('cancel', event => {
+      event.preventDefault();
+      exitReview();
+    });
+    document.documentElement.classList.add('review-open');
+    theme.content = '#000000';
+    viewport.content = initialViewport + ', maximum-scale=1, user-scalable=no';
+    document.body.append(current);
+    current.showModal();
     try {
+      const [{ release, files }, html] = await Promise.all([reviewContent('status'), fetchReview()]);
+      if (dialog !== current) return;
       const frame = document.createElement('iframe');
       frame.title = 'Finn Unwrapped 2026';
-      const [{ release, files }, html] = await Promise.all([status, fetchReview()]);
+      frame.exitReview = exitReview;
       if (release !== 'sample') {
         const data = await reviewContent('stats.json', release);
+        if (dialog !== current) return;
         if (!data?.snapshot) throw new Error('Missing snapshot');
-        // Pass structured values to the same-origin player without interpolating
-        // content into HTML, publishing bearer tokens or caching any media.
-        frame.review = { data, files, load: name => reviewContent(name, release) };
+        const session = crypto.randomUUID();
+        frame.review = {
+          data, files, load: name => reviewContent(name, release),
+          log: event => logReview({ session, ...event }),
+        };
       }
       frame.srcdoc = html;
-      const dialog = document.createElement('dialog');
-      dialog.className = 'review-player';
-      dialog.append(frame);
-      document.body.append(dialog);
-      dialog.addEventListener('cancel', () => location.replace('/'));
-      dialog.showModal();
-      const viewport = document.querySelector('meta[name="viewport"]');
-      if (viewport) viewport.content += ', maximum-scale=1, user-scalable=no';
-      return;
+      current.append(frame);
     } catch {
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#f2f4ec');
-      document.documentElement.style.removeProperty('background-color');
-      history.replaceState(null, '', '/');
+      if (dialog !== current) return;
+      exitReview();
       const error = document.createElement('p');
       error.role = 'alert';
       error.textContent = 'Couldn’t open the reel. Please try again.';
       timeline.before(error);
     }
   }
+
+  function syncReview() {
+    if (new URLSearchParams(location.search).get('review') === '2026') openReview();
+    else if (dialog) closeReview();
+  }
+  window.addEventListener('popstate', syncReview);
+  syncReview();
 
   const card = document.createElement('a');
   card.className = 'review-card';
@@ -57,7 +90,13 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
     </svg>
     <span><small>2026</small><strong>Finn Unwrapped</strong>Watch Finn’s Year in Review →</span>`;
 
-  status.then(({ release }) => {
+  card.addEventListener('click', event => {
+    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    history.pushState({ fromFeed: true }, '', link);
+    openReview();
+  });
+  reviewContent('status').then(({ release }) => {
     if (release === 'sample') card.querySelector('small').textContent = '2026 · Sample preview';
   }).catch(() => { card.querySelector('small').textContent = '2026 · Unavailable'; });
 
