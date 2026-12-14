@@ -436,7 +436,7 @@ addChapter("A taste of everything", "lime", "food", "green", [
     interaction: () => foodRanking(food.topFoods.map(([name, meals]) => [foodLabel(name), meals])),
   },
   reactionRounds.length > 0 && {
-    id: "food-match", aliases: ["food-awards"], kind: "plate-scene food-info", heading: "Love at|First Bite",
+    id: "food-match", aliases: ["food-awards"], kind: "plate-scene food-info", heading: "Love at|first bite.",
     copy: "Can you guess Finn's type?",
     interaction: () => foodReactionGame(reactionRounds),
   },
@@ -479,12 +479,12 @@ addChapter("Around the clock", "periwinkle", "sleep", "midnight", [
   },
   (sleepLifeShare !== null || sleepStyles?.length) && {
     id: "sleep-eras", aliases: ["signature-sleep-styles"], kind: "interactive-scene sleep-styles-scene", edgeArrows: true,
-    heading: "Finn’s sleep eras",
+    heading: "Finn’s sleep eras.",
     interaction: () => signatureSleepStyles(orderedSleepEras),
   },
   rhythmMonths?.length && {
     id: "rhythm", kind: "interactive-scene", edgeArrows: true,
-    heading: "Finn Standard|Time", label: recordedRhythm ? source : "Test data",
+    heading: "Finn Standard|Time.", label: recordedRhythm ? source : "Test data",
     copy: "How Finn's daily routine has changed through the year.",
     interaction: () => rhythmExplorer(rhythmMonths, { demo: !recordedRhythm }),
   },
@@ -770,11 +770,11 @@ function reelSound(paths) {
     pumping: "pump-music",
     "top-finn-fanns": "maybe", "fann-message": "message", finnale: "maybe",
   };
-  const preference = "finn-unwrapped-sound";
   let enabled = false;
   let playbackBlocked = false;
   let video;
   let activeSection;
+  const hint = toggle.querySelector("#sound-hint");
   let activeChapter;
   let entryEffect;
   let entryPlayed = false;
@@ -793,12 +793,15 @@ function reelSound(paths) {
     playbackBlocked = blocked;
     updateButton();
   }, edition ? mediaUrl : null);
-  try { enabled = localStorage.getItem(preference) === "on"; } catch {}
   soundtrack.setEnabled(enabled);
 
   function updateButton() {
     toggle.title = playbackBlocked ? "Play sound" : enabled ? "Sound on" : "Sound off";
-    toggle.setAttribute("aria-pressed", String(enabled && !playbackBlocked));
+    const playing = enabled && !playbackBlocked;
+    toggle.setAttribute("aria-pressed", String(playing));
+    hint.hidden = activeSection?.id !== "hello" || playing;
+    if (hint.hidden) toggle.removeAttribute("aria-describedby");
+    else toggle.setAttribute("aria-describedby", hint.id);
   }
 
   function playEntryEffect() {
@@ -820,7 +823,6 @@ function reelSound(paths) {
   updateButton();
   toggle.addEventListener("click", () => {
     enabled = playbackBlocked || !enabled;
-    try { localStorage.setItem(preference, enabled ? "on" : "off"); } catch {}
     updateButton();
     if (video) video.muted = !enabled;
     if (enabled) {
@@ -853,6 +855,7 @@ function reelSound(paths) {
     const cabin = scene === "travel" && chapter !== activeChapter;
     activeChapter = chapter;
     activeSection = section;
+    updateButton();
     effects.stop();
     entryEffect = entryEffects[scene];
     entryPlayed = false;

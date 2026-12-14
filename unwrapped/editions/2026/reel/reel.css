@@ -107,7 +107,29 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
 }
 .sound-toggle[aria-pressed="true"] { color: var(--paper); }
 .sound-toggle[aria-pressed="false"] { color: #ddd1e4; }
-.sound-toggle { min-width: 44px; padding: 0; }
+.sound-toggle { position: relative; min-width: 44px; padding: 0; }
+#sound-hint {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 13px;
+  border-radius: 16px;
+  background: var(--acid-lime);
+  color: #1f0127;
+  font: 700 .84rem/1.25 var(--font-body);
+  white-space: nowrap;
+}
+#sound-hint::before {
+  content: "";
+  position: absolute;
+  left: calc(50% - 5px);
+  top: -4px;
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  background: inherit;
+}
 .sound-toggle svg, .share-button svg {
   width: 20px;
   height: 20px;
