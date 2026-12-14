@@ -43,6 +43,26 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
     viewport.content = initialViewport + ', maximum-scale=1, user-scalable=no';
     document.body.append(current);
     current.showModal();
+    // Android Chrome can keep a light gesture bar outside a standalone
+    // app's viewport. Request fullscreen while the card tap is still active.
+    const stage = document.createElement('div');
+    stage.className = 'review-stage';
+    current.append(stage);
+    const installedAndroid = matchMedia('(display-mode: standalone)').matches
+      && /Android/i.test(navigator.userAgent);
+    // Android Back consumes the fullscreen exit before it reaches the dialog.
+    stage.addEventListener('fullscreenchange', () => {
+      if (dialog === current && !document.fullscreenElement) exitReview();
+    });
+    function expand() {
+      if (dialog === current && !document.fullscreenElement && document.fullscreenEnabled) {
+        stage.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+      }
+    }
+    const fromTap = installedAndroid && navigator.userActivation.isActive;
+    // Chrome can retain the old status bar divider if fullscreen starts
+    // during its theme transition, even after two animation frames.
+    if (fromTap) setTimeout(expand, 300);
     try {
       const [{ release, files }, html] = await Promise.all([reviewContent('status'), fetchReview()]);
       if (dialog !== current) return;
@@ -59,8 +79,14 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
           log: event => logReview({ session, ...event }),
         };
       }
+      // A direct link has no user activation until the first tap in the reel.
+      if (installedAndroid && !fromTap) frame.addEventListener('load', () => {
+        frame.contentDocument.addEventListener('click', event => {
+          if (!event.target.closest('.exit-reel')) expand();
+        }, { once: true });
+      }, { once: true });
       frame.srcdoc = html;
-      current.append(frame);
+      stage.append(frame);
     } catch {
       if (dialog !== current) return;
       exitReview();
