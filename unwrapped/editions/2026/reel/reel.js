@@ -932,7 +932,9 @@ function trackPlayback(log) {
 const trackScene = edition?.log && trackPlayback(edition.log);
 const soundScene = reelSound(soundPaths);
 mountReel(chapters, {
+  initialScene: embedded ? window.frameElement.initialScene : undefined,
   onSceneChange(id, section) {
+    if (embedded) window.frameElement.rememberScene?.(id);
     trackScene?.(id);
     soundScene?.(id, section);
   },

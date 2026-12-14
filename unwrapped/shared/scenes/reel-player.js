@@ -296,7 +296,7 @@ function makeScene(scene) {
   return section;
 }
 
-export function mountReel(chapters, { onSceneChange } = {}) {
+export function mountReel(chapters, { onSceneChange, initialScene } = {}) {
   const scenes = chapters.flatMap((chapter, chapterIndex) => chapter.scenes.map(scene => ({ ...scene, chapterIndex })));
   const starts = chapters.map((_, index) => scenes.findIndex(scene => scene.chapterIndex === index));
   const track = document.querySelector(".track");
@@ -532,7 +532,7 @@ export function mountReel(chapters, { onSceneChange } = {}) {
   }, { passive: true });
 
   function openHash() {
-    const hash = location.hash.slice(1);
+    const hash = location.hash.slice(1) || initialScene;
     const entry = scenes.findIndex(scene => scene.id === hash || scene.aliases?.includes(hash));
     const index = Math.max(0, entry);
     select(index);

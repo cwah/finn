@@ -57,12 +57,10 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
     current.append(stage);
     const installedAndroid = matchMedia('(display-mode: standalone)').matches
       && /Android/i.test(navigator.userAgent);
-    // Android Back consumes the fullscreen exit before it reaches the dialog.
-    stage.addEventListener('fullscreenchange', () => {
-      if (dialog === current && !document.fullscreenElement) exitReview();
-    });
+    // Switching apps can revoke fullscreen. Only navigation, dialog cancel
+    // or the reel's close button should end this viewing session.
     function expand() {
-      if (dialog === current && !document.fullscreenElement && document.fullscreenEnabled) {
+      if (dialog === current && !document.hidden && !document.fullscreenElement && document.fullscreenEnabled) {
         stage.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
       }
     }
@@ -76,6 +74,13 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
       const frame = document.createElement('iframe');
       frame.title = 'Finn Unwrapped 2026';
       frame.exitReview = exitReview;
+      // Android may discard the tab under memory pressure. Keep the scene
+      // on this history entry only, so opening a fresh reel starts at the top.
+      frame.initialScene = history.state?.reviewScene;
+      frame.rememberScene = scene => {
+        if (dialog !== current || history.state?.reviewScene === scene) return;
+        history.replaceState({ ...history.state, reviewScene: scene }, '');
+      };
       if (release !== 'sample') {
         const data = await reviewContent('stats.json', release);
         if (dialog !== current) return;
@@ -86,11 +91,11 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
           log: event => logReview({ session, ...event }),
         };
       }
-      // A direct link has no user activation until the first tap in the reel.
-      if (installedAndroid && !fromTap) frame.addEventListener('load', () => {
+      // A new user gesture can restore fullscreen after returning to the app.
+      if (installedAndroid) frame.addEventListener('load', () => {
         frame.contentDocument.addEventListener('click', event => {
           if (!event.target.closest('.exit-reel')) expand();
-        }, { once: true });
+        }, true);
       }, { once: true });
       frame.srcdoc = html;
       stage.append(frame);
