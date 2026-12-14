@@ -1,6 +1,7 @@
 import { logReview, fetchReview, reviewContent, watchReviewSession } from './pb.js';
 
 const link = '/?review=2026';
+const reviewTitle = 'Finn Unwrapped 2026';
 const published = '2026-12-13 21:30:00.000Z';
 const unpin = Date.parse(published.replace(' ', 'T')) + 7 * 86400000;
 
@@ -9,6 +10,7 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
   const theme = document.querySelector('meta[name="theme-color"]');
   const viewport = document.querySelector('meta[name="viewport"]');
   const initialViewport = viewport.content;
+  const initialTitle = document.title;
   const reelIcon = document.querySelector('#review-icon') ?? document.createElement('link');
   reelIcon.rel = 'icon';
   reelIcon.type = 'image/x-icon';
@@ -24,6 +26,7 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
     document.documentElement.classList.remove('review-open');
     theme.content = theme.dataset.feed;
     viewport.content = initialViewport;
+    document.title = initialTitle;
   }
 
   function exitReview() {
@@ -39,7 +42,8 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
     const current = document.createElement('dialog');
     dialog = current;
     current.className = 'review-player';
-    current.setAttribute('aria-label', 'Finn Unwrapped 2026');
+    document.title = reviewTitle;
+    current.setAttribute('aria-label', reviewTitle);
     current.addEventListener('cancel', event => {
       event.preventDefault();
       exitReview();
@@ -72,7 +76,7 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
       const [{ release, files }, html] = await Promise.all([reviewContent('status'), fetchReview()]);
       if (dialog !== current) return;
       const frame = document.createElement('iframe');
-      frame.title = 'Finn Unwrapped 2026';
+      frame.title = reviewTitle;
       frame.exitReview = exitReview;
       // Android may discard the tab under memory pressure. Keep the scene
       // on this history entry only, so opening a fresh reel starts at the top.

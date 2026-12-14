@@ -20,7 +20,8 @@ function deliver(app, user, endpoint, username) {
   if (!$os.getenv('VAPID_PRIVATE_KEY') || !$os.getenv('VAPID_PUBLIC_KEY')) return 'unconfigured';
   const db = app.db();
   // The original 2026 claim belongs to Catherine. Preserve it across deploys.
-  const edition = username === 'catherine' ? '2026' : '2026:' + username;
+  // One new direct-link invitation for Adam, independent of the initial send.
+  const edition = username === 'adam' ? '2026:adam:direct' : '2026';
   const claim = db.newQuery("INSERT OR IGNORE INTO review_push VALUES ({:edition}, 'pending')")
     .bind({ edition }).execute();
   if (!claim.rowsAffected()) return 'claimed';

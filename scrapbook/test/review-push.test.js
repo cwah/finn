@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-function worker(user = 'recipient', windows = []) {
+function worker(user = 'recipient', windows = [], openWindow) {
   const handlers = {};
   const shown = [], opened = [], requests = [];
   const token = 'test.' + Buffer.from(JSON.stringify({ id: user, exp: 4000000000 })).toString('base64url') + '.test';
@@ -21,7 +21,7 @@ function worker(user = 'recipient', windows = []) {
         pushManager: { getSubscription: async () => ({ endpoint: 'https://example.invalid/device' }) },
         showNotification: (title, options) => shown.push({ title, ...options }),
       },
-      clients: { matchAll: async () => windows, openWindow: url => opened.push(url) },
+      clients: { matchAll: async () => windows, openWindow: openWindow ?? (url => { opened.push(url); }) },
     },
   });
   function dispatch(name, args) {
@@ -47,6 +47,7 @@ test('only the intended active account requests and displays a review push', asy
     }
     assert.equal(w.requests.length, 1);
     assert.equal(w.requests[0].url, '/api/finnbook/review/2026/push');
+    assert.equal(JSON.parse(w.requests[0].init.body).directReel, true);
     assert.equal(w.shown[0].data.url, '/?review=2026');
     assert.match(w.shown[0].body, /Year in Review/);
     await w.dispatch('push', { data: null });
@@ -61,7 +62,7 @@ test('review tap opens the reel directly from closed and open Finnbook', async (
   assert.deepEqual(cold.opened, ['/?review=2026']);
   const actions = [];
   const warm = worker('recipient', [{
-    url: 'https://example.invalid/',
+    url: 'https://example.invalid/?post=previous',
     navigate: async url => { actions.push(url); return { focus: () => actions.push('focus') }; },
   }]);
   await warm.dispatch('notificationclick', tap);
@@ -77,14 +78,15 @@ test('push route denies anonymous users and other accounts before selecting any 
     routerAdd: (_, path, fn) => { handle = fn; }, NotFoundError,
     __hooks: '', require: () => ({ deliver: () => 'eligible' }),
   });
-  const call = (name, username) => handle({
+  const call = (name, username, directReel = true) => handle({
     auth: name && { collection: () => ({ name }), get: () => username },
-    requestInfo: () => ({ body: {} }), json: (_, body) => body.status,
+    requestInfo: () => ({ body: { directReel } }), json: (_, body) => body.status,
   });
   assert.throws(() => call(null), NotFoundError);
   assert.throws(() => call('users', 'other'), NotFoundError);
   assert.throws(() => call('users', 'vardhan'), NotFoundError);
   assert.throws(() => call('_superusers', 'catherine'), NotFoundError);
+  assert.equal(call('users', 'adam', false), 'awaiting-update');
   assert.equal(call('users', 'adam'), 'eligible');
   assert.throws(() => call('users', 'Adam'), NotFoundError);
   assert.equal(call('users', 'catherine'), 'eligible');
@@ -103,7 +105,7 @@ test('shared and foreign endpoints never get a review, even with a valid Catheri
 test('Adam gets one claim without reopening Catherine’s existing delivery', () => {
   const source = readFileSync(new URL('../../deploy/pb_hooks/review-push.js', import.meta.url), 'utf8');
   const module = {};
-  const claims = new Map([['2026', 'accepted']]);
+  const claims = new Map([['2026', 'accepted'], ['2026:adam', 'accepted']]);
   const sent = [];
   vm.runInNewContext(source, {
     module, Date: { parse: Date.parse, now: () => 0 }, console, toString: String, __hooks: '',
@@ -125,6 +127,16 @@ test('Adam gets one claim without reopening Catherine’s existing delivery', ()
   assert.equal(notify('catherine'), 'claimed');
   assert.equal(notify('adam'), 'accepted');
   assert.equal(notify('adam'), 'claimed');
-  assert.equal(claims.get('2026:adam'), 'accepted');
+  assert.equal(claims.get('2026:adam:direct'), 'accepted');
   assert.deepEqual(sent, ['REVIEW_USER=adam']);
+});
+
+test('a standalone launch that reuses the feed still navigates to the reel', async () => {
+  const actions = [];
+  const w = worker('recipient', [], () => ({
+    url: 'https://example.invalid/',
+    navigate: async url => { actions.push(url); return { focus: () => actions.push('focus') }; },
+  }));
+  await w.dispatch('notificationclick', tap);
+  assert.deepEqual(actions, ['https://example.invalid/?review=2026', 'focus']);
 });
