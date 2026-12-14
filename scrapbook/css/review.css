@@ -1,4 +1,5 @@
 .review-card {
+  -webkit-tap-highlight-color: transparent;
   display: flex;
   align-items: center;
   border-radius: 20px;
@@ -13,15 +14,30 @@
 .review-card small { font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #d0f477; }
 .review-card strong { display: block; margin: 4px 0 10px; font-size: clamp(1.25rem, 6vw, 2rem); letter-spacing: -.04em; }
 .review-player {
+  position: fixed;
+  inset: 0;
   margin: 0;
   border: 0;
-  padding: 0;
+  padding: 0 0 env(safe-area-inset-bottom, 0px);
   width: 100%;
-  height: 100%;
+  height: 100dvh;
   max-width: none;
   max-height: none;
   background: #000;
   touch-action: pan-x pan-y;
 }
-.review-player iframe { display: block; width: 100%; height: 100%; border: none; }
-html:has(.review-player[open]), body:has(.review-player[open]) { background: #000; overflow: hidden; }
+.review-player::backdrop { background: #000; }
+.review-player iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: #000;
+  color-scheme: dark;
+}
+html.review-open, html.review-open body {
+  background: #000;
+  color-scheme: dark;
+  overflow: hidden;
+  overscroll-behavior: none;
+}

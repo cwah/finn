@@ -22,7 +22,7 @@ if (embedded) {
   exit.type = "button";
   exit.textContent = "×";
   exit.setAttribute("aria-label", "Return to Finnbook");
-  exit.onclick = () => window.parent.location.replace("/");
+  exit.onclick = () => window.frameElement.exitReview();
   document.querySelector(".player-options").append(exit);
 }
 const edition = embedded && window.frameElement?.review;
@@ -645,7 +645,7 @@ function finnaleCards() {
     return typeof photo === "string" ? { src: photo, alt: title } : photo;
   };
   const recent = photography?.finnaleNow
-    ? { src: photography.finnaleNow, alt: "Finn with his parents by the Golden Gate Bridge", position: "62% 50%" }
+    ? { src: photography.finnaleNow, alt: "Finn with his parents in November", position: "50% 14%" }
     : familyPhotos.find(photo => photo.src);
   const portraits = [milestonePhoto("Birth"), recent]
     .filter(photo => photo?.src);
@@ -856,4 +856,54 @@ function reelSound(paths) {
   };
 }
 
-mountReel(chapters, { onSceneChange: reelSound(soundPaths) });
+// Use stable control identifiers, never captions, answers, or photo descriptions.
+function trackPlayback(log) {
+  let scene;
+  let started;
+  function finish() {
+    if (started == null) return;
+    const durationMs = Math.round(performance.now() - started);
+    started = null;
+    log({ scene, action: "scene-time", durationMs });
+  }
+  function resume() {
+    if (scene && !document.hidden && started == null) started = performance.now();
+  }
+  document.addEventListener("visibilitychange", () => document.hidden ? finish() : resume());
+  window.addEventListener("pagehide", finish);
+  window.addEventListener("pageshow", resume);
+  window.addEventListener("review-close", finish);
+  document.addEventListener("click", event => {
+    const control = event.target.closest("button, video, summary");
+    if (!control || !scene) return;
+    let action;
+    if (control.matches("video")) action = control.paused ? "video-play" : "video-pause";
+    else if (control.matches(".sound-toggle")) action = control.getAttribute("aria-pressed") === "true" ? "mute" : "unmute";
+    else if (control.matches(".chapter")) action = "chapter-" + control.dataset.scene;
+    else if (control.matches(".chapter-dialog form button")) action = "close-chapters";
+    else if (control.matches(".finnale-actions button")) {
+      action = control === control.parentElement.firstElementChild ? "save-card" : "save-collection";
+    } else {
+      const group = control.closest("section, .player-top, .controls") ?? document;
+      const index = [...group.querySelectorAll("button, summary")].indexOf(control);
+      action = control.dataset.action || control.classList.item(1) || control.classList.item(0) || control.localName;
+      if (group.matches?.("section")) action += "-" + index;
+    }
+    log({ scene, action });
+  }, true);
+  return id => {
+    if (id === scene) return;
+    finish();
+    scene = id;
+    resume();
+  };
+}
+
+const trackScene = edition?.log && trackPlayback(edition.log);
+const soundScene = reelSound(soundPaths);
+mountReel(chapters, {
+  onSceneChange(id, section) {
+    trackScene?.(id);
+    soundScene?.(id, section);
+  },
+});

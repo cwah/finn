@@ -244,3 +244,14 @@ export async function reviewContent(name, release) {
   if (!response.ok) throw new Error('Review content unavailable');
   return name === 'status' || name === 'stats.json' ? response.json() : response.blob();
 }
+
+// Keep playback independent of analytics availability, including during page exit.
+export function logReview(event) {
+  if (!auth?.record?.id) return;
+  fetch('/api/collections/reviewEvents/records', {
+    method: 'POST',
+    headers: { Authorization: auth.token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...event, user: auth.record.id, edition: '2026' }),
+    keepalive: true,
+  }).catch(() => {});
+}

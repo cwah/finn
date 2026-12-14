@@ -13,6 +13,7 @@ EDITION = REEL.parent
 THEME = EDITION / "theme"
 CURATED = EDITION / "assets" / "curated"
 FINNALE_COVERS = {
+    "finnaleNow": "finnale-now.webp",
     "finnaleDreamland": "finnale-dreamland.webp",
     "finnaleDining": "finnale-dining.webp",
 }
@@ -109,7 +110,7 @@ def preview_data():
         photography = data.setdefault("photography", {})
         photography["castPhotos"] = {**(photography.get("castPhotos") or {}), **portraits}
     preview_images = {"sunFace": "sun-face.webp", "wrappingPhoto": "wrapping-photo.webp",
-                      "finnaleNow": "finnale-now.webp", **FINNALE_COVERS}
+                      **FINNALE_COVERS}
     for key, filename in preview_images.items():
         try:
             image = (CURATED / filename).read_bytes()

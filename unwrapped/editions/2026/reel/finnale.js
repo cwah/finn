@@ -121,8 +121,7 @@ function drawCard(canvas, card, images, index, count) {
   text(ctx, [index + 1, count].map(n => String(n).padStart(2, "0")).join("/"), 1008, 107,
     "700 40.5px " + bodyFont, accent);
   ctx.textAlign = "left";
-  const titleSize = card.key === "paparazzi" ? 78 : 93;
-  text(ctx, card.title, 72, 224, titleSize + "px " + headingFont, "#fff5f4");
+  text(ctx, card.title, 72, 224, "93px " + headingFont, "#fff5f4");
   const [first, second] = images;
   const position = card.photos[0].position;
 

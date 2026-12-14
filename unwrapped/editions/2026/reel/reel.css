@@ -313,7 +313,17 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
   border-radius: 12px;
   background: #171717;
 }
-.fann-video-frame video { display: block; width: 100%; height: 100%; cursor: pointer; }
+.fann-video-frame video {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
 .fann-seek {
   position: absolute;
   inset: auto 7px 2px;
@@ -330,6 +340,7 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
 .fann-seek::-moz-range-track { height: 3px; border-radius: 4px; background: var(--fann-progress-track); }
 .fann-seek::-webkit-slider-thumb { appearance: none; width: 9px; height: 9px; margin-top: -3px; border-radius: 50%; background: white; }
 .fann-seek::-moz-range-thumb { width: 9px; height: 9px; border: 0; border-radius: 50%; background: white; }
+.fann-video-frame video:focus:not(:focus-visible) { outline: none; }
 .fann-video-frame video::cue {
   color: #fff;
   background: #171717dc;

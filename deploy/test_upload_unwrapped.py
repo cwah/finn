@@ -1,5 +1,5 @@
 """Exercise the actual deployment commands against disposable synthetic editions."""
-from base64 import b64decode
+from base64 import b64decode, b64encode
 import json
 from pathlib import Path
 import subprocess
@@ -68,6 +68,17 @@ class ReleaseTest(unittest.TestCase):
         expected = 'data:image/webp;base64,' + image
         self.assertEqual(photography, {'finnaleDreamland': expected, 'finnaleDining': expected})
         self.assertEqual({p.name for p in release.iterdir()}, {'SHA256SUMS', 'stats.json'})
+
+    def test_strip_location_chunks_from_nested_images(self):
+        clean = b64decode('UklGRhwAAABXRUJQVlA4TA8AAAAvAUAAAAdQwIj+ByKi/wEA')
+        payload = clean[8:] + b'EXIF' + (4).to_bytes(4, 'little') + b'GPS!'
+        tagged = b'RIFF' + len(payload).to_bytes(4, 'little') + payload
+        photo = 'data:image/webp;base64,' + b64encode(tagged).decode()
+        self.stats.write_text(json.dumps({'snapshot': {'photos': [{'src': photo}]}}))
+        self.deploy()
+        release = self.root / 'releases' / self.active()[0]
+        saved = json.loads((release / 'stats.json').read_text())['snapshot']['photos'][0]['src']
+        self.assertEqual(b64decode(saved.split(',')[1]), clean)
 
     def test_corrupt_upload_or_rollback_never_replaces_active(self):
         self.deploy()
