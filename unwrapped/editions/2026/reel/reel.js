@@ -630,7 +630,9 @@ function fannMessage() {
 
 function finnaleCards() {
   const row = (label, value) => ({ label, value });
-  const foodPhoto = photography?.offMenuPhotos?.find(photo => photo.src);
+  const foodPhoto = photography?.finnaleDining
+    ? { src: photography.finnaleDining, alt: "The Life of a Showbaby cover featuring Finn", zoom: 1 }
+    : photography?.offMenuPhotos?.find(photo => photo.src);
   const dreamlandPhoto = photography?.finnaleDreamland
     ? { src: photography.finnaleDreamland, alt: "Dreamland cover with Finn floating above a pool" }
     : (sleepStyles ?? []).flatMap(group => group.photos ?? []).find(photo => photo.src);

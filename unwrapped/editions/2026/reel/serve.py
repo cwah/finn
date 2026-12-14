@@ -105,7 +105,8 @@ def preview_data():
         photography = data.setdefault("photography", {})
         photography["castPhotos"] = {**(photography.get("castPhotos") or {}), **portraits}
     for key, filename in (("sunFace", "sun-face.webp"), ("wrappingPhoto", "wrapping-photo.webp"),
-                          ("finnaleNow", "finnale-now.webp"), ("finnaleDreamland", "finnale-dreamland.webp")):
+                          ("finnaleNow", "finnale-now.webp"), ("finnaleDreamland", "finnale-dreamland.webp"),
+                          ("finnaleDining", "finnale-dining.webp")):
         try:
             image = (CURATED / filename).read_bytes()
         except FileNotFoundError:

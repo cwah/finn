@@ -128,7 +128,7 @@ function drawCard(canvas, card, images, index, count) {
 
   switch (card.key) {
     case "dining":
-      albumCover(ctx, first, 612, 276, 396, accent, position, 1.08);
+      albumCover(ctx, first, 612, 276, 396, accent, position, card.photos[0].zoom ?? 1.08);
       hero(ctx, card, accent, 525, 501, ["different foods", "tried"]);
       text(ctx, "MOST SERVED FOODS", 72, 788, "750 43.5px " + bodyFont, accent);
       rows(ctx, card, accent, { y: 880, size: 95 });
