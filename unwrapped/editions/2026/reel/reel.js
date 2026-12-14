@@ -442,18 +442,34 @@ addChapter("A taste of everything", "lime", "food", "green", [
   },
 ]);
 
-const sleepEraOrder = new Map([
-  "the tiny burrito", "the starfish", "velcro baby", "the head tilt", "frequent snoozer", "downward finn",
-].map((title, index) => [title, index]));
-const sleepEraRank = group => sleepEraOrder.get(group?.title?.toLowerCase()) ?? sleepEraOrder.size;
-const orderedSleepEras = Array.isArray(sleepStyles)
-  ? sleepStyles.map(group => group?.title?.toLowerCase() === "downward finn" ? {
-    ...group,
-    caption: "Finding his inner zen in his current favorite sleep position.",
-    photos: group.photos?.map(photo => photo && ({
+// Match earlier snapshots by their original titles and keep the story order.
+const sleepEras = [
+  { title: "The tiny burrito", caption: "Freshly wrapped. Served sleepy." },
+  { title: "The starfish", caption: "Tiny human. Maximum surface area." },
+  { title: "The barnacle", previous: "Velcro baby", caption: "Once attached, difficult to remove." },
+  { title: "The Leaning Tower of Finn", previous: "The head tilt", caption: "A marvel of sleepy engineering." },
+  { title: "The stroller coaster", previous: "Frequent snoozer", caption: "What a ride. Slept through it all." },
+  { title: "The downward Finn", previous: "Downward Finn", caption: "His go-to pose for achieving inner peace." },
+];
+
+function sleepEra(group) {
+  const name = group?.title?.toLowerCase();
+  const era = sleepEras.find(item => item.title.toLowerCase() === name ||
+    (item.previous && item.previous.toLowerCase() === name));
+  if (!era) return group;
+  const updated = { ...group, title: era.title, caption: era.caption };
+  if (era.title === "The downward Finn") {
+    updated.photos = group.photos?.map(photo => photo && ({
       ...photo, alt: photo.alt?.replace(/ face down,? butt up/i, ""),
-    })),
-  } : group).sort((a, b) => sleepEraRank(a) - sleepEraRank(b)) : sleepStyles;
+    }));
+  }
+  return updated;
+}
+
+const sleepEraOrder = new Map(sleepEras.map(({ title }, index) => [title, index]));
+const sleepEraRank = group => sleepEraOrder.get(group?.title) ?? sleepEras.length;
+const orderedSleepEras = Array.isArray(sleepStyles)
+  ? sleepStyles.map(sleepEra).sort((a, b) => sleepEraRank(a) - sleepEraRank(b)) : sleepStyles;
 
 addChapter("Around the clock", "periwinkle", "sleep", "midnight", [
   sleepLifeShare !== null && {
