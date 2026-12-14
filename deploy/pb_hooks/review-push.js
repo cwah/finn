@@ -1,6 +1,6 @@
 // Called only by a worker that understands this push. The subscription row alone
 // cannot tell us whether the device still runs the old, post-only worker.
-function deliver(app, user, endpoint) {
+function deliver(app, user, endpoint, username) {
   if (Date.now() >= Date.parse('2026-12-20T21:30:00Z')) return 'expired';
   if (typeof endpoint !== 'string' ||
       !/^https:\/\/(fcm\.googleapis\.com|web\.push\.apple\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.notify\.windows\.com)\//.test(endpoint)) {
@@ -19,16 +19,19 @@ function deliver(app, user, endpoint) {
   ];
   if (!$os.getenv('VAPID_PRIVATE_KEY') || !$os.getenv('VAPID_PUBLIC_KEY')) return 'unconfigured';
   const db = app.db();
-  const claim = db.newQuery("INSERT OR IGNORE INTO review_push VALUES ('2026', 'pending')").execute();
+  // The original 2026 claim belongs to Catherine. Preserve it across deploys.
+  const edition = username === 'catherine' ? '2026' : '2026:' + username;
+  const claim = db.newQuery("INSERT OR IGNORE INTO review_push VALUES ({:edition}, 'pending')")
+    .bind({ edition }).execute();
   if (!claim.rowsAffected()) return 'claimed';
 
   let result = 'unknown';
   try { result = toString(cmd.output()).trim(); } catch { /* preserve ambiguous claim */ }
   if (/^[45]\d\d$/.test(result)) {
-    db.newQuery("DELETE FROM review_push WHERE edition='2026'").execute();
+    db.newQuery("DELETE FROM review_push WHERE edition={:edition}").bind({ edition }).execute();
   } else {
-    db.newQuery("UPDATE review_push SET state={:state} WHERE edition='2026'")
-      .bind({ state: result }).execute();
+    db.newQuery("UPDATE review_push SET state={:state} WHERE edition={:edition}")
+      .bind({ edition, state: result }).execute();
   }
   console.log('[review] push service:', result);
   return result;

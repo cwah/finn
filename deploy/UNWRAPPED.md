@@ -1,7 +1,7 @@
 # Publish a private Finn Unwrapped edition
 
 The 2026 reel at `/?review=2026` is available only to the authenticated Finnbook
-user `catherine`. Until the first upload the gift card opens the labeled sample.
+users `catherine` and `adam`. Until the first upload the gift card opens the labeled sample.
 Only the 2026 player and routes are enabled. Each year gets its own directory.
 
 ## Prepare a release on the computer holding the approved files
@@ -55,7 +55,7 @@ Old release folders stay private on disk. Monitor free space and retain the two
 digests named in `active` when cleaning up. If interrupted, check for running
 uploads before clearing a stale `.deploy-lock`.
 
-Reopen the reel to see a change. The server checks Catherine's identity and
+Reopen the reel to see a change. The server checks the account and
 the active revision on each file request. No upload or rollback writes a post,
 resets a notification, or initiates a push. External demos use separate fixtures.
 

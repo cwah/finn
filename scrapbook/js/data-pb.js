@@ -75,7 +75,7 @@ export async function getConfig() {
   const me = pb.currentUser();
   return {
     ..._config,
-    reviewEnabled: me?.username === 'catherine',
+    reviewEnabled: ['catherine', 'adam'].includes(me?.username),
     currentAuthor: me ? { id: me.id, name: me.name || me.email } : null,
     // Whether this account may ADD to the scrapbook, as opposed to read it. The stored
     // record is refreshed by requireSession() on the way in, so this is current without
@@ -130,7 +130,7 @@ export async function savePushSubscription(sub) {
   const saved = existing.items.length
     ? await pb.update('pushSubscriptions', existing.items[0].id, body)
     : await pb.create('pushSubscriptions', body);
-  if (me.username === 'catherine' && Date.now() < Date.parse('2026-12-20T21:30:00Z')) {
+  if (['catherine', 'adam'].includes(me.username) && Date.now() < Date.parse('2026-12-20T21:30:00Z')) {
     // The previous worker ignores this message. Try again when the new one takes control.
     const signal = () => navigator.serviceWorker.controller?.postMessage({
       type: 'check-review-2026', user: me.id,

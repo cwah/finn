@@ -84,6 +84,8 @@ test('push route denies anonymous users and other accounts before selecting any 
   assert.throws(() => call(null), NotFoundError);
   assert.throws(() => call('users', 'other'), NotFoundError);
   assert.throws(() => call('_superusers', 'catherine'), NotFoundError);
+  assert.equal(call('users', 'adam'), 'eligible');
+  assert.throws(() => call('users', 'Adam'), NotFoundError);
   assert.equal(call('users', 'catherine'), 'eligible');
 });
 
@@ -95,4 +97,33 @@ test('shared and foreign endpoints never get a review, even with a valid Catheri
     const app = { findRecordsByFilter: () => users.map(user => ({ get: () => user })) };
     assert.equal(module.exports.deliver(app, 'catherine-id', 'https://web.push.apple.com/test'), 'ineligible');
   }
+});
+
+test('Adam gets one claim without reopening Catherine’s existing delivery', () => {
+  const source = readFileSync(new URL('../../deploy/pb_hooks/review-push.js', import.meta.url), 'utf8');
+  const module = {};
+  const claims = new Map([['2026', 'accepted']]);
+  const sent = [];
+  vm.runInNewContext(source, {
+    module, Date: { parse: Date.parse, now: () => 0 }, console, toString: String, __hooks: '',
+    $os: { getenv: () => 'test', cmd: () => ({
+      output() { sent.push(this.env[0]); return 'accepted'; },
+    }) },
+  });
+  function notify(name) {
+    const app = {
+      findRecordsByFilter: () => [{ get: field => field === 'user' ? name : 'key' }],
+      db: () => ({ newQuery: sql => ({ bind: ({ edition, state }) => ({ execute() {
+        if (sql.startsWith('INSERT') && claims.has(edition)) return { rowsAffected: () => 0 };
+        claims.set(edition, state || 'pending');
+        return { rowsAffected: () => 1 };
+      } }) }) }),
+    };
+    return module.exports.deliver(app, name, 'https://fcm.googleapis.com/test', name);
+  }
+  assert.equal(notify('catherine'), 'claimed');
+  assert.equal(notify('adam'), 'accepted');
+  assert.equal(notify('adam'), 'claimed');
+  assert.equal(claims.get('2026:adam'), 'accepted');
+  assert.deepEqual(sent, ['REVIEW_USER=adam']);
 });

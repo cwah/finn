@@ -229,13 +229,13 @@ There is no build step and no URL to configure.
 ## 2026 review push test
 
 The first updated Finnbook worker with an active, exclusively owned subscription
-for `catherine` requests one encrypted review push when the bell confirms or renews
+for either `catherine` or `adam` requests one encrypted review push when the bell confirms or renews
 that subscription. Open the installed app once to update the worker. The window
 ends December 20, 2026 at 21:30 UTC. Shared endpoints are skipped.
 
 The sender uses the existing VAPID settings. Render logs record `[review] push service:`
 and the result. An accepted request means the provider took it for delivery.
-The private `review_push` SQLite table prevents repeat sends across devices and
+The private `review_push` SQLite table prevents repeat sends per account across devices and
 deploys. A definite HTTP rejection frees the claim for a subsequent visit. An
 ambiguous result keeps the claim to avoid duplicate alerts.
 
