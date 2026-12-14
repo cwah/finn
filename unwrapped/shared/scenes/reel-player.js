@@ -334,6 +334,7 @@ export function mountReel(chapters, { onSceneChange } = {}) {
     const button = element("button", "chapter");
     button.type = "button";
     button.dataset.scene = chapter.art;
+    button.dataset.action = "chapter-" + scenes[starts[index]].id;
     button.dataset.accent = chapter.scenes[0].accent;
     button.append(
       element("span", "chapter-number", String(index + 1).padStart(2, "0")),

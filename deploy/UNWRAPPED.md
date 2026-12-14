@@ -75,9 +75,23 @@ python3 deploy/test_upload_unwrapped.py
 
 ## Playback activity
 
-In PocketBase Admin, filter `reviewEvents` by `session` and sort by `created`.
-Each `scene-time` row measures one visible interval in milliseconds. Sum
-`durationMs` by scene for total viewing time. Button rows record the control
-identifier and zero duration. Controls without a dedicated action use their
-class and zero-based position in the scene. Only the review account can submit
-events and only administrators can read them. Delivery is best effort.
+Open PocketBase Admin → Collections → `reviewActivity`. Each row groups one
+viewer, edition, scene and action. Refresh to see new activity. Both this view
+and the underlying `reviewEvents` collection require administrator access.
+
+- Filter by `action = "scene-time"` for total visible seconds per scene.
+  Timing pauses while the tab is hidden or the chapter picker is open.
+  Each interval is saved on exit and every 30 seconds during longer visits.
+  For visit counts use `action = "scene-enter"`. The sessions column counts
+  distinct reel opens that included the action.
+- Filter by `scene = "finnale"` for card and collection actions. A button
+  click records intent. Filter by `action ~ "share-completed-"` for successful
+  browser handoffs. The suffix identifies the card or the whole collection.
+  The browser cannot confirm recipient delivery. Cancellations, errors and
+  download requests have separate actions. A failed share can trigger a download.
+  Older save-card and save-collection events only establish a click.
+- To follow a single viewing, filter `reviewEvents` by session and sort by
+  created. Buttons without dedicated actions use a class and zero-based position.
+
+Only authorized reel viewers can submit their own events. Logging is best
+effort and runs in the authenticated reel with a published data release.

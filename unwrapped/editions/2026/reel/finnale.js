@@ -191,20 +191,25 @@ function download(file) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
-async function share(files, fallback) {
+async function share(files, fallback, report) {
   if (navigator.canShare?.({ files })) {
     try {
       await navigator.share({ files, title: "Finn Unwrapped 2026" });
-      return true;
+      report("share-completed");
+      return;
     } catch (error) {
-      if (error.name === "AbortError") return false;
+      if (error.name === "AbortError") {
+        report("share-canceled");
+        return;
+      }
+      report("share-failed");
     }
   }
   download(fallback);
-  return true;
+  report("download-requested");
 }
 
-export function finnaleDeck(cards) {
+export function finnaleDeck(cards, log) {
   const panel = document.createElement("div");
   panel.className = "finnale-deck";
   panel.dataset.sceneInteraction = panel.dataset.scenePlayback = "";
@@ -225,12 +230,18 @@ export function finnaleDeck(cards) {
   const files = [];
   let collection;
   let active = 0;
+  // Capture the target before opening the share sheet, which can suspend playback.
+  function shareTarget(target, images, fallback) {
+    return share(images, fallback, outcome => {
+      log?.({ scene: "finnale", action: outcome + "-" + target });
+    });
+  }
   const cardAction = shareButton("Save card", async () => {
     const file = files[active];
-    if (file) await share([file], file);
+    if (file) await shareTarget(cards[active].key, [file], file);
   });
   const collectionAction = shareButton("Save collection", async () => {
-    if (collection) await share(files, collection);
+    if (collection) await shareTarget("collection", files, collection);
   });
   actions.append(cardAction, collectionAction);
   const canvases = cards.map(card => {
@@ -245,6 +256,8 @@ export function finnaleDeck(cards) {
   });
   function updateControls() {
     const file = files[active];
+    cardAction.dataset.action = "card-button-" + cards[active].key;
+    collectionAction.dataset.action = "collection-button";
     cardAction.disabled = !file;
     cardAction.lastElementChild.textContent = file && navigator.canShare?.({ files: [file] }) ? "Share card" : "Save card";
     collectionAction.disabled = !collection;

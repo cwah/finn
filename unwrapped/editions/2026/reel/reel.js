@@ -751,7 +751,7 @@ addChapter("Look at Finn now", "periwinkle", "star", "violet", [
 addChapter("The Finnale", "periwinkle", "seal-plush", "violet", [
   finale.length && {
     id: "finnale", kind: "interactive-scene finnale-scene",
-    heading: "The Finnale", interaction: () => finnaleDeck(finale),
+    heading: "The Finnale", interaction: () => finnaleDeck(finale, edition?.log),
   },
 ]);
 
@@ -876,6 +876,7 @@ function reelSound(paths) {
 function trackPlayback(log) {
   let scene;
   let started;
+  const chapters = document.querySelector(".chapter-dialog");
   function finish() {
     if (started == null) return;
     const durationMs = Math.round(performance.now() - started);
@@ -883,26 +884,38 @@ function trackPlayback(log) {
     log({ scene, action: "scene-time", durationMs });
   }
   function resume() {
-    if (scene && !document.hidden && started == null) started = performance.now();
+    if (scene && !document.hidden && !chapters.open && started == null) started = performance.now();
   }
   document.addEventListener("visibilitychange", () => document.hidden ? finish() : resume());
   window.addEventListener("pagehide", finish);
   window.addEventListener("pageshow", resume);
-  window.addEventListener("review-close", finish);
+  window.addEventListener("review-close", () => {
+    finish();
+    scene = null;
+    clearInterval(checkpoint);
+  });
+  new MutationObserver(() => chapters.open ? finish() : resume())
+    .observe(chapters, { attributes: true, attributeFilter: ["open"] });
+  // Bound the loss of visible time if a mobile browser kills the tab.
+  const checkpoint = setInterval(() => {
+    finish();
+    resume();
+  }, 30000);
   document.addEventListener("click", event => {
     const control = event.target.closest("button, video, summary");
     if (!control || !scene) return;
     let action;
     if (control.matches("video")) action = control.paused ? "video-play" : "video-pause";
     else if (control.matches(".sound-toggle")) action = control.getAttribute("aria-pressed") === "true" ? "mute" : "unmute";
-    else if (control.matches(".chapter")) action = "chapter-" + control.dataset.scene;
+    else if (control.matches(".fann-heart")) action = control.getAttribute("aria-pressed") === "true" ? "unheart" : "heart";
     else if (control.matches(".chapter-dialog form button")) action = "close-chapters";
-    else if (control.matches(".finnale-actions button")) {
-      action = control === control.parentElement.firstElementChild ? "save-card" : "save-collection";
-    } else {
+    else if (control.dataset.action) action = control.dataset.action;
+    else if (control.matches(".reaction-option")) action = "guess-" + control.dataset.verdict;
+    else if (control.matches(".record-choice")) action = "record-" + control.querySelector(".record-disc").dataset.side;
+    else {
       const group = control.closest("section, .player-top, .controls") ?? document;
       const index = [...group.querySelectorAll("button, summary")].indexOf(control);
-      action = control.dataset.action || control.classList.item(1) || control.classList.item(0) || control.localName;
+      action = control.classList.item(1) || control.classList.item(0) || control.localName;
       if (group.matches?.("section")) action += "-" + index;
     }
     log({ scene, action });
@@ -911,6 +924,7 @@ function trackPlayback(log) {
     if (id === scene) return;
     finish();
     scene = id;
+    log({ scene, action: "scene-enter" });
     resume();
   };
 }
