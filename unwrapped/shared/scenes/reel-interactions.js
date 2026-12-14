@@ -534,9 +534,8 @@ export function collectibleCarousel(cards, year) {
     horizontalDrag(card, {
       move: dx => card.style.setProperty("--collectible-drag", dx + "px"),
       release: dx => {
-        card.style.removeProperty("--collectible-drag");
-        if (!dx) return;
-        move(-Math.sign(dx), dx);
+        if (dx) move(-Math.sign(dx), dx);
+        else card.style.removeProperty("--collectible-drag");
       },
     });
     horizontalWheel(stack, move);
@@ -561,13 +560,14 @@ export function collectibleCarousel(cards, year) {
 
   function move(offset, dx = 0) {
     const outgoing = takeCurrentCard();
+    card.style.removeProperty("--collectible-drag");
     selected = (selected + offset + cards.length) % cards.length;
     flipped = false;
     update();
     if (outgoing) {
       animateOutgoing(outgoing, [
         { transform: `translateX(${dx}px) rotate(0)`, opacity: 1 },
-        { transform: `translateX(${offset * -49}%) rotate(${offset * -13}deg)`, opacity: 0 },
+        { transform: `translateX(${-offset * (card.offsetWidth + Math.abs(dx))}px) rotate(${-offset * 13}deg)`, opacity: 0 },
       ], { duration: 320, easing: "ease-in" });
       card.animate([
         { transform: `translateX(${offset * 12}px) translateY(10px) rotate(${offset * 4}deg) scale(.96)` },
@@ -1709,6 +1709,10 @@ export function foodReactionGame(rounds) {
         : "Plot twist");
       heading.dataset.verdict = round.loved ? "loved" : "meh";
       feedback.append(heading, element("p", "Finn’s verdict on " + round.name.toLowerCase() + (round.loved ? " was loved." : " was meh.")));
+      const advance = button("", next);
+      advance.className = "reaction-advance";
+      advance.setAttribute("aria-label", index < rounds.length - 1 ? "Next food" : "Show score");
+      feedback.append(advance);
       scheduleAdvance();
     }
 
@@ -1731,7 +1735,10 @@ export function foodReactionGame(rounds) {
   }
 
   function next() {
-    const keepFocus = restoreFocus && document.activeElement === document.body;
+    if (!stack.hasAttribute("data-revealed") || panel.hasAttribute("data-finished")) return;
+    clearTimeout(advanceTimer);
+    const keepFocus = feedback.contains(document.activeElement) ||
+      (restoreFocus && document.activeElement === document.body);
     if (index < rounds.length - 1) {
       index++;
       render();

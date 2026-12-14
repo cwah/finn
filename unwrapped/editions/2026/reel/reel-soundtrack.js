@@ -111,7 +111,7 @@ export function createReelSoundtrack(paths, playCabin, playbackBlocked, resolveM
       }
       setVolume(0);
       refreshPlayback();
-      fade(level(), loaded === "care" ? 260 : 480);
+      fade(level(), loaded === "pump-music" ? 25 : loaded === "care" ? 260 : 480);
     }
 
     async function finishFadeOut() {
@@ -128,7 +128,7 @@ export function createReelSoundtrack(paths, playCabin, playbackBlocked, resolveM
     }
 
     if (music.paused || wanted === "message") finishFadeOut();
-    else fade(0, 650, finishFadeOut);
+    else fade(0, cabinPending || wanted === "pump-music" ? 25 : 650, finishFadeOut);
   }
 
   function refresh() {

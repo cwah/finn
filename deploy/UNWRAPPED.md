@@ -19,6 +19,8 @@ Keep the inputs in the ignored edition directories or outside the checkout.
   Remove location and other identifying metadata before approval. Review all fields
   yourself. Validation checks structure and decodability and cannot decide which
   personal details are appropriate to share. The uploader never scans raw exports.
+- Optional `--covers DIR` embeds the approved `finnale-dreamland.webp` and
+  `finnale-dining.webp` covers found in that directory into the private snapshot.
 - Optional `--audio DIR` includes the recognized MP3 cue names listed in the reel README.
   Optional `--message DIR` includes `finn_message_edit.mp4` (H.264),
   `finn_message_edit.vtt` and an optional `finn_message_poster.jpg`. Include only
@@ -35,14 +37,14 @@ Dry runs work without SSH.
 
 ```sh
 curated=unwrapped/editions/2026/assets/curated
-./deploy/upload-unwrapped.sh 2026 --dry-run --audio "$curated/audio" --message "$curated"
+./deploy/upload-unwrapped.sh 2026 --dry-run --audio "$curated/audio" --message "$curated" --covers "$curated"
 # After reviewing the manifest and setting FINN_RENDER_SSH
-./deploy/upload-unwrapped.sh 2026 --audio "$curated/audio" --message "$curated"
+./deploy/upload-unwrapped.sh 2026 --audio "$curated/audio" --message "$curated" --covers "$curated"
 # If needed
 ./deploy/upload-unwrapped.sh 2026 --rollback
 ```
 
-Omit both media options on both commands for a data-only release. Every upload is
+Omit the optional media inputs on both commands for a data-only release. Every upload is
 a complete replacement. The script streams a tar archive over SSH to the Finn
 service's persistent disk under `/pb/pb_data/unwrapped/2026/`. The receiving shell
 checks the SHA-256 manifest and every file before switching the active pointer by

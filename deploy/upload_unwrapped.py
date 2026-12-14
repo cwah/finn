@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 EDITIONS = HERE.parent / 'unwrapped/editions'
 # Keep the server-side filenames in sync with the existing 2026 preview.
 sys.path.insert(0, str(EDITIONS / '2026/reel'))
-from serve import SOUND_ASSETS, MESSAGE_ASSETS
+from serve import FINNALE_COVERS, SOUND_ASSETS, MESSAGE_ASSETS
 
 
 def require(condition, error):
@@ -98,6 +98,13 @@ def package(args, work):
         require(isinstance(months, list) and all(isinstance(m, dict) and isinstance(m.get('bins'), list)
                 and len(m['bins']) == 96 and all(isinstance(b, dict) for b in m['bins'])
                 for m in months), 'Invalid rhythm months')
+    if args.covers:
+        covers = {key: source(args.covers, name) for key, name in FINNALE_COVERS.items()
+                  if (args.covers / name).exists()}
+        require(covers, 'No approved Finnale covers found')
+        photography = stats.setdefault('photography', {})
+        for key, path in covers.items():
+            photography[key] = 'data:image/webp;base64,' + base64.b64encode(path.read_bytes()).decode('ascii')
     check_values(stats, work)
     (folder / 'stats.json').write_text(json.dumps(stats, allow_nan=False, separators=(',', ':')))
     if args.audio:
@@ -144,10 +151,11 @@ def main():
     parser.add_argument('--data', type=Path, help='directory containing approved-demo-stats.json')
     parser.add_argument('--audio', type=Path, help='directory of approved MP3 cues')
     parser.add_argument('--message', type=Path, help='directory containing approved message MP4, VTT and optional JPG')
+    parser.add_argument('--covers', type=Path, help='directory containing approved Finnale WebP covers')
     parser.add_argument('--local-root', type=Path, help='rehearse under this local pb_data instead of SSH')
     args = parser.parse_args()
     require(re.fullmatch('20[0-9]{2}', args.year), 'Expected a four-digit edition year')
-    require(not args.rollback or not (args.data or args.audio or args.message), 'Rollback takes no inputs')
+    require(not args.rollback or not (args.data or args.audio or args.message or args.covers), 'Rollback takes no inputs')
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         target = 'rollback' if args.rollback else package(args, work)

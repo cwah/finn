@@ -1,4 +1,5 @@
 """Exercise the actual deployment commands against disposable synthetic editions."""
+from base64 import b64decode
 import json
 from pathlib import Path
 import subprocess
@@ -56,6 +57,17 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(self.active(), [second, first])
         self.deploy('--rollback')
         self.assertEqual(self.active(), [first, second])
+
+    def test_only_approved_finnale_covers_are_embedded(self):
+        image = 'UklGRhwAAABXRUJQVlA4TA8AAAAvAUAAAAdQwIj+ByKi/wEA'
+        for name in ('finnale-dreamland.webp', 'finnale-dining.webp', 'unapproved.webp'):
+            (self.source / name).write_bytes(b64decode(image))
+        self.deploy('--covers', self.source)
+        release = self.root / 'releases' / self.active()[0]
+        photography = json.loads((release / 'stats.json').read_text())['photography']
+        expected = 'data:image/webp;base64,' + image
+        self.assertEqual(photography, {'finnaleDreamland': expected, 'finnaleDining': expected})
+        self.assertEqual({p.name for p in release.iterdir()}, {'SHA256SUMS', 'stats.json'})
 
     def test_corrupt_upload_or_rollback_never_replaces_active(self):
         self.deploy()

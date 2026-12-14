@@ -844,6 +844,12 @@ function reelSound(paths) {
     if (video) video.muted = !enabled;
     playEntryEffect();
     const cue = musicByScene[scene] ?? musicByChapter[chapter];
+    // The private player fetches whole authenticated blobs. Warm the next
+    // immediate cue while the preceding scene is on screen.
+    if (edition && enabled) {
+      if (chapter === "rose") mediaUrl(cabinPath);
+      if (scene === "nursing-total") mediaUrl("/reel-audio/pump-music.mp3");
+    }
     soundtrack.select(cue, {
       cabin, overlay: scene === "pumping" ? "pumping" : scene === "longest-sleep" ? "shushing" : null,
     });

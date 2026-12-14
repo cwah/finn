@@ -26,6 +26,8 @@
 
 :root {
   color-scheme: dark;
+  background: #000;
+  touch-action: pan-x pan-y;
   --paper: #f5f0e8;
   --muted: #ada9ac;
   --line: #ffffff21;
@@ -35,7 +37,7 @@
 body {
   margin: 0;
   color: var(--paper);
-  background: radial-gradient(ellipse at 48% 10%, #292032 0%, transparent 49%), #111111;
+  background: #000;
   font-family: var(--font-body);
 }
 
@@ -2024,6 +2026,18 @@ button.polaroid:not(.photo-answer) { padding: 0; cursor: zoom-in; }
   color: var(--paper);
   background: radial-gradient(ellipse at 50% 10%, #445834, #19251e 76%);
   visibility: hidden;
+}
+.reaction-feedback .reaction-advance {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  border-radius: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  outline-offset: -4px;
 }
 .reaction-stack[data-revealed] .reaction-feedback { visibility: visible; }
 .reaction-stack[data-revealed] .reaction-card { visibility: hidden; }

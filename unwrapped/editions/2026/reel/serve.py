@@ -12,6 +12,10 @@ REEL = Path(__file__).resolve().parent
 EDITION = REEL.parent
 THEME = EDITION / "theme"
 CURATED = EDITION / "assets" / "curated"
+FINNALE_COVERS = {
+    "finnaleDreamland": "finnale-dreamland.webp",
+    "finnaleDining": "finnale-dining.webp",
+}
 MESSAGE_ASSETS = {
     "/fann-message.mp4": (CURATED / "finn_message_edit.mp4", "video/mp4"),
     "/fann-message.vtt": (CURATED / "finn_message_edit.vtt", "text/vtt; charset=utf-8"),
@@ -104,9 +108,9 @@ def preview_data():
     if portraits:
         photography = data.setdefault("photography", {})
         photography["castPhotos"] = {**(photography.get("castPhotos") or {}), **portraits}
-    for key, filename in (("sunFace", "sun-face.webp"), ("wrappingPhoto", "wrapping-photo.webp"),
-                          ("finnaleNow", "finnale-now.webp"), ("finnaleDreamland", "finnale-dreamland.webp"),
-                          ("finnaleDining", "finnale-dining.webp")):
+    preview_images = {"sunFace": "sun-face.webp", "wrappingPhoto": "wrapping-photo.webp",
+                      "finnaleNow": "finnale-now.webp", **FINNALE_COVERS}
+    for key, filename in preview_images.items():
         try:
             image = (CURATED / filename).read_bytes()
         except FileNotFoundError:

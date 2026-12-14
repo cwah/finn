@@ -31,8 +31,12 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
       document.body.append(dialog);
       dialog.addEventListener('cancel', () => location.replace('/'));
       dialog.showModal();
+      const viewport = document.querySelector('meta[name="viewport"]');
+      if (viewport) viewport.content += ', maximum-scale=1, user-scalable=no';
       return;
     } catch {
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#f2f4ec');
+      document.documentElement.style.removeProperty('background-color');
       history.replaceState(null, '', '/');
       const error = document.createElement('p');
       error.role = 'alert';

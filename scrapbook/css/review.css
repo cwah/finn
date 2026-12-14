@@ -20,7 +20,8 @@
   height: 100%;
   max-width: none;
   max-height: none;
-  background: #20201f;
+  background: #000;
+  touch-action: pan-x pan-y;
 }
 .review-player iframe { display: block; width: 100%; height: 100%; border: none; }
-body:has(.review-player[open]) { overflow: hidden; }
+html:has(.review-player[open]), body:has(.review-player[open]) { background: #000; overflow: hidden; }
