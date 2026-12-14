@@ -28,7 +28,7 @@ SOUND_ASSETS = {
     "maybe": "closing.mp3",
     "shushing": "shushing.mp3",
     "lullabies": "lullabies.mp3",
-    "pumping": "pump-from-27s.mp3",
+    "pumping": "pump-from-22s.mp3",
     "care": "you-are-the-best-thing.mp3",
     "pump-music": "pump-up-the-jam.mp3",
 }

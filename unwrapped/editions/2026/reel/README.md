@@ -17,9 +17,9 @@ Sound starts off. The speaker control remembers the viewer’s choice. Tracks co
 | `lullabies.mp3` | From Dream Dial through the rest of the sleep chapter |
 | `you-are-the-best-thing.mp3` | From the night shift at 0:02 through the final chapter until the Top 1% reveal, with a break for pumping |
 | `pump-up-the-jam.mp3` | Music override during Milk in the making |
-| `pump-from-27s.mp3` | Pump recording layered over the music override |
+| `pump-from-22s.mp3` | Pump recording layered over the music override |
 
-For the pumping cue, export from 27 seconds onward. For the lullaby, start about 13 seconds into the source and reduce background noise. Strip source metadata before copying the processed files into the curated directory. Keep source recordings and the ZIP outside the checkout.
+Trim Pump Up the Jam from 0:15.92 in the original music video. Export the separate pump recording from 0:22 onward. For the lullaby, start about 13 seconds into the source and reduce background noise. Strip source metadata before copying the processed files into the curated directory. Keep source recordings and the ZIP outside the checkout.
 
 Open `/?demo=1` for the interactive demo. It uses synthetic fixtures by default. Run with `--show-approved-demo-stats` to load the separately prepared `../data/approved-demo-stats.json` snapshot on an authenticated preview. The separate `--show-approved-demo-rhythm` flag loads only the prepared monthly aggregate file when approved for that destination. The full local snapshot and original rhythm file stay on the localhost-only route.
 
