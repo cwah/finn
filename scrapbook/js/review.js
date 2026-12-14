@@ -16,7 +16,7 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
     dialog?.remove();
     dialog = null;
     document.documentElement.classList.remove('review-open');
-    theme.content = '#f2f4ec';
+    theme.content = theme.dataset.feed;
     viewport.content = initialViewport;
   }
 
