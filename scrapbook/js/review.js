@@ -9,12 +9,18 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
   const theme = document.querySelector('meta[name="theme-color"]');
   const viewport = document.querySelector('meta[name="viewport"]');
   const initialViewport = viewport.content;
+  const reelIcon = document.querySelector('#review-icon') ?? document.createElement('link');
+  reelIcon.rel = 'icon';
+  reelIcon.type = 'image/x-icon';
+  reelIcon.sizes = '16x16 32x32 48x48 64x64';
+  reelIcon.href = '/assets/finn-unwrapped.ico';
   let dialog;
 
   function closeReview() {
     dialog?.querySelector('iframe')?.contentWindow?.dispatchEvent(new Event('review-close'));
     dialog?.remove();
     dialog = null;
+    reelIcon.remove();
     document.documentElement.classList.remove('review-open');
     theme.content = theme.dataset.feed;
     viewport.content = initialViewport;
@@ -41,6 +47,7 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
     document.documentElement.classList.add('review-open');
     theme.content = '#000000';
     viewport.content = initialViewport + ', maximum-scale=1, user-scalable=no';
+    document.head.append(reelIcon);
     document.body.append(current);
     current.showModal();
     // Android Chrome can keep a light gesture bar outside a standalone

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Finn Unwrapped</title>
+  <rect width="64" height="64" rx="13" fill="#1f0127"/>
+  <defs>
+    <clipPath id="hood">
+      <path d="M7 49 8 15C8 5 17 3 19 14L19.5 16Q32 13 44.5 16L45 14C47 3 56 5 56 15L57 49C57 56 7 56 7 49Z"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#hood)">
+    <path fill="#ff8986" d="M0 0H64V60H0Z"/>
+    <path fill="#a7a1fa" d="M0 50C25 36 37 51 64 21V60H0Z"/>
+    <path fill="#c5ffff" d="M0 46C3 18 31 28 20 0H0Z"/>
+    <path fill="#d0f477" d="M35 58C45 44 59 39 61 10V60Z"/>
+  </g>
+  <ellipse cx="32" cy="34.5" rx="19.5" ry="13.3" fill="#1f0127"/>
+  <g fill="#ff968b">
+    <circle cx="21.7" cy="32.5" r="2.3"/>
+    <circle cx="42.3" cy="32.5" r="2.3"/>
+    <path d="M26.5 36.5Q32 42 37.5 36.5" stroke="#ff968b" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  </g>
+</svg>

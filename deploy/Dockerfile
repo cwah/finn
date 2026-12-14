@@ -90,6 +90,8 @@ COPY scrapbook/sw-notify.js        /pb/pb_public/sw-notify.js
 COPY scrapbook/css/       /pb/pb_public/css/
 COPY scrapbook/js/        /pb/pb_public/js/
 COPY scrapbook/assets/    /pb/pb_public/assets/
+# Public link artwork. All private review content stays behind authentication.
+COPY unwrapped/editions/2026/theme/finn-unwrapped-social.png unwrapped/editions/2026/theme/finn-unwrapped.ico /pb/pb_public/assets/
 
 # ── The gallery, under /gallery/ ──────────────────────────────────────────────
 # `gallery/data/` IS shipped, unlike the scrapbook's: it is the collection itself, not a
