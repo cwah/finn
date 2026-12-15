@@ -61,6 +61,7 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
     current.append(stage);
     const installedAndroid = matchMedia('(display-mode: standalone)').matches
       && /Android/i.test(navigator.userAgent);
+    stage.classList.toggle('android-standalone', installedAndroid);
     // Switching apps can revoke fullscreen. Only navigation, dialog cancel
     // or the reel's close button should end this viewing session.
     function expand() {

@@ -33,6 +33,15 @@
 }
 .review-player::backdrop { background: #000; }
 .review-stage { height: 100%; background: #000; }
+/* The embedded reel cannot read the outer screen's camera inset.
+   Android can also report zero when fullscreen hides the status bar. */
+@media (orientation: portrait) and (pointer: coarse) {
+  .review-stage:fullscreen,
+  .review-stage.android-standalone {
+    box-sizing: border-box;
+    padding-top: max(40px, env(safe-area-inset-top, 0px));
+  }
+}
 /* Paint behind Android's gesture handle in the top-level viewport.
    Only the player moves when Chrome changes the visible inset. */
 .review-player::after {

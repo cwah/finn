@@ -483,7 +483,7 @@ addChapter("Around the clock", "periwinkle", "sleep", "midnight", [
     interaction: () => signatureSleepStyles(orderedSleepEras),
   },
   rhythmMonths?.length && {
-    id: "rhythm", kind: "interactive-scene", edgeArrows: true,
+    id: "rhythm", wait: true, kind: "interactive-scene", edgeArrows: true,
     heading: "Finn Standard|Time.", label: recordedRhythm ? source : "Test data",
     copy: "How Finn's daily routine has changed through the year.",
     interaction: () => rhythmExplorer(rhythmMonths, { demo: !recordedRhythm }),

@@ -63,22 +63,36 @@ function sceneSteps(panel, label, step, options = {}) {
   panel.sceneNavigation = { label, step, ...options };
 }
 
-// Each scene instance lives for one viewing. A cue can end on use or on exit,
-// but revisiting the scene never restarts it.
+// Scrolling past a scene should not consume its introduction. Count only
+// visible time during this visit, even if the viewer backgrounds the app.
 function entryCue(panel, start = () => {}, stop = () => {}) {
   panel.dataset.scenePlayback = "";
+  let since, visibleMs;
+  function visibility() {
+    const now = performance.now();
+    if (since != null) visibleMs += now - since;
+    since = document.hidden ? null : now;
+  }
   function dismiss() {
-    panel.removeEventListener("reel:enter", enter);
     if (!panel.hasAttribute("data-cue")) return;
     delete panel.dataset.cue;
     stop();
   }
   function enter() {
+    since = null;
+    visibleMs = 0;
+    visibility();
+    document.addEventListener("visibilitychange", visibility);
     panel.dataset.cue = "";
     start();
+    panel.addEventListener("reel:leave", () => {
+      visibility();
+      document.removeEventListener("visibilitychange", visibility);
+      dismiss();
+      if (visibleMs >= 1000) panel.removeEventListener("reel:enter", enter);
+    }, { once: true });
   }
-  panel.addEventListener("reel:enter", enter, { once: true });
-  panel.addEventListener("reel:leave", dismiss, { once: true });
+  panel.addEventListener("reel:enter", enter);
   return dismiss;
 }
 
@@ -289,7 +303,7 @@ export function rhythmExplorer(months, { demo = false } = {}) {
     ...months.map((entry, index) => ({ index, lanes: 3, copy: "Look how Finn’s days changed." })),
   ];
   const last = months.length - 1;
-  const monthDelay = 850;
+  let ringFrame;
   const fadeDuration = 1700;
   let mode = "story";
   let step = 0;
@@ -379,11 +393,12 @@ export function rhythmExplorer(months, { demo = false } = {}) {
     coverageCopy.textContent = detail + " Larger dots and squares mean more feeds recorded in the same 15-minute slot across the month.";
   }
 
-  function advance(automatic = false) {
+  function advance() {
     dismissGlow();
     if (++step >= beats.length) return finish();
-    fadeElapsed = automatic === true ? 0 : fadeDuration;
+    fadeElapsed = 0;
     render();
+    fadeRing();
   }
   function finish() {
     const restoreFocus = storyActions.contains(document.activeElement);
@@ -397,21 +412,21 @@ export function rhythmExplorer(months, { demo = false } = {}) {
     render();
     month.focus({ preventScroll: true });
   }
-  sceneTour(panel, [...beats.map((_, index) => index < 3 ? 3000 : monthDelay), 2000],
-    () => mode === "story" ? step : beats.length, () => advance(true), {
-      tick(ms) {
-        if (mode !== "story" || step >= 3 || fadeElapsed >= fadeDuration || reducedMotion.matches) return;
-        fadeElapsed = Math.min(fadeDuration, ms);
-        drawBeat(beats[step]);
-        updateStoryControls();
-      },
-      running(playing) {
-        if (!playing && mode === "story" && fadeElapsed < fadeDuration) {
-          fadeElapsed = fadeDuration;
-          render();
-        }
-      },
-    });
+  // Animate only the current ring. Continue and the local arrows own the story.
+  function fadeRing() {
+    cancelAnimationFrame(ringFrame);
+    const start = performance.now() - fadeElapsed;
+    function draw(now) {
+      if (laneOpacity() >= 1) return;
+      fadeElapsed = Math.min(fadeDuration, Math.max(0, now - start));
+      drawBeat(beats[step]);
+      updateStoryControls();
+      if (fadeElapsed < fadeDuration) ringFrame = requestAnimationFrame(draw);
+    }
+    ringFrame = requestAnimationFrame(draw);
+  }
+  panel.addEventListener("reel:enter", fadeRing);
+  panel.addEventListener("reel:leave", () => cancelAnimationFrame(ringFrame));
   reducedMotion.addEventListener("change", render);
   month.addEventListener("input", () => { selectedMonth = Number(month.value); render(); });
 
@@ -666,8 +681,8 @@ export function dreamDial(answer, hours, weeks) {
     if (reducedMotion.matches) return;
     const start = performance.now() + 650;
     function bump(now) {
-      const t = Math.max(0, (now - start) / 1250);
-      if (t >= 1 || reducedMotion.matches) return show(selection);
+      const t = Math.max(0, (now - start) / 2050);
+      if (t >= 2 || reducedMotion.matches) return show(selection);
       show(8 * Math.sin(Math.PI * t) ** 2, true);
       preview = requestAnimationFrame(bump);
     }
@@ -999,8 +1014,17 @@ export function milestoneTimeline(milestones, formatDate, photos) {
   path.setAttribute("aria-label", "Milestone timeline");
   path.setAttribute("aria-valuemin", "1");
   path.setAttribute("aria-valuemax", String(milestones.length));
-  // Equal steps keep closely spaced and same-day entries independently selectable.
-  const positions = milestones.map((_, i) => i / Math.max(1, milestones.length - 1));
+  // Preserve calendar spacing except where adjacent markers would overlap.
+  const dates = milestones.map(item => Date.parse(item.date));
+  const span = dates.at(-1) - dates[0];
+  const last = dates.length - 1;
+  const gap = Math.min(.032, 1 / Math.max(1, last));
+  const positions = [];
+  dates.forEach((date, i) => {
+    const time = span > 0 ? (date - dates[0]) / span : i / Math.max(1, last);
+    const minimum = i ? positions[i - 1] + gap : 0;
+    positions.push(Math.min(1 - (last - i) * gap, Math.max(minimum, time)));
+  });
   const dismissTimeline = entryCue(panel);
   const markers = positions.map(position => {
     const marker = element("i");
@@ -1684,7 +1708,11 @@ export function foodReactionGame(rounds) {
   const feedback = element("div");
   feedback.className = "reaction-feedback";
   feedback.setAttribute("role", "status");
-  stack.append(card, feedback);
+  const upcoming = card.cloneNode(true);
+  upcoming.classList.add("reaction-upcoming");
+  upcoming.setAttribute("aria-hidden", "true");
+  upcoming.querySelector(".reaction-name").removeAttribute("aria-live");
+  stack.append(upcoming, card, feedback);
 
   function choiceButton(label, isLoved) {
     const control = button("", () => guess(isLoved));
@@ -1731,16 +1759,24 @@ export function foodReactionGame(rounds) {
     toss?.cancel();
     delete panel.dataset.finished;
     delete stack.dataset.revealed;
-    const round = rounds[index];
     progress.textContent = "Food " + (index + 1) + " of " + rounds.length;
-    title.textContent = round.name;
-    artwork.dataset.illustrated = String(round.artwork >= 0);
-    artwork.textContent = round.artwork >= 0 ? "" : round.icon;
-    if (round.artwork >= 0) {
-      artwork.style.backgroundPosition = (round.artwork % 3 * 50) + "% " + (Math.floor(round.artwork / 3) * 50) + "%";
-    }
+    stamp.textContent = "";
+    delete stamp.dataset.verdict;
+    fillCard(card, rounds[index]);
+    upcoming.hidden = index + 1 >= rounds.length;
+    if (!upcoming.hidden) fillCard(upcoming, rounds[index + 1]);
+    stack.style.removeProperty("--reveal");
     feedback.replaceChildren();
     meh.disabled = loved.disabled = answered = false;
+  }
+
+  function fillCard(target, round) {
+    const art = target.querySelector(".reaction-art");
+    target.querySelector(".reaction-name").textContent = round.name;
+    art.dataset.illustrated = String(round.artwork >= 0);
+    art.textContent = round.artwork >= 0 ? "" : round.icon;
+    art.style.backgroundPosition = round.artwork >= 0
+      ? (round.artwork % 3 * 50) + "% " + (Math.floor(round.artwork / 3) * 50) + "%" : "";
   }
 
   function guess(choice, dx = 0) {
@@ -1753,6 +1789,7 @@ export function foodReactionGame(rounds) {
     answered = meh.disabled = loved.disabled = true;
 
     if (reducedMotion.matches) return next();
+    stack.style.setProperty("--reveal", 1);
     const direction = choice ? 1 : -1;
     toss = card.animate([
       { transform: `translateX(${dx}px) rotate(${dx / 14}deg)`, opacity: 1 },
@@ -1784,6 +1821,7 @@ export function foodReactionGame(rounds) {
     enabled: () => !answered,
     move: dx => {
       card.dataset.dragging = "";
+      stack.style.setProperty("--reveal", Math.min(1, Math.abs(dx) / 130));
       card.style.setProperty("--reaction-drag", dx + "px");
       card.style.setProperty("--reaction-angle", dx / 14 + "deg");
       stamp.style.setProperty("--stamp-opacity", Math.min(1, Math.abs(dx) / 58));
@@ -1793,6 +1831,7 @@ export function foodReactionGame(rounds) {
     release: dx => {
       clearDrag();
       if (dx) guess(dx > 0, dx);
+      else stack.style.removeProperty("--reveal");
     },
   });
   sceneSteps(panel, "reaction", direction => guess(direction > 0), { keyboardOnly: true });
@@ -1931,7 +1970,6 @@ export function flavorUniverse(groups, { portrait, cutout } = {}) {
   select(0);
   const samples = [...new Set([0, Math.floor(groups.length / 2), groups.length - 1])];
   sceneTour(panel, samples.map(() => 2200), () => samples.findLastIndex(i => i <= selected), () => {
-    dismissPlanets();
     select(samples.find(i => i > selected));
   });
   return panel;

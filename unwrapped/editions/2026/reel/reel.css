@@ -1438,8 +1438,8 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
   width: max-content;
   max-width: calc(100% - 40px);
   margin: 0 auto;
-  padding: 6px 10px;
-  border-radius: 15px;
+  padding: 10px 16px;
+  border-radius: 20px;
   background: #1b1326d9;
   color: var(--paper);
   font-size: .75rem;
@@ -1474,7 +1474,7 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
   display: grid;
   align-items: start;
   gap: var(--artwork-gap);
-  width: max(740px, 198cqw, 113dvh);
+  width: max(675px, 180cqw, 102dvh);
 }
 .artwork-frame {
   position: relative;
@@ -2026,20 +2026,6 @@ button.polaroid:not(.photo-answer) { padding: 0; cursor: zoom-in; }
   height: clamp(150px, 35dvh, 296px);
   margin: 0 auto;
 }
-.reaction-stack::before, .reaction-stack::after {
-  content: "";
-  position: absolute;
-  inset: 3px;
-  z-index: -1;
-  border: 1px solid #a1be7668;
-  border-radius: 21px;
-  background: #354a32;
-  transform: translate(-7px, 4px) rotate(-7deg);
-}
-.reaction-stack::after {
-  background: #4b592c;
-  transform: translate(7px, 5px) rotate(6deg);
-}
 .reaction-card, .reaction-feedback {
   position: absolute;
   inset: 0;
@@ -2061,6 +2047,11 @@ button.polaroid:not(.photo-answer) { padding: 0; cursor: zoom-in; }
     radial-gradient(ellipse at 92% 86%, #667c2873, transparent 52%),
     linear-gradient(145deg, #334c32, #16261d);
 }
+.reaction-upcoming {
+  pointer-events: none;
+  transform: rotate(calc(5deg * (1 - var(--reveal, 0)))) scale(calc(.97 + .03 * var(--reveal, 0)));
+}
+.reaction-upcoming[hidden] { display: none; }
 .reaction-art { display: grid; place-items: center; aspect-ratio: 1; min-height: 0; justify-self: center; font-size: 3.5rem; }
 .reaction-art[data-illustrated="true"] {
   background-image: url("/theme/food-reactions.webp");
@@ -2097,6 +2088,7 @@ button.polaroid:not(.photo-answer) { padding: 0; cursor: zoom-in; }
 .food-reaction [data-verdict="loved"] { color: var(--acid-lime); }
 @media (prefers-reduced-motion: no-preference) {
   .reaction-card:not([data-dragging]) { transition: transform 220ms ease-out; }
+  .reaction-stack:has([data-dragging]) .reaction-upcoming { transition: none; }
 }
 .reaction-feedback {
   display: grid;
@@ -2444,6 +2436,7 @@ button.polaroid:not(.photo-answer) { padding: 0; cursor: zoom-in; }
   stroke-linejoin: round;
 }
 .interaction-hint svg:last-child { width: 32px; transform: translateY(-5px) rotate(-9deg); }
+.artwork-hint svg:last-child { transform: translateY(-1px) rotate(-9deg); }
 [data-cue] .interaction-hint { opacity: 1; visibility: visible; }
 .flavor-universe .interaction-hint { margin: 2px 0 9px; }
 .milestone-route .interaction-hint { justify-content: flex-start; margin: 0 0 4px 6%; }
@@ -2520,14 +2513,14 @@ button.polaroid:not(.photo-answer) { padding: 0; cursor: zoom-in; }
   [data-cue] .interaction-hint { transition-delay: .65s; }
   .off-menu-pile[data-selected] .interaction-hint:first-child { transition-delay: 0s; }
   .pile-print > svg, .photo-position i { transition: opacity .2s, width .25s, background-color .25s; }
-  .milestone-panel[data-cue] .upcoming::after { animation: tap-ring 1.9s .5s ease-out infinite; }
+  .milestone-panel[data-cue] .upcoming::after { animation: tap-ring 2.4s .35s ease-in-out infinite; }
   .flavor-universe[data-cue] .flavor-planet:nth-child(2)::after,
-  .flavor-universe[data-cue] .flavor-planet:nth-child(5)::after { animation: tap-ring 1.6s .65s ease-out 2; }
+  .flavor-universe[data-cue] .flavor-planet:nth-child(5)::after { animation: tap-ring 2.4s .5s ease-in-out 3; }
   .flavor-universe[data-cue] .flavor-planet:nth-child(5)::after { animation-delay: 1.35s; }
   @keyframes tap-ring {
     from { opacity: 0; scale: .75; }
-    20% { opacity: .95; }
-    85%, to { opacity: 0; scale: 1.65; }
+    20%, 46% { opacity: .95; }
+    95%, to { opacity: 0; scale: 1.65; }
   }
   .scene[data-backdrop="conservatory"]::before {
     background:
