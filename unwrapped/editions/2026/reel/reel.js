@@ -26,7 +26,8 @@ if (embedded) {
   document.querySelector(".player-options").append(exit);
 }
 const edition = embedded && window.frameElement?.review;
-const demo = embedded ? !edition : new URLSearchParams(location.search).get("demo") === "1";
+const staticDemo = document.head.hasAttribute("data-static-demo");
+const demo = embedded ? !edition : staticDemo || new URLSearchParams(location.search).get("demo") === "1";
 const media = new Map();
 function mediaUrl(path) {
   if (!edition) return path;
@@ -43,7 +44,9 @@ function mediaUrl(path) {
 }
 const fixtures = demo ? await import("/demo-data.js") : null;
 const messageVideo = "/fann-message.mp4";
-const [responseData, hasFannMessage, soundPaths] = embedded ? [
+const [responseData, hasFannMessage, soundPaths] = staticDemo ? [
+  (await import("/sample.js")).sampleData, true, [],
+] : embedded ? [
   edition?.data, edition?.files.includes("fann-message.mp4"),
   (edition?.files ?? []).filter(name => name.endsWith(".mp3")).map(name => "/reel-audio/" + name),
 ] : await Promise.all([
@@ -317,7 +320,7 @@ const birthScene = {
 addChapter("Hello, world", "coral", "hello", "intro", [
   {
     id: "hello", wait: true, kind: "cover", art: "hello", artworkText: "2026",
-    heading: "Small human,|big year.", label: embedded && sample ? "Preview · Sample data" : demo ? "" : "Finn Unwrapped",
+    heading: "Small human,|big year.", label: staticDemo || (embedded && sample) ? "Preview · Sample data" : demo ? "" : "Finn Unwrapped",
   },
   photography?.wrappingPhoto && {
     ...birthScene, id: "unwrap", wait: true, wrapPhoto: photography.wrappingPhoto,
