@@ -21,6 +21,7 @@ function makeQuiz({ answers, correct, alsoCorrect = [], explanation, visual, sta
       spacer.setAttribute("aria-hidden", "true");
       feedback.append(spacer);
     }
+    if (visual?.hint) feedback.append(visual.hint);
     feedback.append(result);
   }
   if (visual?.node && !visual.afterAnswers) quiz.append(visual.node);

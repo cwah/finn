@@ -424,14 +424,15 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
   text-align: left;
   overflow-wrap: normal;
 }
-.fann-avatar, .fann-verified {
+.fann-avatar {
   display: inline-grid;
   place-items: center;
   flex: none;
   border-radius: 50%;
 }
 .fann-avatar { width: 32px; height: 32px; background: #f7a8d0; color: #171717; font-weight: 800; }
-.fann-verified { width: 14px; height: 14px; background: #76baff; color: #122c48; font-size: 10px; font-weight: 900; }
+.fann-name { display: flex; align-items: center; gap: 4px; }
+.fann-verified { width: 1em; height: 1em; color: #1da1f2; }
 .fann-artist-label { display: block; font-size: .73rem; }
 .fann-heart {
   display: grid;
@@ -1862,7 +1863,7 @@ button.polaroid:not(.photo-answer) { padding: 0; cursor: zoom-in; }
   object-position: center;
   background: #302738;
 }
-.cast-photo { width: 92px; transform: rotate(3deg); }
+.cast-photo { position: relative; width: 92px; transform: rotate(3deg); }
 .photo-breakdown .cast-polaroids {
   max-width: 390px;
   grid-template-columns: 1fr 1fr;
@@ -2426,7 +2427,7 @@ button.polaroid:not(.photo-answer) { padding: 0; cursor: zoom-in; }
   visibility: hidden;
   pointer-events: none;
 }
-.interaction-hint svg, .pile-print > svg {
+.interaction-hint svg, .pile-print > svg, .cast-photo > svg {
   width: 17px;
   flex: none;
   fill: none;
@@ -2483,6 +2484,22 @@ button.polaroid:not(.photo-answer) { padding: 0; cursor: zoom-in; }
   box-shadow: 0 0 8px var(--accent), 0 0 24px color-mix(in srgb, var(--accent) 60%, transparent);
 }
 .photo-controls { flex-direction: column; }
+.cast-photo > svg {
+  position: absolute;
+  right: 2px;
+  top: calc(100% + var(--frame-edge) * 1.7);
+  transform: translateY(-50%);
+  width: calc(var(--frame-edge) * 2.4);
+  color: #3a3041;
+  pointer-events: none;
+}
+.photo-quiz .interaction-hint { grid-area: 1 / 1; margin-top: 16px; }
+/* A directional arrow here would point to one answer. */
+.photo-quiz .interaction-hint svg:last-child { display: none; }
+.photo-quiz.active .scene-quiz:not(.answered) .interaction-hint {
+  opacity: 1;
+  visibility: visible;
+}
 .photo-controls .interaction-hint { font-size: 13px; letter-spacing: .02em; }
 .flip-icon {
   position: absolute;
@@ -2543,7 +2560,7 @@ button.polaroid:not(.photo-answer) { padding: 0; cursor: zoom-in; }
     to { box-shadow: 0 0 14px var(--accent), 0 0 30px var(--accent); }
   }
   .interaction-hint { transition: opacity .25s, visibility .25s; }
-  [data-cue] .interaction-hint { transition-delay: .65s; }
+  [data-cue] .interaction-hint, .photo-quiz.active .scene-quiz:not(.answered) .interaction-hint { transition-delay: .65s; }
   .off-menu-pile[data-selected] .interaction-hint:first-child { transition-delay: 0s; }
   .pile-print > svg, .photo-position i { transition: opacity .2s, width .25s, background-color .25s; }
   .milestone-panel[data-cue] .upcoming::after { animation: tap-ring 2.4s .35s ease-in-out infinite; }
@@ -2558,16 +2575,15 @@ button.polaroid:not(.photo-answer) { padding: 0; cursor: zoom-in; }
   .scene[data-backdrop="conservatory"]::before {
     background:
       var(--cloud-tint),
-      radial-gradient(ellipse 24% 11% at 40% 33%, #fff4ffff, transparent),
-      radial-gradient(ellipse 29% 9% at 60% 25%, #d4dffff5, transparent),
-      radial-gradient(ellipse 25% 9% at 48% 42%, #f8d5e0df, transparent),
+      radial-gradient(ellipse 21% 6% at 40% 21%, #fff4ffad, transparent),
+      radial-gradient(ellipse 25% 7% at 60% 15%, #d4dfffb8, transparent),
       var(--scenic-image) center / cover no-repeat;
-    background-size: cover, 180% 100%, 165% 100%, 200% 100%, cover;
+    background-size: cover, 180% 100%, 165% 100%, cover;
     animation: rolling-fog 5.5s linear infinite alternate paused;
   }
   .scene[data-playing][data-backdrop="conservatory"]::before { animation-play-state: running; }
   @keyframes rolling-fog {
-    from { background-position: center, 96% 0, 70% 0, 0 0, center; }
-    to { background-position: center, 0 0, 18% 0, 90% 0, center; }
+    from { background-position: center, 96% 0, 70% 0, center; }
+    to { background-position: center, 0 0, 18% 0, center; }
   }
 }

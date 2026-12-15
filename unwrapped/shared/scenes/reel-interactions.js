@@ -107,7 +107,7 @@ function annotationIcon(path, viewBox = "0 0 24 24") {
   return svg;
 }
 
-function interactionHint(text, action = "tap") {
+export function interactionHint(text, action = "tap") {
   const paths = {
     tap: "M8 10V7a2 2 0 0 1 4 0v6-2q1-2 3 0 2-1 3 1 3-1 3 3l-2 6H9l-6-7q1-3 5 0v-4M4 8a6 6 0 1 1 12 0",
     swipe: "M2 8h20m-5-5 5 5-5 5M7 3 2 8l5 5m2 4h6m-4 4h2",
@@ -1593,8 +1593,8 @@ export function polaroidSpread(photos, label) {
   surface.append(front);
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const wrapIndex = index => (index + pictures.length) % pictures.length;
-  function selectPhoto(offset) {
-    if (offset) dismissSwipe();
+  function selectPhoto(offset, automatic = false) {
+    if (offset && (!automatic || current > 0)) dismissSwipe();
     const animate = offset && !reducedMotion.matches;
     const next = wrapIndex(current + offset);
     const motion = { duration: 380, easing: "cubic-bezier(.22,.7,.24,1)" };
@@ -1643,7 +1643,7 @@ export function polaroidSpread(photos, label) {
   controls.append(status, swipeHint);
   controls.hidden = pictures.length < 2;
   if (pictures.length > 1) {
-    sceneTour(panel, pictures.map(() => 2500), () => current, () => selectPhoto(1));
+    sceneTour(panel, pictures.map(() => 2500), () => current, () => selectPhoto(1, true));
     sceneSteps(panel, "photo", selectPhoto, { anchor: surface });
     surface.dataset.localTouch = "";
     horizontalDrag(surface, {
@@ -1903,6 +1903,7 @@ export function familyPhotoTiles(appearances, photos) {
     const label = entry?.alt ?? "Finn with " + name;
     const picture = photoFrame(source, label, "cast-photo", () => viewer.show(source, label, entry?.date));
     if (!picture) return;
+    picture.append(annotationIcon(expandPath));
     const row = list.children[index];
     row.classList.add("with-portrait");
     row.firstElementChild.prepend(picture);

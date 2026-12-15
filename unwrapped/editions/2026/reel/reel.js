@@ -2,7 +2,7 @@ import { mountReel } from "/shared/reel-player.js";
 import {
   rhythmExplorer, collectibleCarousel, milestoneTimeline, artworkGallery, yearReceipt, nursingRecord,
   metricSwitcher, foodRanking, flavorUniverse, dreamDial, signatureSleepStyles, napFlipClock, familyPhotoTiles, statTiles,
-  pinnedPhotoChoices, polaroidSpread, polaroidPile, foodReactionGame, heartIcon,
+  interactionHint, pinnedPhotoChoices, polaroidSpread, polaroidPile, foodReactionGame, heartIcon,
 } from "/shared/reel-interactions.js";
 import { flightMap, nighttimeSleepTrend, overnightTrend, photoCountBars } from "/shared/reel-charts.js";
 import { northAmerica } from "/north-america.js";
@@ -358,7 +358,11 @@ addChapter("Everybody loves Finn", "coral", "star", "rose", [
     quiz: photoQuizWinner ? {
       answers: photographerNames,
       correct: photoQuizWinner,
-      visual: { ...photoCountBars(photographerCounts), choices: pinnedPhotoChoices(photographerNames, photography?.quizPhotos) },
+      visual: {
+        ...photoCountBars(photographerCounts),
+        choices: pinnedPhotoChoices(photographerNames, photography?.quizPhotos),
+        hint: interactionHint("Tap your pick."),
+      },
       stableFeedback: true,
     } : undefined,
     interaction: photoQuizWinner ? undefined : () => statTiles(photographerCounts.map(([name, count]) => [
@@ -555,7 +559,15 @@ function fannMessage() {
     </div>
     <div class="fann-artist">
       <span class="fann-avatar" aria-hidden="true">F</span>
-      <div><strong>Finn</strong> <span class="fann-verified" role="img" aria-label="Verified artist">✓</span>
+      <div>
+        <span class="fann-name">
+          <strong>Finn</strong>
+          <svg class="fann-verified" viewBox="0 0 24 24" role="img" aria-label="Verified artist">
+            <path fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"
+              d="M12 1 14.5 3 17.5 2.5 18.6 5.4 21.5 6.5 21 9.5 23 12 21 14.5 21.5 17.5 18.6 18.6 17.5 21.5 14.5 21 12 23 9.5 21 6.5 21.5 5.4 18.6 2.5 17.5 3 14.5 1 12 3 9.5 2.5 6.5 5.4 5.4 6.5 2.5 9.5 3Z"/>
+            <path d="m7.7 12.4 2.9 2.9 5.9-6" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="square"/>
+          </svg>
+        </span>
         <span class="fann-artist-label">Exclusive Fann message</span></div>
       <button class="fann-heart" type="button" aria-label="Heart Finn’s message" aria-pressed="false"></button>
     </div>
