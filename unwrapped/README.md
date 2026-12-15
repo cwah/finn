@@ -74,7 +74,18 @@ The [42 candidate stats](editions/2026/stats_inventory.yaml) ranged from favorit
 
 **Spot checks.** Overlapping sleep logs merged into a four-hour stretch. A 15-minute gap ended it. With a second six-hour night, the query returned a five-hour median. A travel fixture with a duplicate, an unflown booking and a flight after cutoff counted just one Denver–Chicago leg, 886 miles.
 
-### Run the demo locally
+## Repository layout
+
+| Inside `unwrapped/` | What lives there |
+| --- | --- |
+| [shared/pipeline/](shared/pipeline/) | Huckleberry queries, photo analysis and travel imports |
+| [shared/scenes/](shared/scenes/) | Reusable player, gestures and charts |
+| [editions/2026/](editions/2026/) | Source settings, stats inventory and storyboard |
+| [editions/2026/reel/](editions/2026/reel/) · [theme/](editions/2026/theme/) | Scene order, sound cues, illustrations, fonts and colors |
+| [demo/](demo/) | Static demo builder and fictional records |
+| [decisions.md](decisions.md) | Design choices and alternatives considered |
+
+## Run the demo locally
 
 From the repository root, with Python 3 and FFmpeg installed, run
 
