@@ -1,7 +1,7 @@
 # Publish a private Finn Unwrapped edition
 
-The 2026 reel at `/?review=2026` is available only to the authenticated Finnbook
-users `catherine`, `adam`, and `vardhan`. The review push audience is managed separately. Until the first upload the gift card opens the labeled sample.
+The 2026 reel at `/?review=2026` is available to all signed-in Finnbook users.
+Anonymous requests cannot retrieve the player or its media. The launch uses existing Web Push subscriptions and a separate delivery ledger. Until the first upload the gift card opens the labeled sample.
 Only the 2026 player and routes are enabled. Each year gets its own directory.
 
 ## Prepare a release on the computer holding the approved files

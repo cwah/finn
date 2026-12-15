@@ -29,7 +29,7 @@
 // Bumped with the bell. A changed sw.js installs a new worker on its own, but activate
 // only drops caches that are not this one — so without a bump a browser could keep
 // serving its cached copy of the app modules that changed alongside it.
-const VERSION = 'scrapbook-v10';
+const VERSION = 'scrapbook-v11';
 
 // Where the share sheet's files wait for the page. NOT versioned, and skipped by the
 // cleanup below: a share can arrive moments before an update, and dropping it because
@@ -543,8 +543,7 @@ async function recentPosts() {
   }
 }
 
-// Only a worker able to handle the encrypted event may initiate the one-time
-// delivery. A post push has no payload and never enters this path.
+// Encrypted launch invitations open the private reel directly.
 const REVIEW_URL = '/?review=2026';
 
 async function reviewSession(user) {
@@ -557,22 +556,6 @@ async function reviewSession(user) {
     return claims.id === user && claims.exp * 1000 > Date.now() ? who : null;
   } catch { return null; }
 }
-
-self.addEventListener('message', (event) => {
-  if (event.data?.type !== 'check-review-2026') return;
-  event.waitUntil((async () => {
-    const who = await reviewSession(event.data.user);
-    if (!who) return;
-    const sub = await self.registration.pushManager.getSubscription();
-    if (!sub) return;
-    const response = await fetch('/api/finnbook/review/2026/push', {
-      method: 'POST',
-      headers: { Authorization: who.token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ endpoint: sub.endpoint, directReel: true }),
-    });
-    if (response.ok) console.info('[review] push:', (await response.json()).status);
-  })().catch(() => console.warn('[review] push check unavailable')));
-});
 
 self.addEventListener('push', (event) => {
   event.waitUntil((async () => {

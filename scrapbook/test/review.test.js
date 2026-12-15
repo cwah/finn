@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { insertionIndex } from '../js/sync.js';
 
-test('the private review requires the exact users account, including on a direct request', () => {
+test('the private review admits every authenticated users account on a direct request', () => {
   let handler;
   const hook = readFileSync(new URL('../../deploy/pb_hooks/review.pb.js', import.meta.url), 'utf8');
   vm.runInNewContext(hook, {
@@ -24,12 +24,12 @@ test('the private review requires the exact users account, including on a direct
   });
   assert.throws(() => request(null));
   for (const username of ['other', 'Catherine', 'catherine2', 'Vardhan', 'vardhan2', '', undefined]) {
-    assert.throws(() => request('users', username));
+    assert.equal(request('users', username), 'review.html');
   }
   assert.throws(() => request('_superusers', 'catherine'));
   assert.equal(request('users', 'vardhan'), 'review.html');
   assert.equal(request('users', 'adam'), 'review.html');
-  assert.throws(() => request('users', 'Adam'));
+  assert.throws(() => request('other', 'Adam'));
   assert.equal(request('users', 'catherine'), 'review.html');
 });
 
@@ -39,7 +39,7 @@ test('new memories respect a pin and the released card sorts by date and time', 
     ['', '2026-12-13 23:00:00.000Z', '2026-12-13 18:00:00.000Z'], '2026-12-13 21:30:00.000Z'), 2);
 });
 
-test('only allowlisted accounts can request files in the active, verified edition', () => {
+test('all signed-in users can request files in the active, verified edition', () => {
   let handler;
   const hook = readFileSync(new URL('../../deploy/pb_hooks/review-content.pb.js', import.meta.url), 'utf8');
   const revision = 'a'.repeat(64);
@@ -70,9 +70,9 @@ test('only allowlisted accounts can request files in the active, verified editio
     json: (_, data) => data,
   });
   for (const name of ['status', 'stats.json', 'opening.mp3', 'fann-message.mp4', 'fann-message.vtt']) {
-    for (const user of [null, 'other', 'Catherine']) assert.throws(() => read(user, name), NotFoundError);
+    assert.throws(() => read(null, name), NotFoundError);
   }
-  assert.equal(read('vardhan', 'stats.json'), '/pb/pb_data/unwrapped/2026/releases/' + revision + '/stats.json');
+  assert.equal(read('other', 'stats.json'), '/pb/pb_data/unwrapped/2026/releases/' + revision + '/stats.json');
   assert.equal(read('adam', 'stats.json'), '/pb/pb_data/unwrapped/2026/releases/' + revision + '/stats.json');
   assert.deepEqual([...read('catherine', 'status').files], ['stats.json', 'opening.mp3']);
   assert.equal(read('catherine', 'opening.mp3'), '/pb/pb_data/unwrapped/2026/releases/' + revision + '/opening.mp3');
