@@ -188,6 +188,8 @@ class PreviewHandler(BaseHTTPRequestHandler):
             content_type = "application/json"
         elif route == "/demo-stats.json":
             body, content_type = self.demo_snapshot, "application/json"
+        elif route == "/assets/finn-unwrapped-social.png":
+            path, content_type = THEME / "finn-unwrapped-social.png", "image/png"
         elif route in ASSETS and ASSETS[route][0].is_file():
             path, content_type = ASSETS[route]
             body = path.read_bytes()

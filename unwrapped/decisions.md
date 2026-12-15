@@ -30,7 +30,7 @@ The viewer starts the reel and unwraps the gift before timed playback begins. Wa
 
 A single clock drives scene changes and the active segment in the chapter progress bar. Opening Chapters or leaving the tab suspends the clock. Exploring freezes the bar and turns Pause into Resume while the music continues. Resume picks up from the viewer’s selection. The message follows the video’s own playback position.
 
-The passive route aims for three to five minutes plus time spent answering questions. Photos and charts run in sequence. Selected milestones, flavor categories and collectible cards keep the longer scenes brief. All entries remain available to browse. Temporary hints teach gestures, while persistent dots, markers and expand icons show what can still be done.
+The passive route aims for three to five minutes plus time spent answering questions. Photos and charts run in sequence. The timeline and flavor universe preview selected entries. Collectibles flips the first card to demonstrate the gesture, then shows every remaining front within the same time budget. Finn Standard Time waits for Continue after each new ring so viewers can learn the three layers before the months play through December. All entries remain available to browse. Temporary hints teach gestures, while persistent dots, markers and expand icons show what can still be done.
 
 ## How sound supports the story
 

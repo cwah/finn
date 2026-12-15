@@ -766,6 +766,14 @@ function reelSound(paths) {
   const toggle = document.querySelector(".sound-toggle");
   if (!toggle) return;
 
+  // Supply artwork from the same frame as the playing audio and video.
+  if ("mediaSession" in navigator && "MediaMetadata" in window) {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: "Finn Unwrapped 2026",
+      artwork: [{ src: new URL("/assets/finn-unwrapped-social.png", document.baseURI).href,
+        sizes: "1200x630", type: "image/png" }],
+    });
+  }
   const effects = createReelEffects();
   const cabinPath = "/reel-audio/cabin.mp3";
   const entryEffects = { "finn-in-motion": "film", airtime: "propellers", "nursing-total": "sparkle" };

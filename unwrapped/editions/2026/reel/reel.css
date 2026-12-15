@@ -1391,13 +1391,13 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
 }
 .milestone-timeline time {
   color: var(--accent);
-  font-size: .78rem;
+  font-size: clamp(.95rem, 4.3cqw, 1.18rem);
   font-weight: 800;
 }
 .milestone-timeline h3 {
   margin: 7px 0 0;
   color: var(--paper);
-  font: 400 clamp(1.4rem, 4.3vw, 2.25rem)/1.1 var(--font-display);
+  font: 400 clamp(1.65rem, 7.4cqw, 2.5rem)/1.1 var(--font-display);
 }
 .milestone-timeline li.with-photo {
   display: grid;
@@ -2451,7 +2451,35 @@ button.polaroid:not(.photo-answer) { padding: 0; cursor: zoom-in; }
   pointer-events: none;
 }
 .flavor-planet::after { border-color: var(--acid-lime); inset: 1px; }
-.rhythm-panel[data-cue] .rhythm-story-actions .story-primary:first-child {
+.sleep-styles-slide .interaction-hint { margin-top: 12px; }
+.sleep-styles-slide .interaction-hint + figcaption { margin-top: 6px; }
+.ring-hint {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: var(--ice-cyan);
+}
+[data-lanes="2"] .ring-hint { color: #ff968b; }
+[data-lanes="3"] .ring-hint { color: var(--acid-lime); }
+.ring-hint span {
+  position: absolute;
+  left: 83%;
+  top: 10%;
+  transform: translate(-50%, -50%) rotate(6deg);
+  font: 700 14px var(--font-body);
+}
+.ring-hint svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 2px #171220);
+}
+.rhythm-story-actions .story-primary {
   box-shadow: 0 0 8px var(--accent), 0 0 24px color-mix(in srgb, var(--accent) 60%, transparent);
 }
 .photo-controls { flex-direction: column; }
@@ -2509,6 +2537,11 @@ button.polaroid:not(.photo-answer) { padding: 0; cursor: zoom-in; }
 .food-reaction[data-finished] .reaction-options { visibility: hidden; }
 
 @media (prefers-reduced-motion: no-preference) {
+  .rhythm-story-actions .story-primary { animation: continue-pulse 1.2s ease-in-out infinite alternate; }
+  @keyframes continue-pulse {
+    from { box-shadow: 0 0 4px var(--accent); }
+    to { box-shadow: 0 0 14px var(--accent), 0 0 30px var(--accent); }
+  }
   .interaction-hint { transition: opacity .25s, visibility .25s; }
   [data-cue] .interaction-hint { transition-delay: .65s; }
   .off-menu-pile[data-selected] .interaction-hint:first-child { transition-delay: 0s; }
@@ -2525,12 +2558,12 @@ button.polaroid:not(.photo-answer) { padding: 0; cursor: zoom-in; }
   .scene[data-backdrop="conservatory"]::before {
     background:
       var(--cloud-tint),
-      radial-gradient(ellipse 30% 13% at 40% 33%, #ebdff996, transparent),
-      radial-gradient(ellipse 32% 9% at 60% 25%, #d4dfffa3, transparent),
-      radial-gradient(ellipse 31% 11% at 48% 42%, #f8d5e090, transparent),
+      radial-gradient(ellipse 24% 11% at 40% 33%, #fff4ffff, transparent),
+      radial-gradient(ellipse 29% 9% at 60% 25%, #d4dffff5, transparent),
+      radial-gradient(ellipse 25% 9% at 48% 42%, #f8d5e0df, transparent),
       var(--scenic-image) center / cover no-repeat;
     background-size: cover, 180% 100%, 165% 100%, 200% 100%, cover;
-    animation: rolling-fog 15s ease-in-out infinite alternate paused;
+    animation: rolling-fog 5.5s linear infinite alternate paused;
   }
   .scene[data-playing][data-backdrop="conservatory"]::before { animation-play-state: running; }
   @keyframes rolling-fog {

@@ -240,13 +240,17 @@ export function rhythmExplorer(months, { demo = false } = {}) {
   narrative.className = "rhythm-narrative";
   const storyActions = element("div");
   storyActions.className = "story-actions rhythm-story-actions";
-  const dismissGlow = entryCue(panel);
+  const ringHint = element("span");
+  ringHint.className = "ring-hint";
+  ringHint.setAttribute("aria-hidden", "true");
+  clock.append(ringHint);
   const nextStep = button("Continue", advance);
   const skip = button("Skip to the end", finish);
   const exploreButton = button("Explore Finn’s daily rhythm", explore);
   const replay = button("Replay", () => {
     mode = "story";
     step = 0;
+    setMontage(false);
     fadeElapsed = fadeDuration;
     sleepDelays = randomSleepDelays();
     render();
@@ -334,8 +338,9 @@ export function rhythmExplorer(months, { demo = false } = {}) {
   }
 
   function updateStoryControls() {
-    const story = mode === "story";
-    nextStep.hidden = !story || laneOpacity() < 1;
+    const teaching = mode === "story" && step < 3;
+    nextStep.hidden = !teaching || laneOpacity() < 1;
+    ringHint.hidden = !teaching;
   }
 
   function render() {
@@ -347,6 +352,13 @@ export function rhythmExplorer(months, { demo = false } = {}) {
     panel.dataset.mode = mode;
     panel.dataset.lanes = beat.lanes;
     panel.dataset.month = entry.name;
+    if (story && step < 3) {
+      // The clock uses a 320-unit view with rings scaled to 92%.
+      const x = Math.round(CENTER + [105, 84, 65][step] * .92 / Math.SQRT2);
+      const y = CENTER * 2 - x;
+      ringHint.replaceChildren(element("span", ["Sleep", "Milk", "Solids"][step]),
+        annotationIcon(`M266 46 Q268 69 ${x} ${y} l5 -13 M${x} ${y} l14 1`, "0 0 320 320"));
+    }
     exploration.inert = !exploring;
     storyPanel.inert = exploring;
     updateStoryControls();
@@ -394,16 +406,32 @@ export function rhythmExplorer(months, { demo = false } = {}) {
   }
 
   function advance() {
-    dismissGlow();
-    if (++step >= beats.length) return finish();
+    if (++step === 3) {
+      render();
+      setMontage(true);
+      return;
+    }
     fadeElapsed = 0;
     render();
     fadeRing();
   }
+  // Only the month montage runs on the shared playback clock.
+  function setMontage(playing) {
+    if (panel.hasAttribute("data-complete") === playing) return;
+    panel.toggleAttribute("data-complete", playing);
+    panel.dispatchEvent(new Event("reel:answer", { bubbles: true }));
+  }
+  sceneTour(panel, months.map((_, i) => i === last ? 3000 : 950),
+    () => mode === "story" ? Math.max(0, step - 3) : last,
+    () => {
+      if (++step === beats.length - 1) finish();
+      else render();
+    });
   function finish() {
     const restoreFocus = storyActions.contains(document.activeElement);
     mode = "end";
     render();
+    setMontage(true);
     if (restoreFocus) exploreButton.focus({ preventScroll: true });
   }
   function explore() {
@@ -492,6 +520,7 @@ export function rhythmExplorer(months, { demo = false } = {}) {
       }
       mode = "story";
       step = next;
+      setMontage(step >= 3);
       fadeElapsed = fadeDuration;
       render();
     }
@@ -551,12 +580,12 @@ export function collectibleCarousel(cards, year) {
       ], { duration: 200, delay: 170, fill: "backwards", easing: "ease-out" });
     }
   }
-  // Preview four consecutive cards. A later manual selection still gets
-  // its own reverse side when playback resumes.
-  const previewCount = Math.min(cards.length, 4);
-  sceneTour(panel, cards.slice(0, previewCount).flatMap(() => [1650, 2600]),
-    () => Math.min(selected, previewCount - 1) * 2 + Number(flipped),
-    () => flipped ? move(1) : flipCard());
+  // Demonstrate the flip once, then spend the rest of the 17s on every front.
+  const frontTime = Math.max(1400, 14400 / cards.length);
+  sceneTour(panel, [frontTime, 2600, ...cards.slice(1).map(() => frontTime)],
+    () => selected === 0 ? Number(flipped) : selected + 1,
+    () => selected === 0 && !flipped ? flipCard() : move(1),
+    { start() { selected = 0; flipped = false; update(); } });
   stack.append(card);
   panel.append(stack, status);
   card.addEventListener("click", flipCard);
@@ -824,6 +853,7 @@ export function signatureSleepStyles(collection) {
   function thumbnail(photo, title, index) {
     const description = photo.alt ?? title;
     const tile = button("", () => {
+      delete mosaic.dataset.cue;
       enlarged.src = photo.src;
       enlarged.alt = description;
       dialog.showModal();
@@ -865,7 +895,9 @@ export function signatureSleepStyles(collection) {
   const allPhotos = groups.flatMap(group => group.photos.filter(photo => photo?.src)
     .map(photo => ({ photo, title: group.title })));
   grid.append(...allPhotos.map(({ photo, title }, index) => thumbnail(photo, title, index)));
-  mosaic.append(grid, element("figcaption", "Anywhere. Anytime. Any position."));
+  mosaic.dataset.cue = "";
+  mosaic.append(grid, interactionHint("Tap a photo to zoom.", "expand"),
+    element("figcaption", "Anywhere. Anytime. Any position."));
   const pages = [...photoGroups, mosaic];
   slides.append(...pages);
   panel.dataset.sceneInteraction = "";
@@ -1035,7 +1067,7 @@ export function milestoneTimeline(milestones, formatDate, photos) {
   const endpoints = element("div");
   endpoints.className = "milestone-endpoints";
   endpoints.append(element("span", formatDate(milestones[0].date)), element("span", formatDate(milestones.at(-1).date)));
-  if (milestones.length > 1) route.append(interactionHint("Tap to time travel."));
+  if (milestones.length > 1) route.append(interactionHint("Tap a dot to jump in time."));
   route.append(path, endpoints);
   const viewport = element("div");
   viewport.className = "milestone-viewport";
@@ -1148,7 +1180,10 @@ export function artworkGallery(works, formatDate) {
   panel.dataset.sceneInteraction = "";
   const hint = interactionHint("Drag to explore. Tap a frame to zoom.", "swipe");
   hint.classList.add("artwork-hint");
-  const dismissWall = entryCue(panel);
+  // The wall is draggable on every visit, even when the tour has finished.
+  panel.dataset.scenePlayback = "";
+  panel.addEventListener("reel:enter", () => panel.dataset.cue = "");
+  const dismissWall = () => delete panel.dataset.cue;
   const viewport = element("div");
   viewport.className = "artwork-viewport";
   viewport.setAttribute("role", "group");
@@ -1642,7 +1677,7 @@ export function polaroidPile(photos, label) {
   panel.className = "off-menu-pile";
   const hints = element("div");
   hints.className = "pile-hints";
-  hints.append(interactionHint("Tap through the mess."), interactionHint("Tap again to zoom.", "expand"));
+  hints.append(interactionHint("Tap a photo to bring it forward"), interactionHint("Tap again to zoom.", "expand"));
   const dismissPile = entryCue(panel);
   let raisedByViewer = false;
   function choose(print) {
