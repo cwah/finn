@@ -1803,6 +1803,8 @@ export function foodReactionGame(rounds) {
     stack.style.removeProperty("--reveal");
     feedback.replaceChildren();
     meh.disabled = loved.disabled = answered = false;
+    meh.removeAttribute("data-chosen");
+    loved.removeAttribute("data-chosen");
   }
 
   function fillCard(target, round) {
@@ -1822,6 +1824,7 @@ export function foodReactionGame(rounds) {
     if (correct) scored++;
     restoreFocus = options.contains(document.activeElement);
     answered = meh.disabled = loved.disabled = true;
+    (choice ? loved : meh).setAttribute("data-chosen", "");
 
     if (reducedMotion.matches) return next();
     stack.style.setProperty("--reveal", 1);
@@ -2005,7 +2008,8 @@ export function flavorUniverse(groups, { portrait, cutout } = {}) {
 
   select(0);
   const samples = [...new Set([0, Math.floor(groups.length / 2), groups.length - 1])];
-  sceneTour(panel, samples.map(() => 2200), () => samples.findLastIndex(i => i <= selected), () => {
+  // A revisit can start on the final planet, so give each stop a full read.
+  sceneTour(panel, samples.map(() => 3000), () => samples.findLastIndex(i => i <= selected), () => {
     select(samples.find(i => i > selected));
   });
   return panel;

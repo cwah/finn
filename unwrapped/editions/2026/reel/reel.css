@@ -2137,7 +2137,8 @@ button.polaroid:not(.photo-answer) { padding: 0; cursor: zoom-in; }
 .reaction-option:enabled:is(:hover, :focus-visible) > span:first-child {
   background: color-mix(in srgb, currentColor 18%, #1d1b24);
 }
-.reaction-option:disabled { opacity: .48; cursor: default; }
+.reaction-option:disabled { opacity: 1; cursor: default; }
+.reaction-option[data-chosen] { opacity: .48; }
 .reaction-replay {
   display: inline-flex;
   align-items: center;
