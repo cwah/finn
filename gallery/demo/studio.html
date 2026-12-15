@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FinnArt · Try the studio</title>
+  <link rel="icon" href="assets/icon-admin-32.png">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/admin.css">
+  <link rel="stylesheet" href="css/artwork.css">
+  <link rel="stylesheet" href="css/frame-styles.css">
+  <link rel="stylesheet" href="css/placard.css">
+  <style>
+    .choices { display:flex; flex-wrap:wrap; gap:.65rem }
+    .studio-head a { color:var(--brass-ink) }
+    .stage-wrap { grid-template-columns:minmax(0,1fr) }
+    .field { min-width:0 }
+    .grid input { min-width:0 }
+    dialog { width:min(95vw,48rem); background:var(--wall); border:none; color:inherit }
+    dialog::backdrop { background:#201810ac }
+    dialog .gallery { height:50dvh; padding:1.5rem; grid-area:auto }
+    dialog .placard { width:min(100%,46ch); margin:1rem auto; overflow-wrap:anywhere }
+    dialog button { display:block; margin:auto }
+  </style>
+</head>
+<body class="admin">
+<main class="studio">
+  <header class="studio-head">
+    <h1>FinnArt · Sample studio</h1>
+    <a href="./" target="_blank" rel="noopener">Visit the gallery ↗</a>
+  </header>
+  <p>Prepare a drawing for the wall. Your photo and edits stay in this tab. Nothing is uploaded or added to the collection.</p>
+  <section class="panel">
+    <div class="choices">
+      <input type="file" accept="image/*" data-el="file" hidden>
+      <button class="btn" id="choose">Choose a photo</button>
+      <button class="btn btn--quiet" id="sample" disabled>Reload sample</button>
+    </div>
+    <p class="hint" data-el="filename">Loading the birthday party…</p>
+    <p class="hint">Drag a corner to crop, then drag inside to move the crop. You can also focus a corner and use the arrow keys.</p>
+    <p role="alert" id="error"></p>
+  </section>
+  <!-- panels -->
+  <footer class="panel actions" hidden>
+    <button class="btn btn--primary" id="hang">Preview on the wall</button>
+    <span role="status"></span>
+  </footer>
+</main>
+<dialog aria-label="Framed preview">
+  <form method="dialog"><button class="btn">Back to the studio</button></form>
+  <div class="gallery"><!-- figure --></div>
+  <section class="placard" aria-label="Your label"></section>
+</dialog>
+<script type="module" src="studio.js"></script>
+</body>
+</html>
