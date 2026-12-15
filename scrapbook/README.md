@@ -1,7 +1,5 @@
 # Finnbook ![](assets/icon-32.png)
 
-*One of two small sites about the same small person.*
-
 **[Try the public demo →](https://finnbook-demo.vibrantiris3.chatgpt.site)**
 
 Finnbook is a private family scrapbook for photos, short videos and things worth writing down before bedtime. Each card shows Finn’s age on the day it happened, even if the post is six months late.
