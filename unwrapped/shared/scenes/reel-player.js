@@ -39,6 +39,8 @@ function makeQuiz({ answers, correct, alsoCorrect = [], explanation, visual, sta
         for (const choice of choices.children) {
           choice.classList.toggle("correct-answer", accepted.has(choice.dataset.answer));
         }
+        quiz.dataset.complete = "";
+        quiz.dispatchEvent(new Event("reel:answer", { bubbles: true }));
         result.textContent = accepted.has(option) ? success : correction;
       }
       if (!visual?.delayFeedback) showAnswer();
@@ -296,6 +298,137 @@ function makeScene(scene) {
   return section;
 }
 
+// Time belongs to the player. A scene supplies its sequence and the position
+// the viewer is exploring, so resuming never rewinds a manual choice.
+function playback(player, track, segments, advance) {
+  const toggle = player.querySelector(".playback-toggle");
+  const picker = document.querySelector(".chapter-dialog");
+  let section, bar, tour, video, waiting, paused, done;
+  let elapsed, previous, frame, position, fraction, base, remaining;
+
+  function paint(value) {
+    fraction = Math.min(1, value);
+    bar.style.setProperty("--played", fraction);
+  }
+  function measure() {
+    position = tour.index();
+    elapsed = 0;
+    base = fraction;
+    remaining = tour.times.slice(position).reduce((a, b) => a + b, 0);
+  }
+  function visible() {
+    return !document.hidden && !document.querySelector("dialog[open]");
+  }
+  function sync() {
+    cancelAnimationFrame(frame);
+    previous = null;
+    toggle.hidden = waiting || done;
+    toggle.classList.toggle("paused", paused);
+    toggle.setAttribute("aria-label", paused ? "Resume autoplay" : "Pause autoplay");
+    const running = !waiting && !paused && !done && visible();
+    section.toggleAttribute("data-playing", running);
+    tour.running?.(running, elapsed);
+    if (video && !running && !video.paused) video.pause();
+    if (running) frame = requestAnimationFrame(tick);
+  }
+  function pause() {
+    if (paused || waiting || done) return;
+    paused = true;
+    sync();
+  }
+  function resume() {
+    paused = false;
+    if (position !== tour.index()) measure();
+    sync();
+    if (video && video.paused && !video.ended && video.src) video.play().catch(pause);
+  }
+  function tick(now) {
+    const delta = previous === null ? 0 : Math.min(now - previous, 250);
+    previous = now;
+    if (video && !video.ended && !video.error && !section.hasAttribute("data-unavailable")) {
+      if (Number.isFinite(video.duration) && video.duration > 0) paint(.95 * video.currentTime / video.duration);
+    } else {
+      if (video && base === 0 && fraction > 0) base = fraction;
+      elapsed += delta;
+      tour.tick?.(elapsed);
+      paint(base + (1 - base) * elapsed / remaining);
+      if (elapsed >= tour.times[position]) {
+        if (position + 1 === tour.times.length) {
+          done = true;
+          paint(1);
+          sync();
+          advance();
+          return;
+        }
+        tour.next();
+        measure();
+      }
+    }
+    frame = requestAnimationFrame(tick);
+  }
+  toggle.addEventListener("click", () => paused ? resume() : pause());
+  // Native events only. Automatic flips, highlights and photo changes never
+  // synthesize a click or count as viewer activity.
+  function takeOver(event) {
+    if (!section?.contains(event.target) || video || event.target.closest("dialog")) return;
+    if (event.type === "keydown" && !["Enter", " ", "Home", "End"].includes(event.key) &&
+        !(event.key.startsWith("Arrow") && event.target.closest("[role=slider],input,select"))) return;
+    if (event.type === "wheel" && Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+    if (event.target.closest("button,input,select,summary,canvas,[role=slider],[role=button],[data-scene-interaction],.polaroid-surface")) pause();
+  }
+  for (const name of ["pointerdown", "click", "input", "change", "wheel", "keydown"]) {
+    track.addEventListener(name, takeOver, { capture: true, passive: true });
+  }
+  track.addEventListener("reel:answer", event => {
+    if (!section.contains(event.target)) return;
+    waiting = !event.target.hasAttribute("data-complete");
+    paused = done = false;
+    paint(0);
+    measure();
+    sync();
+  });
+  function refresh() {
+    if (!section) return;
+    sync();
+    if (video && visible() && !paused && !done && video.paused && !video.ended && video.src) {
+      video.play().catch(pause);
+    }
+  }
+  document.addEventListener("visibilitychange", refresh);
+  new MutationObserver(refresh).observe(picker, { attributes: true, attributeFilter: ["open"] });
+  track.addEventListener("reel:blocked", event => {
+    if (section.contains(event.target)) pause();
+  });
+  track.addEventListener("pause", event => {
+    if (event.target === video && !video.ended && visible() && video.paused) pause();
+  }, true);
+  track.addEventListener("play", event => {
+    if (event.target === video && paused) resume();
+  }, true);
+  return {
+    pause,
+    enter(scene, node, chapter, index) {
+      section?.removeAttribute("data-playing");
+      section = node;
+      video = node.querySelector("video");
+      const steps = chapter.scenes.map((_, i) => element("span", i < index ? "filled" : ""));
+      segments.replaceChildren(...steps);
+      bar = steps[index];
+      bar.className = "current";
+      const sequence = node.querySelector("[data-tour]")?.reelTour;
+      tour = sequence ?? { times: [scene.readMs ?? 3700], index: () => 0 };
+      const play = scene.quiz || scene.wait;
+      node.dataset.behavior = play ? "play" : sequence && !scene.watch ? "explore" : "watch";
+      waiting = Boolean(play && !node.querySelector("[data-complete]"));
+      paused = done = false;
+      paint(0);
+      tour.start?.();
+      measure();
+      sync();
+    },
+  };
+}
+
 export function mountReel(chapters, { onSceneChange, initialScene } = {}) {
   const scenes = chapters.flatMap((chapter, chapterIndex) => chapter.scenes.map(scene => ({ ...scene, chapterIndex })));
   const starts = chapters.map((_, index) => scenes.findIndex(scene => scene.chapterIndex === index));
@@ -313,7 +446,9 @@ export function mountReel(chapters, { onSceneChange, initialScene } = {}) {
   const lists = [...document.querySelectorAll(".chapter-list")];
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const sections = scenes.map(makeScene);
-  const bars = scenes.map((_, index) => element("span", starts.includes(index) ? "section-start" : ""));
+  const clock = playback(player, track, segments, () => {
+    if (active < scenes.length - 1) goTo(active + 1);
+  });
   const visited = new Set();
   let active = -1;
   let startTouch = null;
@@ -329,7 +464,7 @@ export function mountReel(chapters, { onSceneChange, initialScene } = {}) {
     return panel;
   });
   track.replaceChildren(...chapterPanels);
-  segments.replaceChildren(...bars);
+
   const links = lists.map(list => chapters.map((chapter, index) => {
     const button = element("button", "chapter");
     button.type = "button";
@@ -362,7 +497,7 @@ export function mountReel(chapters, { onSceneChange, initialScene } = {}) {
     const { chapterIndex } = scenes[index];
     const chapter = chapters[chapterIndex];
     count.textContent = chapter.title + " · " + (index - starts[chapterIndex] + 1) + " of " + chapter.scenes.length;
-    bars.forEach((bar, position) => bar.classList.toggle("filled", position <= index));
+    clock.enter(scenes[index], sections[index], chapter, index - starts[chapterIndex]);
     previous.disabled = index === 0;
     next.textContent = index === 0 ? "Start reel ↓" : index === scenes.length - 1 ? "Replay ↺" : "Next scene ↓";
     sections.forEach((section, position) => section.classList.toggle("active", position === index));
@@ -451,6 +586,7 @@ export function mountReel(chapters, { onSceneChange, initialScene } = {}) {
     const options = localNavigation();
     if (options && (keyboard || !options.keyboardOnly)) {
       if (direction < 0 ? options.atStart?.() : options.atEnd?.()) return;
+      clock.pause();
       options.step(direction);
     }
     else if (!keyboard) {

@@ -1,4 +1,4 @@
-import { horizontalDrag, horizontalWheel, sceneSteps, shareButton } from "/shared/reel-interactions.js";
+import { sceneTour, horizontalDrag, horizontalWheel, sceneSteps, shareButton } from "/shared/reel-interactions.js";
 
 const width = 1080;
 const height = 1350;
@@ -272,6 +272,7 @@ export function finnaleDeck(cards, log) {
   }
 
   const move = delta => select(active + delta);
+  sceneTour(panel, cards.map(() => 4000), () => active, () => move(1));
   sceneSteps(panel, "recap card", move, {
     anchor: stage, atStart: () => active === 0, atEnd: () => active === cards.length - 1,
   });

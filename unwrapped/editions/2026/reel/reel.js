@@ -163,13 +163,13 @@ const bottleGallons = care?.bottleLiters / litersPerGallon;
 const pumping = care?.pumping;
 const pumpingHours = Number.isFinite(pumping?.durationSeconds) ? pumping.durationSeconds / 3600 : null;
 const pumpingMetrics = [
-  pumpingHours !== null && { label: "Hours", value: decimal.format(pumpingHours), caption: "recorded hours pumping" },
-  pumpingHours !== null && { label: "Days", value: decimal.format(pumpingHours / 24), caption: "days of pumping, back to back" },
   Number.isFinite(pumping?.volumeMl) && {
     label: "Milk pumped", value: decimal.format(pumping.volumeMl / (1000 * litersPerGallon)),
     caption: "US gallons of milk pumped" + (pumping.sessionsWithVolume < pumping.sessions
       ? " across " + format(pumping.sessionsWithVolume) + " sessions with a recorded volume" : ""),
   },
+  pumpingHours !== null && { label: "Hours", value: decimal.format(pumpingHours), caption: "recorded hours pumping" },
+  pumpingHours !== null && { label: "Days", value: decimal.format(pumpingHours / 24), caption: "days of pumping, back to back" },
 ].filter(Boolean);
 // Extrapolate the measured 3.7 kg/day over 13 nursing days and use about 1 kg/L.
 const harpSealNursingLiters = 3.7 * 13;
@@ -308,7 +308,7 @@ function addChapter(title, accent, art, backdrop, scenes) {
 }
 
 const birthScene = {
-  id: "birth", kind: "birth-scene", confetti: true,
+  id: "birth", readMs: 5200, kind: "birth-scene", confetti: true,
   heading: "Hello, Finn.", label: "",
   copy: birthDate ? calendarDate(birthDate) : undefined,
   interaction: birthMeasurements.length ? () => statTiles(birthMeasurements) : undefined,
@@ -316,11 +316,11 @@ const birthScene = {
 
 addChapter("Hello, world", "coral", "hello", "intro", [
   {
-    id: "hello", kind: "cover", art: "hello", artworkText: "2026",
+    id: "hello", wait: true, kind: "cover", art: "hello", artworkText: "2026",
     heading: "Small human,|big year.", label: embedded && sample ? "Preview · Sample data" : demo ? "" : "Finn Unwrapped",
   },
   photography?.wrappingPhoto && {
-    ...birthScene, id: "unwrap", wrapPhoto: photography.wrappingPhoto,
+    ...birthScene, id: "unwrap", wait: true, wrapPhoto: photography.wrappingPhoto,
   },
   birthScene,
 ]);
@@ -343,7 +343,7 @@ addChapter("Everybody loves Finn", "coral", "star", "rose", [
     },
   },
   {
-    id: "in-the-frame", aliases: ["photo-company"], kind: "plate-scene photo-breakdown", heading: "In the|frame.",
+    id: "in-the-frame", readMs: 5200, aliases: ["photo-company"], kind: "plate-scene photo-breakdown", heading: "In the|frame.",
     label: "The supporting cast",
     copy: hasAppearanceCounts
       ? "Photos and videos with Finn."
@@ -391,7 +391,7 @@ addChapter("Little legs, big adventures", "periwinkle", "travel", "blue", [
     value: format(tripit.completedTrips), copy: "completed overnight trips\nby car and plane",
   },
   flightDetails && {
-    id: "airtime", aliases: ["flight-miles"], kind: "map-scene", backdrop: "clouds",
+    id: "airtime", readMs: 5000, aliases: ["flight-miles"], kind: "map-scene", backdrop: "clouds",
     heading: "Getting|airtime.", value: format(tripit.greatCircleMiles),
     copy: roundtripDetails + " · " + Math.round(tripit.greatCircleMiles / 24901 * 100) + "% of the way around Earth",
     interaction: tripit.map?.routes?.length ? () => flightMap(tripit.map, northAmerica) : undefined,
@@ -436,7 +436,7 @@ addChapter("A taste of everything", "lime", "food", "green", [
     interaction: () => foodRanking(food.topFoods.map(([name, meals]) => [foodLabel(name), meals])),
   },
   reactionRounds.length > 0 && {
-    id: "food-match", aliases: ["food-awards"], kind: "plate-scene food-info", heading: "Love at|first bite.",
+    id: "food-match", wait: true, aliases: ["food-awards"], kind: "plate-scene food-info", heading: "Love at|first bite.",
     copy: "Can you guess Finn's type?",
     interaction: () => foodReactionGame(reactionRounds),
   },
@@ -473,7 +473,7 @@ const orderedSleepEras = Array.isArray(sleepStyles)
 
 addChapter("Around the clock", "periwinkle", "sleep", "midnight", [
   sleepLifeShare !== null && {
-    id: "longest-sleep", kind: "interactive-scene dream-scene",
+    id: "longest-sleep", readMs: 5400, wait: true, kind: "interactive-scene dream-scene",
     heading: "How much has|Finn slept?", label: sample ? source : "Dream Dial",
     interaction: () => dreamDial(sleepLifeShare, estimatedSleepHours, decimal.format(sleepHours / (24 * 7))),
   },
@@ -489,7 +489,7 @@ addChapter("Around the clock", "periwinkle", "sleep", "midnight", [
     interaction: () => rhythmExplorer(rhythmMonths, { demo: !recordedRhythm }),
   },
   napMinutes != null && {
-    id: "longest-nap", kind: "comparison-scene",
+    id: "longest-nap", watch: true, kind: "comparison-scene",
     heading: "Finn’s|longest nap.",
     interaction: () => napFlipClock(napMinutes, napDate ? calendarDate(napDate) : null),
   },
@@ -527,14 +527,14 @@ addChapter("Made with love", "coral", "care", "burgundy", [
     copy: "hours of active nursing time." + (nursingLifeCopy ? " " + nursingLifeCopy : ""),
   },
   pumpingMetrics.length && {
-    id: "pumping", kind: "comparison-scene",
+    id: "pumping", watch: true, kind: "comparison-scene",
     heading: "Milk in|the making.",
     graphic: "/theme/breast-pump.webp",
     interaction: () => metricSwitcher(pumpingMetrics),
     footnote: care?.milkFeedsBreastMilkOnly ? "Finn’s milk feeds are exclusively breast milk (no formula)." : undefined,
   },
   diaperTotal > 0 && {
-    id: "diaper-stack", kind: "comparison-scene diaper-stack-scene", backdrop: "conservatory",
+    id: "diaper-stack", readMs: 5000, kind: "comparison-scene diaper-stack-scene", backdrop: "conservatory",
     heading: "The diaper|stack.", value: format(diaperTotal),
     copy: (estimateDiapers ? "diapers Finn went through (estimated)." : "diapers Finn went through (recorded).") +
       " Stacked flat, they’d be roughly " + format(diaperStackFeet) + diaperStackComparison,
@@ -625,18 +625,25 @@ function fannMessage() {
       const url = await mediaUrl(messageVideo);
       if (!active) return;
       if (!url) {
+        message.closest("section").dataset.unavailable = "";
         message.querySelector(".fann-credit").textContent = "Video unavailable. Reopen the reel to retry.";
         return;
       }
       video.src = url;
     }
     video.preload = "metadata";
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches || video.ended) return;
-    video.play().catch(error => {
-      if (!active || error.name !== "NotAllowedError" || video.muted) return;
-      video.muted = true;
-      video.play().catch(() => {});
-    });
+    if (video.ended) video.currentTime = 0;
+    if (!message.closest("[data-playing]")) return;
+    try {
+      await video.play();
+    } catch (error) {
+      if (!active || error.name === "AbortError") return;
+      if (!video.muted && error.name === "NotAllowedError") {
+        video.muted = true;
+        try { await video.play(); return; } catch { /* offer a manual start */ }
+      }
+      message.dispatchEvent(new Event("reel:blocked", { bubbles: true }));
+    }
   });
   message.addEventListener("reel:leave", () => { active = false; });
   video.addEventListener("ended", () => { credit.hidden = false; });
@@ -733,7 +740,7 @@ addChapter("Look at Finn now", "periwinkle", "star", "violet", [
     interaction: () => collectibleCarousel(cards, 2026),
   },
   receiptRows.length && {
-    id: "receipt", kind: "interactive-scene",
+    id: "receipt", readMs: 6000, kind: "interactive-scene",
     heading: "The year,|itemized.", accent: "lime",
     interaction: () => yearReceipt(receiptRows, null, { shareScene: embedded ? null : "receipt" }),
   },
@@ -743,7 +750,7 @@ addChapter("Look at Finn now", "periwinkle", "star", "violet", [
     copy: "That's some serious dedication.", footnote: "And someone wants to thank you.",
   },
   hasFannMessage && {
-    id: "fann-message", kind: "fann-message-scene", art: false,
+    id: "fann-message", readMs: 1900, kind: "fann-message-scene", art: false,
     heading: "Exclusive Fann message", interaction: fannMessage,
   },
 ]);
@@ -909,6 +916,7 @@ function trackPlayback(log) {
     if (!control || !scene) return;
     let action;
     if (control.matches("video")) action = control.paused ? "video-play" : "video-pause";
+    else if (control.matches(".playback-toggle")) action = control.classList.contains("paused") ? "resume-autoplay" : "pause-autoplay";
     else if (control.matches(".sound-toggle")) action = control.getAttribute("aria-pressed") === "true" ? "mute" : "unmute";
     else if (control.matches(".fann-heart")) action = control.getAttribute("aria-pressed") === "true" ? "unheart" : "heart";
     else if (control.matches(".chapter-dialog form button")) action = "close-chapters";

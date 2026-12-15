@@ -24,6 +24,14 @@ Behind the Camera uses photo counts reported separately by each contributor. Aft
 
 Chapter tiles crop square artwork within their bounds as the layout changes. Keeping the source proportions prevents illustrations from stretching on wider screens.
 
+## Watching and exploring
+
+The viewer starts the reel and unwraps the gift before timed playback begins. Watch scenes allow time to read. Explore scenes demonstrate the interaction, then hand control to the viewer on touch, click or keyboard input. Play scenes wait for a response so autoplay never guesses on anyone’s behalf. The food game reveals its score after the last choice.
+
+A single clock drives scene changes and the active segment in the chapter progress bar. Opening Chapters or leaving the tab suspends the clock. Exploring freezes the bar and turns Pause into Resume while the music continues. Resume picks up from the viewer’s selection. The message follows the video’s own playback position.
+
+The passive route aims for three to five minutes plus time spent answering questions. Photos and charts run in sequence. Selected milestones, flavor categories and collectible cards keep the longer scenes brief. All entries remain available to browse. Temporary hints teach gestures, while persistent dots, markers and expand icons show what can still be done.
+
 ## How sound supports the story
 
 Each viewing starts muted. A title-screen hint invites viewers to turn on sound, and the speaker control keeps their choice for the rest of that viewing. The approved direction is continuous chapter-level music with short cues for individual scenes. Music continues across related scenes so scrolling within a chapter does not restart the track. The Happy Song opens the reel and fades out before the travel chapter’s cabin chime. The lullaby starts at the sleep quiz and continues through the sleep chapter. The shushing recording plays over it during the quiz. The pump recording plays over a brief music change. The caregiving track starts partway into the recording and runs through the final chapter until the Top 1% reveal. Maybe starts at that reveal and resumes for the recap cards after the original video audio. Scene changes and muting stop active effects and cancel scheduled ones. The visuals, labels, captions, and quiz feedback also work with sound off.

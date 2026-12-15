@@ -52,9 +52,58 @@ function playEffect(panel, name, options) {
   panel.dispatchEvent(new CustomEvent("reel:effect", { bubbles: true, detail: { name, ...options } }));
 }
 
+// Scene positions are shared by direct manipulation and the player clock.
+export function sceneTour(panel, times, index, next, hooks = {}) {
+  panel.dataset.tour = "";
+  panel.reelTour = { times, index, next, ...hooks };
+}
+
 function sceneSteps(panel, label, step, options = {}) {
   panel.dataset.sceneStep = "";
   panel.sceneNavigation = { label, step, ...options };
+}
+
+// Each scene instance lives for one viewing. A cue can end on use or on exit,
+// but revisiting the scene never restarts it.
+function entryCue(panel, start = () => {}, stop = () => {}) {
+  panel.dataset.scenePlayback = "";
+  function dismiss() {
+    panel.removeEventListener("reel:enter", enter);
+    if (!panel.hasAttribute("data-cue")) return;
+    delete panel.dataset.cue;
+    stop();
+  }
+  function enter() {
+    panel.dataset.cue = "";
+    start();
+  }
+  panel.addEventListener("reel:enter", enter, { once: true });
+  panel.addEventListener("reel:leave", dismiss, { once: true });
+  return dismiss;
+}
+
+const expandPath = "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6";
+function annotationIcon(path, viewBox = "0 0 24 24") {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", viewBox);
+  svg.setAttribute("aria-hidden", "true");
+  const stroke = document.createElementNS(svg.namespaceURI, "path");
+  stroke.setAttribute("d", path);
+  svg.append(stroke);
+  return svg;
+}
+
+function interactionHint(text, action = "tap") {
+  const paths = {
+    tap: "M8 10V7a2 2 0 0 1 4 0v6-2q1-2 3 0 2-1 3 1 3-1 3 3l-2 6H9l-6-7q1-3 5 0v-4M4 8a6 6 0 1 1 12 0",
+    swipe: "M2 8h20m-5-5 5 5-5 5M7 3 2 8l5 5m2 4h6m-4 4h2",
+    expand: expandPath,
+  };
+  const hint = element("span");
+  hint.className = "interaction-hint";
+  const arrow = annotationIcon("M2 20Q23 24 32 3M22 9 32 2l1 11", "0 0 36 24");
+  hint.append(annotationIcon(paths[action]), element("span", text), arrow);
+  return hint;
 }
 
 function timeLabel(index) {
@@ -177,26 +226,20 @@ export function rhythmExplorer(months, { demo = false } = {}) {
   narrative.className = "rhythm-narrative";
   const storyActions = element("div");
   storyActions.className = "story-actions rhythm-story-actions";
+  const dismissGlow = entryCue(panel);
   const nextStep = button("Continue", advance);
-  const pause = button("Pause", () => {
-    paused = !paused;
-    updateStoryControls();
-    schedule();
-  });
   const skip = button("Skip to the end", finish);
   const exploreButton = button("Explore Finn’s daily rhythm", explore);
   const replay = button("Replay", () => {
     mode = "story";
     step = 0;
-    paused = false;
-    fadeElapsed = 0;
+    fadeElapsed = fadeDuration;
     sleepDelays = randomSleepDelays();
     render();
-    (reducedMotion.matches ? nextStep : pause).focus({ preventScroll: true });
-    schedule();
+    nextStep.focus({ preventScroll: true });
   });
   nextStep.className = "story-primary";
-  storyActions.append(nextStep, pause, skip, exploreButton, replay);
+  storyActions.append(nextStep, skip, exploreButton, replay);
 
   const exploration = element("div");
   exploration.className = "rhythm-exploration";
@@ -246,7 +289,7 @@ export function rhythmExplorer(months, { demo = false } = {}) {
     ...months.map((entry, index) => ({ index, lanes: 3, copy: "Look how Finn’s days changed." })),
   ];
   const last = months.length - 1;
-  const monthDelay = 1450;
+  const monthDelay = 850;
   const fadeDuration = 1700;
   let mode = "story";
   let step = 0;
@@ -256,11 +299,7 @@ export function rhythmExplorer(months, { demo = false } = {}) {
   let pointerId = null;
   let pendingHand = hand;
   let frame = 0;
-  let timer;
-  let active = false;
-  let paused = false;
   let fadeElapsed = 0;
-  let fadeFrame = 0;
   let sleepDelays = randomSleepDelays();
 
   panel.append(clock, legend, modeSlot);
@@ -282,10 +321,7 @@ export function rhythmExplorer(months, { demo = false } = {}) {
 
   function updateStoryControls() {
     const story = mode === "story";
-    const ready = laneOpacity() === 1;
-    nextStep.hidden = !story || !(reducedMotion.matches || (step < 3 && ready));
-    pause.hidden = !story || reducedMotion.matches || (step < 3 && ready);
-    pause.textContent = paused ? "Resume" : "Pause";
+    nextStep.hidden = !story || laneOpacity() < 1;
   }
 
   function render() {
@@ -343,47 +379,13 @@ export function rhythmExplorer(months, { demo = false } = {}) {
     coverageCopy.textContent = detail + " Larger dots and squares mean more feeds recorded in the same 15-minute slot across the month.";
   }
 
-  function stopPlayback() {
-    clearTimeout(timer);
-    cancelAnimationFrame(fadeFrame);
-  }
-  function schedule() {
-    stopPlayback();
-    if (!active || mode !== "story" || paused || reducedMotion.matches) return;
-    if (step >= 3) {
-      timer = setTimeout(advance, monthDelay);
-    } else if (fadeElapsed < fadeDuration) {
-      const beat = beats[step];
-      let start;
-      function fade(now) {
-        start ??= now - fadeElapsed;
-        fadeElapsed = Math.min(fadeDuration, now - start);
-        drawBeat(beat);
-        if (fadeElapsed < fadeDuration) {
-          fadeFrame = requestAnimationFrame(fade);
-        } else {
-          const usedPause = document.activeElement === pause;
-          updateStoryControls();
-          if (usedPause) nextStep.focus({ preventScroll: true });
-        }
-      }
-      fadeFrame = requestAnimationFrame(fade);
-    }
-  }
-  function advance() {
-    const restoreFocus = document.activeElement === nextStep;
-    if (++step >= beats.length) {
-      finish();
-      return;
-    }
-    paused = false;
-    fadeElapsed = 0;
+  function advance(automatic = false) {
+    dismissGlow();
+    if (++step >= beats.length) return finish();
+    fadeElapsed = automatic === true ? 0 : fadeDuration;
     render();
-    if (restoreFocus && nextStep.hidden) pause.focus({ preventScroll: true });
-    schedule();
   }
   function finish() {
-    stopPlayback();
     const restoreFocus = storyActions.contains(document.activeElement);
     mode = "end";
     render();
@@ -395,9 +397,22 @@ export function rhythmExplorer(months, { demo = false } = {}) {
     render();
     month.focus({ preventScroll: true });
   }
-  panel.addEventListener("reel:enter", () => { active = true; schedule(); });
-  panel.addEventListener("reel:leave", () => { active = false; stopPlayback(); });
-  reducedMotion.addEventListener("change", () => { render(); schedule(); });
+  sceneTour(panel, [...beats.map((_, index) => index < 3 ? 3000 : monthDelay), 2000],
+    () => mode === "story" ? step : beats.length, () => advance(true), {
+      tick(ms) {
+        if (mode !== "story" || step >= 3 || fadeElapsed >= fadeDuration || reducedMotion.matches) return;
+        fadeElapsed = Math.min(fadeDuration, ms);
+        drawBeat(beats[step]);
+        updateStoryControls();
+      },
+      running(playing) {
+        if (!playing && mode === "story" && fadeElapsed < fadeDuration) {
+          fadeElapsed = fadeDuration;
+          render();
+        }
+      },
+    });
+  reducedMotion.addEventListener("change", render);
   month.addEventListener("input", () => { selectedMonth = Number(month.value); render(); });
 
   function clockPoint(event) {
@@ -460,10 +475,8 @@ export function rhythmExplorer(months, { demo = false } = {}) {
         finish();
         return;
       }
-      stopPlayback();
       mode = "story";
       step = next;
-      paused = true;
       fadeElapsed = fadeDuration;
       render();
     }
@@ -476,6 +489,7 @@ export function rhythmExplorer(months, { demo = false } = {}) {
 export function collectibleCarousel(cards, year) {
   const panel = element("div");
   panel.className = "collectibles";
+
   panel.dataset.sceneInteraction = "";
   let selected = 0;
   let flipped = false;
@@ -495,7 +509,9 @@ export function collectibleCarousel(cards, year) {
   name.className = "collectible-name";
   const body = element("p");
   body.className = "collectible-body";
-  card.append(artwork, name, body);
+  const flipIcon = annotationIcon("M3 8h13a5 5 0 0 1 0 10H8m0-15L3 8l5 5");
+  flipIcon.classList.add("flip-icon");
+  card.append(artwork, name, body, flipIcon);
   if (year != null) {
     const edition = element("span", year);
     edition.className = "collectible-year";
@@ -520,6 +536,12 @@ export function collectibleCarousel(cards, year) {
       ], { duration: 200, delay: 170, fill: "backwards", easing: "ease-out" });
     }
   }
+  // Preview four consecutive cards. A later manual selection still gets
+  // its own reverse side when playback resumes.
+  const previewCount = Math.min(cards.length, 4);
+  sceneTour(panel, cards.slice(0, previewCount).flatMap(() => [1650, 2600]),
+    () => Math.min(selected, previewCount - 1) * 2 + Number(flipped),
+    () => flipped ? move(1) : flipCard());
   stack.append(card);
   panel.append(stack, status);
   card.addEventListener("click", flipCard);
@@ -590,59 +612,6 @@ export function collectibleCarousel(cards, year) {
   return panel;
 }
 
-function autoplaySequence(panel, count, label, interval, render, anchor) {
-  panel.dataset.sceneInteraction = "";
-  let index = 0;
-  let timer;
-  let started = false;
-  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-
-  function show(position) {
-    index = Math.max(0, Math.min(position, count - 1));
-    render(index, !reducedMotion.matches);
-    if (index === count - 1) pause();
-    panel.dispatchEvent(new Event("reel:options", { bubbles: true }));
-  }
-
-  function start() {
-    started = true;
-    timer = setTimeout(tick, interval);
-  }
-
-  function tick() {
-    show(index + 1);
-    if (timer) start();
-  }
-
-  function pause() {
-    clearTimeout(timer);
-    timer = undefined;
-  }
-
-  function seek(position) {
-    started = true;
-    show(position);
-    pause();
-  }
-
-  show(0);
-  if (count > 1) {
-    sceneSteps(panel, label, direction => seek(index + direction),
-      { anchor, atStart: () => index === 0, atEnd: () => index === count - 1 });
-    new IntersectionObserver(([entry]) => {
-      if (entry.intersectionRatio < 0.85) pause();
-      else if (!started && !reducedMotion.matches) start();
-    }, { threshold: 0.85 }).observe(panel);
-    reducedMotion.addEventListener("change", () => { if (reducedMotion.matches) pause(); });
-  }
-  function suspend() {
-    const wasPlaying = Boolean(timer);
-    pause();
-    return () => { if (wasPlaying && !reducedMotion.matches) start(); };
-  }
-  return { suspend, move: offset => seek(index + offset) };
-}
-
 export function dreamDial(answer, hours, weeks) {
   const panel = element("div");
   panel.className = "dream-dial";
@@ -676,8 +645,8 @@ export function dreamDial(answer, hours, weeks) {
   guessLabel.className = "dream-guess-label";
   guessLabel.hidden = true;
   markers.append(guessLabel);
-  const hint = element("p", "Drag to guess the share of Finn’s life spent asleep.");
-  hint.className = "dream-hint";
+  const hint = interactionHint("Drag around the dial to guess.", "swipe");
+  hint.classList.add("dream-hint");
   const reveal = element("div");
   reveal.className = "dream-reveal";
   reveal.setAttribute("role", "status");
@@ -692,15 +661,32 @@ export function dreamDial(answer, hours, weeks) {
   let drag;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
-  function show(value) {
+  let preview;
+  const dismissDial = entryCue(panel, () => {
+    if (reducedMotion.matches) return;
+    const start = performance.now() + 650;
+    function bump(now) {
+      const t = Math.max(0, (now - start) / 1250);
+      if (t >= 1 || reducedMotion.matches) return show(selection);
+      show(8 * Math.sin(Math.PI * t) ** 2, true);
+      preview = requestAnimationFrame(bump);
+    }
+    preview = requestAnimationFrame(bump);
+  }, () => {
+    cancelAnimationFrame(preview);
+    show(selection);
+  });
+
+  function show(value, previewOnly = false) {
     const whole = Math.round(value);
     const theta = value * Math.PI / 50;
     progress.setAttribute("stroke-dasharray", value + " 100");
     handle.setAttribute("cx", 100 + 88 * Math.sin(theta));
     handle.setAttribute("cy", 100 - 88 * Math.cos(theta));
+    readout.textContent = whole + "%";
+    if (previewOnly) return;
     ring.setAttribute("aria-valuenow", whole);
     ring.setAttribute("aria-valuetext", whole + " percent");
-    readout.textContent = whole + "%";
   }
 
   function finish() {
@@ -710,10 +696,13 @@ export function dreamDial(answer, hours, weeks) {
     result.textContent = "Finn spent an estimated " + answer + "% of his life asleep. " + hours +
       " hours, or " + weeks + " weeks.";
     panel.dataset.phase = "revealed";
+    panel.dataset.complete = "";
+    panel.dispatchEvent(new Event("reel:answer", { bubbles: true }));
   }
 
   function submit() {
     if (guess !== undefined) return;
+    dismissDial();
     guess = Math.round(selection);
     const theta = guess * Math.PI / 50;
     guessMarker.setAttribute("transform", `translate(${100 + 88 * Math.sin(theta)} ${100 - 88 * Math.cos(theta)})`);
@@ -745,6 +734,7 @@ export function dreamDial(answer, hours, weeks) {
   }
 
   function update(value) {
+    dismissDial();
     selection = Math.max(0, Math.min(100, value));
     show(selection);
   }
@@ -814,17 +804,11 @@ export function signatureSleepStyles(collection) {
   const enlarged = element("img");
   dialog.append(close, enlarged);
   dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
-  let resume;
-  dialog.addEventListener("close", () => {
-    enlarged.removeAttribute("src");
-    resume?.();
-    resume = undefined;
-  });
+  dialog.addEventListener("close", () => enlarged.removeAttribute("src"));
 
   function thumbnail(photo, title, index) {
     const description = photo.alt ?? title;
     const tile = button("", () => {
-      resume = suspend();
       enlarged.src = photo.src;
       enlarged.alt = description;
       dialog.showModal();
@@ -869,18 +853,26 @@ export function signatureSleepStyles(collection) {
   mosaic.append(grid, element("figcaption", "Anywhere. Anytime. Any position."));
   const pages = [...photoGroups, mosaic];
   slides.append(...pages);
-  const { suspend, move } = autoplaySequence(panel, pages.length, "sleep style", 3200, index => {
+  panel.dataset.sceneInteraction = "";
+  let index = 0;
+  function move(delta) {
+    index = Math.max(0, Math.min(pages.length - 1, index + delta));
     slides.style.setProperty("--sleep-slide", index);
     pages.forEach((page, position) => {
       const selected = index === position;
       page.dataset.selected = String(selected);
       page.inert = !selected;
     });
-  }, () => slides.querySelector('[data-selected="true"] > div'));
-  let resumeAfterDrag;
+    panel.dispatchEvent(new Event("reel:options", { bubbles: true }));
+  }
+  move(0);
+  sceneTour(panel, pages.map(() => 2500), () => index, () => move(1));
+  sceneSteps(panel, "sleep style", move, {
+    anchor: () => slides.querySelector('[data-selected="true"] > div'),
+    atStart: () => index === 0, atEnd: () => index === pages.length - 1,
+  });
   horizontalDrag(viewport, {
     move: dx => {
-      resumeAfterDrag ??= suspend();
       slides.dataset.dragging = "";
       slides.style.setProperty("--sleep-drag", Math.max(-72, Math.min(72, dx)) + "px");
     },
@@ -888,8 +880,6 @@ export function signatureSleepStyles(collection) {
       delete slides.dataset.dragging;
       slides.style.removeProperty("--sleep-drag");
       if (dx) move(-Math.sign(dx));
-      else resumeAfterDrag?.();
-      resumeAfterDrag = undefined;
     },
   });
   horizontalWheel(viewport, move);
@@ -988,10 +978,11 @@ export function napFlipClock(total, date) {
   }
   setMotion();
   motion.addEventListener("change", setMotion);
-  new IntersectionObserver(([entry]) => {
-    visible = entry.intersectionRatio >= .85;
-    updatePlayback();
-  }, { threshold: .85 }).observe(panel);
+  sceneTour(panel, [9300], () => 0, null, {
+    running(playing) { visible = playing; updatePlayback(); },
+  });
+  panel.addEventListener("reel:leave", () => { visible = false; pause(); });
+  panel.dataset.scenePlayback = "";
   return panel;
 }
 
@@ -1008,9 +999,9 @@ export function milestoneTimeline(milestones, formatDate, photos) {
   path.setAttribute("aria-label", "Milestone timeline");
   path.setAttribute("aria-valuemin", "1");
   path.setAttribute("aria-valuemax", String(milestones.length));
-  const dates = milestones.map(item => Date.parse(item.date));
-  const span = dates.at(-1) - dates[0] || 1;
-  const positions = dates.map(date => (date - dates[0]) / span);
+  // Equal steps keep closely spaced and same-day entries independently selectable.
+  const positions = milestones.map((_, i) => i / Math.max(1, milestones.length - 1));
+  const dismissTimeline = entryCue(panel);
   const markers = positions.map(position => {
     const marker = element("i");
     marker.style.left = position * 100 + "%";
@@ -1020,6 +1011,7 @@ export function milestoneTimeline(milestones, formatDate, photos) {
   const endpoints = element("div");
   endpoints.className = "milestone-endpoints";
   endpoints.append(element("span", formatDate(milestones[0].date)), element("span", formatDate(milestones.at(-1).date)));
+  if (milestones.length > 1) route.append(interactionHint("Tap to time travel."));
   route.append(path, endpoints);
   const viewport = element("div");
   viewport.className = "milestone-viewport";
@@ -1049,9 +1041,12 @@ export function milestoneTimeline(milestones, formatDate, photos) {
   status.className = "milestone-status";
   status.setAttribute("role", "status");
   let selected = 0;
-  function show(index) {
+  function show(index, automatic = false) {
     const next = Math.max(0, Math.min(rows.length - 1, index));
-    if (next !== selected) playEffect(panel, "milestone");
+    if (next !== selected) {
+      if (!automatic || next >= 2) dismissTimeline();
+      playEffect(panel, "milestone");
+    }
     selected = next;
     const { date, title } = milestones[selected];
     path.setAttribute("aria-valuenow", String(selected + 1));
@@ -1060,6 +1055,7 @@ export function milestoneTimeline(milestones, formatDate, photos) {
     markers.forEach((marker, offset) => {
       marker.classList.toggle("reached", offset <= selected);
       marker.classList.toggle("current", offset === selected);
+      marker.classList.toggle("upcoming", offset === selected + 1);
     });
     rows.forEach((row, offset) => {
       row.inert = offset !== selected;
@@ -1073,9 +1069,7 @@ export function milestoneTimeline(milestones, formatDate, photos) {
     const point = (event.clientX - bounds.left) / bounds.width;
     const nearest = positions.reduce((closest, position, index) =>
       Math.abs(position - point) < Math.abs(positions[closest] - point) ? index : closest, 0);
-    const next = selected + 1;
-    const sameDate = positions[selected] === positions[nearest] && positions[next] === positions[nearest];
-    show(sameDate ? next : nearest);
+    show(nearest);
   });
   path.addEventListener("keydown", event => {
     const targets = { Home: 0, End: rows.length - 1, ArrowDown: selected - 1, ArrowUp: selected + 1 };
@@ -1087,6 +1081,11 @@ export function milestoneTimeline(milestones, formatDate, photos) {
     anchor: viewport, atStart: () => selected === 0, atEnd: () => selected === rows.length - 1,
   });
   show(0);
+  // Keep the first two beats together, then sample through the last milestone.
+  const stops = rows.length <= 8 ? rows.map((_, i) => i)
+    : [0, ...Array.from({ length: 7 }, (_, i) => 1 + Math.round(i * (rows.length - 2) / 6))];
+  sceneTour(panel, stops.map(() => 2200), () => stops.findLastIndex(i => i <= selected),
+    () => show(stops.find(i => i > selected), true));
   panel.append(route, viewport, status, viewer.dialog);
   return panel;
 }
@@ -1123,8 +1122,9 @@ export function artworkGallery(works, formatDate) {
   const panel = element("div");
   panel.className = "artwork-gallery";
   panel.dataset.sceneInteraction = "";
-  const hint = element("p", "Drag to explore. Tap a frame for a closer look.");
-  hint.className = "artwork-hint";
+  const hint = interactionHint("Drag to explore. Tap a frame to zoom.", "swipe");
+  hint.classList.add("artwork-hint");
+  const dismissWall = entryCue(panel);
   const viewport = element("div");
   viewport.className = "artwork-viewport";
   viewport.setAttribute("role", "group");
@@ -1143,7 +1143,10 @@ export function artworkGallery(works, formatDate) {
   }
 
   const frames = works.map((work, index) => {
-    const frame = button("", () => viewer.show(work.src, work.title, work.createdOn, work.alt));
+    const frame = button("", () => {
+      dismissWall();
+      viewer.show(work.src, work.title, work.createdOn, work.alt);
+    });
     frame.className = "artwork-frame";
     frame.dataset.finish = finishes[index % finishes.length];
     frame.setAttribute("aria-label", work.title);
@@ -1189,6 +1192,7 @@ export function artworkGallery(works, formatDate) {
     const y = event.clientY - drag.y;
     if (!drag.moved && Math.hypot(x, y) < 6) return;
     if (!drag.moved) {
+      dismissWall();
       drag.moved = true;
       suppressClick = true;
       viewport.setPointerCapture(event.pointerId);
@@ -1210,6 +1214,26 @@ export function artworkGallery(works, formatDate) {
     event.stopPropagation();
     suppressClick = false;
   }, true);
+  // A slow diagonal pass shows the scale of the wall; dragging takes over.
+  if (works.length) {
+    let left, top, origin;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    sceneTour(panel, [8000], () => 0, null, {
+      running(playing, ms) {
+        if (!playing) return;
+        left = viewport.scrollLeft;
+        top = viewport.scrollTop;
+        origin = ms;
+      },
+      tick(ms) {
+        if (reduced.matches) return;
+        const t = Math.max(0, Math.min(1, (ms - origin - 500) / Math.max(1, 6900 - origin)));
+        const ease = (1 - Math.cos(t * Math.PI)) / 2;
+        viewport.scrollLeft = left + (viewport.scrollWidth - viewport.clientWidth - left) * ease;
+        viewport.scrollTop = top + (viewport.scrollHeight - viewport.clientHeight - top) * ease;
+      },
+    });
+  }
   panel.append(hint, viewport, viewer.dialog);
   return panel;
 }
@@ -1336,6 +1360,7 @@ export function metricSwitcher(options, initial = 0) {
     buttons.forEach((choice, position) => choice.setAttribute("aria-pressed", String(position === index)));
   }
   show(initial);
+  sceneTour(panel, options.map(() => 2600), () => selected, () => show(selected + 1));
   return panel;
 }
 
@@ -1485,9 +1510,13 @@ export function polaroidSpread(photos, label) {
   surface.className = "polaroid-surface";
   const status = element("span");
   status.className = "photo-position";
+  status.setAttribute("role", "status");
   status.setAttribute("aria-live", "polite");
   const pictures = photos.filter(photo => hasPhotoSource(photo?.src));
   if (!pictures.length) return panel;
+  const dismissSwipe = entryCue(panel);
+  const dots = pictures.map(() => element("i"));
+  status.append(...dots);
   let current = 0;
   const front = photoFrame(pictures[0].src, pictures[0].alt, "spread-photo", () => {
     const photo = pictures[current];
@@ -1506,6 +1535,7 @@ export function polaroidSpread(photos, label) {
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const wrapIndex = index => (index + pictures.length) % pictures.length;
   function selectPhoto(offset) {
+    if (offset) dismissSwipe();
     const animate = offset && !reducedMotion.matches;
     const next = wrapIndex(current + offset);
     const motion = { duration: 380, easing: "cubic-bezier(.22,.7,.24,1)" };
@@ -1544,17 +1574,22 @@ export function polaroidSpread(photos, label) {
         ], motion);
       }
     }
-    status.textContent = (current + 1) + " / " + pictures.length;
+    status.setAttribute("aria-label", "Photo " + (current + 1) + " of " + pictures.length);
+    dots.forEach((dot, i) => dot.classList.toggle("selected", i === current));
   }
   const controls = element("div");
   controls.className = "collectible-controls photo-controls";
-  controls.append(status);
+  const swipeHint = element("span", "← Swipe to browse →");
+  swipeHint.className = "interaction-hint";
+  controls.append(status, swipeHint);
   controls.hidden = pictures.length < 2;
   if (pictures.length > 1) {
+    sceneTour(panel, pictures.map(() => 2500), () => current, () => selectPhoto(1));
     sceneSteps(panel, "photo", selectPhoto, { anchor: surface });
     surface.dataset.localTouch = "";
     horizontalDrag(surface, {
       move: dx => {
+        dismissSwipe();
         surface.dataset.dragging = "";
         surface.style.setProperty("--photo-drag", dx + "px");
       },
@@ -1580,7 +1615,17 @@ export function polaroidPile(photos, label) {
   pile.setAttribute("role", "group");
   pile.setAttribute("aria-label", label);
   let foreground;
+  panel.className = "off-menu-pile";
+  const hints = element("div");
+  hints.className = "pile-hints";
+  hints.append(interactionHint("Tap through the mess."), interactionHint("Tap again to zoom.", "expand"));
+  const dismissPile = entryCue(panel);
   let raisedByViewer = false;
+  function choose(print) {
+    raise(print);
+    raisedByViewer = true;
+    panel.dataset.selected = "";
+  }
   function raise(photo) {
     foreground?.setAttribute("aria-pressed", "false");
     photo.setAttribute("aria-pressed", "true");
@@ -1590,32 +1635,36 @@ export function polaroidPile(photos, label) {
     const frame = photoFrame(photo.src, "", "pile-photo");
     if (!frame) continue;
     const print = button("", () => {
-      if (foreground === print && raisedByViewer) viewer.show(photo.src, photo.alt ?? label, photo.date);
-      else {
-        raise(print);
-        raisedByViewer = true;
-      }
+      if (foreground === print && raisedByViewer) {
+        dismissPile();
+        viewer.show(photo.src, photo.alt ?? label, photo.date);
+      } else choose(print);
     });
     print.className = "pile-print";
-    print.setAttribute("aria-label", photo.alt);
+    print.setAttribute("aria-label", photo.alt ?? label);
     print.setAttribute("aria-pressed", "false");
-    print.append(frame);
+    print.append(frame, annotationIcon(expandPath));
     pile.append(print);
   }
   if (pile.firstElementChild) raise(pile.firstElementChild);
   const prints = [...pile.children];
   if (prints.length > 1) sceneSteps(pile, "photo", direction => {
-    raise(prints[(prints.indexOf(foreground) + direction + prints.length) % prints.length]);
-    raisedByViewer = true;
+    choose(prints[(prints.indexOf(foreground) + direction + prints.length) % prints.length]);
   }, { anchor: pile });
-  panel.append(pile, viewer.dialog);
+  if (prints.length) sceneTour(panel, prints.map(() => 2000), () => prints.indexOf(foreground), () => {
+    if (raisedByViewer) dismissPile();
+    raisedByViewer = false;
+    delete panel.dataset.selected;
+    raise(prints[prints.indexOf(foreground) + 1]);
+  });
+  panel.append(pile, hints, viewer.dialog);
   return panel;
 }
 
 export function foodReactionGame(rounds) {
   const panel = element("div");
   panel.className = "food-reaction";
-  panel.dataset.sceneInteraction = panel.dataset.scenePlayback = "";
+  panel.dataset.sceneInteraction = "";
   const progress = element("p");
   progress.className = "reaction-progress";
   const stack = element("div");
@@ -1627,6 +1676,7 @@ export function foodReactionGame(rounds) {
   artwork.setAttribute("aria-hidden", "true");
   const title = element("p");
   title.className = "reaction-name";
+  title.setAttribute("aria-live", "polite");
   const stamp = element("span");
   stamp.className = "reaction-stamp";
   stamp.setAttribute("aria-hidden", "true");
@@ -1655,6 +1705,8 @@ export function foodReactionGame(rounds) {
   const loved = choiceButton("Loved", true);
   options.append(meh, loved);
   const replay = button("Play again", () => {
+    delete panel.dataset.complete;
+    panel.dispatchEvent(new Event("reel:answer", { bubbles: true }));
     index = scored = 0;
     render();
     meh.focus({ preventScroll: true });
@@ -1665,8 +1717,6 @@ export function foodReactionGame(rounds) {
   let scored = 0;
   let answered = false;
   let toss;
-  let advanceTimer;
-  let active = false;
   let restoreFocus = false;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -1702,53 +1752,30 @@ export function foodReactionGame(rounds) {
     restoreFocus = options.contains(document.activeElement);
     answered = meh.disabled = loved.disabled = true;
 
-    function showVerdict() {
-      stack.dataset.revealed = "";
-      const heading = element("strong", correct
-        ? round.loved ? "It’s a match!" : "You know his type"
-        : "Plot twist");
-      heading.dataset.verdict = round.loved ? "loved" : "meh";
-      feedback.append(heading, element("p", "Finn’s verdict on " + round.name.toLowerCase() + (round.loved ? " was loved." : " was meh.")));
-      const advance = button("", next);
-      advance.className = "reaction-advance";
-      advance.setAttribute("aria-label", index < rounds.length - 1 ? "Next food" : "Show score");
-      feedback.append(advance);
-      scheduleAdvance();
-    }
-
-    if (reducedMotion.matches) {
-      showVerdict();
-      return;
-    }
+    if (reducedMotion.matches) return next();
     const direction = choice ? 1 : -1;
     toss = card.animate([
       { transform: `translateX(${dx}px) rotate(${dx / 14}deg)`, opacity: 1 },
       { transform: `translateX(${direction * (panel.offsetWidth + Math.abs(dx))}px) rotate(${direction * 24}deg)`, opacity: 0 },
     ], { duration: 260, easing: "ease-out", fill: "forwards" });
-    toss.finished.then(showVerdict, () => {});
-  }
-
-  function scheduleAdvance() {
-    if (!active || !stack.hasAttribute("data-revealed") || panel.hasAttribute("data-finished")) return;
-    clearTimeout(advanceTimer);
-    advanceTimer = setTimeout(next, 1900);
+    toss.finished.then(next, () => {});
   }
 
   function next() {
-    if (!stack.hasAttribute("data-revealed") || panel.hasAttribute("data-finished")) return;
-    clearTimeout(advanceTimer);
-    const keepFocus = feedback.contains(document.activeElement) ||
-      (restoreFocus && document.activeElement === document.body);
+    const keepFocus = restoreFocus && document.activeElement === document.body && panel.closest(".active");
     if (index < rounds.length - 1) {
       index++;
       render();
       if (keepFocus) meh.focus({ preventScroll: true });
     } else {
       toss?.cancel();
+      stack.dataset.revealed = "";
       panel.dataset.finished = "";
+      panel.dataset.complete = "";
+      panel.dispatchEvent(new Event("reel:answer", { bubbles: true }));
       progress.textContent = "All foods guessed";
       feedback.replaceChildren(element("strong", Math.round(100 * scored / rounds.length) + "%"),
-        element("p", "Taste compatibility"), replay);
+        element("p", scored + " of " + rounds.length + " correct"), replay);
       if (keepFocus) replay.focus({ preventScroll: true });
     }
   }
@@ -1769,11 +1796,6 @@ export function foodReactionGame(rounds) {
     },
   });
   sceneSteps(panel, "reaction", direction => guess(direction > 0), { keyboardOnly: true });
-  panel.addEventListener("reel:enter", () => { active = true; scheduleAdvance(); });
-  panel.addEventListener("reel:leave", () => {
-    active = false;
-    clearTimeout(advanceTimer);
-  });
   render();
   return panel;
 }
@@ -1884,12 +1906,14 @@ export function flavorUniverse(groups, { portrait, cutout } = {}) {
     filters.append(chip);
     return chip;
   });
-  panel.append(sky, filters, detail);
+  const dismissPlanets = entryCue(panel);
+  panel.append(sky, interactionHint("Tap a planet."), filters, detail);
   let selected = 0;
   if (groups.length > 1) sceneSteps(panel, "food category", direction => explore((selected + direction + groups.length) % groups.length),
     { anchor: sky });
 
   function explore(index) {
+    dismissPlanets();
     select(index);
     playEffect(panel, "planet", { rate: 2 ** ([0, 2, 4, 7, 9][index % 5] / 12) });
   }
@@ -1905,5 +1929,10 @@ export function flavorUniverse(groups, { portrait, cutout } = {}) {
   }
 
   select(0);
+  const samples = [...new Set([0, Math.floor(groups.length / 2), groups.length - 1])];
+  sceneTour(panel, samples.map(() => 2200), () => samples.findLastIndex(i => i <= selected), () => {
+    dismissPlanets();
+    select(samples.find(i => i > selected));
+  });
   return panel;
 }

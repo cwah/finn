@@ -1,3 +1,5 @@
+import { sceneTour } from "/shared/reel-interactions.js";
+
 function create(tag, className, text) {
   const node = document.createElement(tag);
   node.className = className;
@@ -183,7 +185,6 @@ export function overnightTrend(months) {
       const feeds = month.feeds === 1 ? " overnight feed across " : " overnight feeds across ";
       return rate.format(month.feeds / month.loggedDays) + " per day. " + month.feeds + feeds + month.loggedDays + " days.";
     },
-    initial: Math.max(0, months.length - 2),
     barColors: { selected: "#ff968b", regular: "#ff968b8c" },
   });
 }
@@ -195,12 +196,11 @@ export function nighttimeSleepTrend(months) {
     detail: month => rate.format(month.medianLongestHours) + " hours median · " + month.loggedNights +
       (month.loggedNights === 1 ? " recorded night" : " recorded nights"),
     axisLabel: value => value + "h",
-    initial: months.length - 1,
   });
 }
 
 function monthlyBars(months, {
-  description, metric, detail, axisLabel = String, initial,
+  description, metric, detail, axisLabel = String,
   barColors = { selected: "#c5ffff", regular: "#a7a1faa0" },
 }) {
   const panel = create("div", "monthly-trend");
@@ -215,13 +215,12 @@ function monthlyBars(months, {
   picker.append(select);
   const ceiling = Math.max(1, Math.ceil(Math.max(...months.map(metric))));
   const baseline = height - 20;
-  const plot = { left: 27, right: 350, top: 8 };
+  const plot = { left: 27, right: 350, top: 16 };
   const step = (plot.right - plot.left) / months.length;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-  let selected = initial;
+  let selected = 0;
   let progress = 1;
-  let frame = 0;
-  let startedAt;
+  let ripple = 1;
   months.forEach((row, index) => {
     const prettyMonth = monthName.format(new Date(row.month + "-15T12:00:00Z"));
     const option = create("option", "", prettyMonth);
@@ -249,18 +248,39 @@ function monthlyBars(months, {
       const x = plot.left + step * i + step * 0.17;
       ctx.fillStyle = i === selected ? barColors.selected : barColors.regular;
       ctx.fillRect(x, baseline - h, step * 0.66, h);
+      if (i === selected) {
+        const center = x + step * .33;
+        const y = baseline - h - 5;
+        ctx.beginPath();
+        ctx.moveTo(center, y);
+        ctx.lineTo(center - 4, y - 6);
+        ctx.lineTo(center + 4, y - 6);
+        ctx.fill();
+        if (ripple < 1) {
+          ctx.save();
+          ctx.globalAlpha = 1 - ripple;
+          ctx.strokeStyle = barColors.selected;
+          const edge = ripple * 7;
+          ctx.strokeRect(x - edge, baseline - h - edge, step * .66 + 2 * edge, h + edge * 2);
+          ctx.restore();
+        }
+      }
       if (i % 3 === 0 || i === months.length - 1) {
         ctx.fillStyle = "#d8d2eb";
         ctx.fillText(shortMonth.format(new Date(row.month + "-15T12:00:00Z")), x, height - 4);
       }
     });
   }
-  function selectMonth(index) {
+  function displayMonth(index) {
     selected = index;
     outcome.textContent = select.options[index].textContent + " · " + detail(months[index]);
     select.value = index;
     draw();
     panel.dispatchEvent(new Event("reel:options", { bubbles: true }));
+  }
+  function selectMonth(index) {
+    progress = ripple = 1;
+    displayMonth(index);
   }
   if (months.length > 1) {
     panel.dataset.sceneStep = "";
@@ -272,28 +292,19 @@ function monthlyBars(months, {
       atEnd: () => selected === months.length - 1,
     };
   }
-  function grow(now) {
-    startedAt ??= now;
-    const elapsed = Math.min(1, (now - startedAt) / 850);
-    progress = 1 - (1 - elapsed) ** 3;
-    draw();
-    frame = elapsed < 1 ? requestAnimationFrame(grow) : 0;
-  }
-  function stop() {
-    cancelAnimationFrame(frame);
-    frame = 0;
-    progress = 1;
-    draw();
-  }
-  panel.addEventListener("reel:enter", () => {
-    if (reducedMotion.matches) return;
-    startedAt = undefined;
-    progress = 0;
-    draw();
-    frame = requestAnimationFrame(grow);
+  const times = months.map((_, i) => (i === 0 ? 850 : 0) + (i === months.length - 1 ? 2200 : 850));
+  sceneTour(panel, times, () => selected, () => selectMonth(selected + 1), {
+    start() {
+      progress = ripple = reducedMotion.matches ? 1 : 0;
+      displayMonth(0);
+    },
+    tick(ms) {
+      if (ripple === 1) return;
+      progress = 1 - (1 - Math.min(1, ms / 850)) ** 3;
+      ripple = Math.min(1, Math.max(0, (ms - 850) / 850));
+      draw();
+    },
   });
-  panel.addEventListener("reel:leave", stop);
-  reducedMotion.addEventListener("change", () => { if (reducedMotion.matches) stop(); });
   select.addEventListener("change", () => selectMonth(Number(select.value)));
   canvas.addEventListener("click", event => {
     const rect = canvas.getBoundingClientRect();
@@ -302,6 +313,6 @@ function monthlyBars(months, {
     if (months[index]) selectMonth(index);
   });
   panel.append(canvas, picker, outcome);
-  selectMonth(initial);
+  selectMonth(0);
   return panel;
 }
