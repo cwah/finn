@@ -31,7 +31,7 @@ Each app is self-contained, with no build step and nothing to install.
 
 ```sh
 cd scrapbook && python3 serve.py     # :8765, wants PocketBase on :8090
-cd gallery   && python3 serve.py     # :8766, reads a JSON file unless SOURCE is flipped
+cd gallery   && python3 serve.py     # :8766, uses PocketBase on :8090. See gallery/DEVELOPMENT.md for the static demo
 ```
 
 Tests are per-app and there is no runner at the root: `npm test` in either directory.

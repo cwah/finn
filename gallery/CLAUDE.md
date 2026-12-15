@@ -1,5 +1,8 @@
 # finnart
 
+See [DEVELOPMENT.md](DEVELOPMENT.md) for the maintenance notes from the original README,
+including local setup, the sample export, adding drawings and regenerating icons.
+
 A gallery for Finn's drawings. One artwork at a time — the most recent on the front
 page — with arrows to move back through the collection, the way a comic strip archive
 works. The drawing hangs in a picture frame, the frame hangs on a wall, and a museum
@@ -46,7 +49,7 @@ carries a global `prefers-reduced-motion` reset.
 | Markup | one `index.html`, updated in place |
 | Styles | six hand-written CSS files, linked individually, no `@import` |
 | Script | vanilla ES modules |
-| Data | `data/artworks.json` today; PocketBase later, behind `js/data.js` |
+| Data | PocketBase for the private gallery, `data/artworks.json` for the public demo |
 | Tests | `node --test`, no framework |
 | Server | `serve.py`, for `Cache-Control: no-store` |
 
@@ -216,13 +219,9 @@ under the placard title; `--brass-ink` is 5.1:1 and is for the credit line. Chec
 
 ## Adding a drawing
 
-1. Put the file in `art/`, named `YYYY-MM-DD-some-slug.ext`.
-2. `node tools/manifest.js` and paste the stub into `data/artworks.json`.
-3. Write the words. The note is the part that matters — what he said about it, what it
-   was made on, what was going on that week.
-
-Nothing else. The frame picks itself, the age computes itself, the accession number
-derives itself, and the piece becomes the front page because it is the newest.
+Use the signed-in studio for family artwork. Only fictional examples belong in
+`art/` and `data/artworks.json`. Follow [the sample workflow](DEVELOPMENT.md#add-a-fictional-drawing)
+to measure the file, update the manifest and review the export.
 
 ## When adding a frame style
 
@@ -345,7 +344,7 @@ Two traps worth knowing, both already sprung once:
   `ageMonths` now, which makes the ambiguity easier to live with: nobody under a month
   old makes a drawing, so a zero can only mean the age was never worked out.
 - **The collection can be empty.** The static manifest always had five drawings in it,
-  so nothing ever exercised the zero case; PocketBase starts with none. `app.js` has an
+  so nothing ever exercised the zero case; PocketBase starts with none. `wall.js` has an
   empty state, and it is worth keeping it working.
 
 ## The label that writes itself
@@ -440,10 +439,3 @@ source arrives with nothing left to composite.
 
 The studio's icon is deliberately **not** in `manifest.webmanifest`. That belongs to the
 gallery, which is the thing anyone would install.
-
-## Later
-
-`js/data-pb.js` ships now, minimal and unreachable, because a switchboard with one
-branch is a lie and the seam only stays honest if both sides exist. Switching over is
-flipping `SOURCE` in `js/data.js` and writing the migrations; nothing above the data
-layer should have to move. If something does, that is the bug.

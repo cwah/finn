@@ -8,91 +8,45 @@
 
 The artist required a delivery box for this work. None of the paper in the house was long enough.
 
-FinnArt gives a child's drawings the full museum treatment. Each piece gets a wall to itself, a frame chosen for its proportions and a small placard recording what was made, when, and occasionally why the dinosaur was at the party.
+FinnArt gives each drawing a wall to itself, a frame and a museum placard. The public gallery has five fictional works. The family collection stays private.
 
-The public demo has five fictional works, complete with invented dates, ages and curatorial notes. You can walk through the whole exhibition without an account. The family collection and its studio stay private.
+## Visit the gallery
 
-## A short tour
+Start with [Rocket to the Grocery Store](https://finnart.vibrantiris3.chatgpt.site/?art=rocket-grocery). Press **←** or swipe right for older work, **→** or swipe left for newer. **Home** and **End** jump to the newest and oldest pieces. The tour stops at either end. Browser Back retraces your steps.
 
-The gallery borrows its pace from a comic strip archive. You arrive at the newest work and go back one drawing at a time. There's no timer. Stay with a picture for as long as you like.
+Watch for the badge in [Mom on a Tuesday](https://finnart.vibrantiris3.chatgpt.site/?art=mom-on-a-tuesday), the reserved cupcake in [Tyrannosaurus at a Birthday Party](https://finnart.vibrantiris3.chatgpt.site/?art=tyrannosaurus-birthday) and the one dry spot in [Our House in the Rain](https://finnart.vibrantiris3.chatgpt.site/?art=our-house-in-the-rain).
 
-| Work | Look for |
-| --- | --- |
-| [Rocket to the Grocery Store](https://finnart.vibrantiris3.chatgpt.site/?art=rocket-grocery) | The lettering at lower right. The artist has confirmed that it says FOOD. |
-| [Mom on a Tuesday](https://finnart.vibrantiris3.chatgpt.site/?art=mom-on-a-tuesday) | A star awarded to the sitter for being the mom. |
-| [Tyrannosaurus at a Birthday Party](https://finnart.vibrantiris3.chatgpt.site/?art=tyrannosaurus-birthday) | Three cupcakes. One is already spoken for. |
-| [Our House in the Rain](https://finnart.vibrantiris3.chatgpt.site/?art=our-house-in-the-rain) | The one square of the picture where it's dry. |
-| [The Long Cat](https://finnart.vibrantiris3.chatgpt.site/?art=the-long-cat) | The oldest work in the show and easily the widest. |
+Warm plaster, ivory labels and a brass rule carry through to the [favicon](assets/icon-source.svg). Italic serif titles sit beside the frame on wide screens and below it on phones. There's no soundtrack or timer. Reduced motion skips the fade, and screen readers announce each new title and position.
 
-Use the **left arrow** for earlier work and the **right arrow** for later work. On a touchscreen, swipe right to bring an older drawing in from the left. Swipe left to return. **Home** takes you to the latest piece and **End** to the earliest.
+## Behind the wall
 
-The arrow at the end of the collection fades and the tour stops there. Browser Back retraces your steps. The front door always opens on the newest piece, while a link with `?art=` points to a particular work.
+[Try the studio](https://finnart.vibrantiris3.chatgpt.site/studio.html) with the birthday dinosaur or your own photo. Edits stay in the tab. The demo uses prewritten captions.
 
-## A room for one picture
+1. **Adjust the photo.** Drag a corner to crop or drag inside to reposition. Straighten up to 15° either way, tune brightness and contrast, then select **Done adjusting**.
+2. **Write the label.** The date drawn sets the artist's age and the work's place in the collection. Add materials, dimensions and alt text. Save the story for the note.
+3. **Preview on the wall.** Try a sample caption and edit it before framing. In the private studio, **Hang it** saves the work. Contributors can edit their labels or remove their pieces under **Hung so far**.
 
-The wall is warm grey plaster (`#CDC5B9`) with a fine grain, a pool of light and soft brown shadows. The ivory placard (`#F6F3EB`) sits beside the frame on a wide screen and below it on a phone. A thin brass rule (`#B08D44`) separates the facts from the story.
+### Who writes the caption?
 
-Titles are italic. The gallery uses the reader's own serif fonts, starting with Hoefler Text, Iowan Old Style and Palatino, and the system sans serif for the small print. The [favicon](assets/icon-source.svg) frames a sun over a hill. The collection can change without having to elect one drawing to represent all the others.
+In the private studio, **Write the label for me** sends a small image and the curator's details to Claude through a PocketBase hook. The [prompt](../deploy/pb_hooks/gallery-describe.pb.js) uses parent-written examples to teach a sincere museum voice. A parent's note takes priority. The model can invent details, so the curator reviews the draft before saving.
 
-There are six frames — plain oak, thin black, matted white, brushed metal, walnut and gilt baroque. Look at the bottom of a paper mat and you'll see a little more space than at the top. That's a framing convention that keeps a picture from looking as though it has slipped down. For an especially long cat, the mat gets thinner.
-
-The room is quiet. There's no soundtrack or autoplay. A short fade covers the change in frame size. With reduced motion enabled, the picture changes immediately. Screen readers announce the new position, title and year without reading the whole placard again.
-
-## From the kitchen table to the wall
-
-**[Try the studio with a birthday dinosaur →](https://finnart.vibrantiris3.chatgpt.site/studio.html)**
-
-The studio is the gallery's back room. Visitors see the art. The person hanging it gets the tools, including a way to rescue a photograph taken at a slight angle while someone was still drawing.
-
-1. **Choose a photo** or keep the sample. Drag a corner to crop and drag inside to reposition. Focus a corner and use the arrow keys for finer adjustments. Straighten by up to 15° either way, adjust brightness and contrast, then choose **Done adjusting** to check the result. **Adjust again** reopens the controls. **Reset adjustments** restores the original view.
-2. **Write the placard.** Enter the date drawn to preview the artist's age in years and months. Add a medium and dimensions. A blank title becomes *Untitled*. Alt text describes what the visitor can see. The note can explain who invited the dinosaur.
-3. **Try a sample caption**, edit it and choose **Preview on the wall**. The demo frames the picture and typesets your label. It uses prewritten text and keeps your photo and changes in this tab. Reloading starts over.
-
-In the private studio, **Hang it** saves the piece to the family collection. **Hung so far** lets contributors edit their own labels or remove a work. Deletion takes a second press within four seconds. On supported phones, sharing a picture to the installed app opens the same photo editor.
-
-### How the museum finds its voice
-
-In the private studio, **Write the label for me** asks Claude for a draft. A parent can supply just a fragment. Here's the fictional example from the demo.
-
-> The dinosaur was invited. One cupcake is his.
-
-The sample wall text gives that information the gravity it deserves.
-
-> Begun the morning after his own party and finished in one sitting. The artist has confirmed that the dinosaur is a guest and not an intruder, and that the three shapes on the table at right are cupcakes, one of which is spoken for.
-
-The [prompt](../deploy/pb_hooks/gallery-describe.pb.js) pairs parent-written examples with a short explanation of what each one does. It asks for one specific observation in a sincere museum voice. No inventory of colors, no invented quotations from Finn and no calling the work adorable. A parent's note takes priority over guesses from the image. The prompt allows invention, so the draft goes into an editable text box for review before anyone hangs it.
+Four of six early drafts began with “Commissioned.” The hook now varies the angle and word limit and shows Claude the openings of up to 12 earlier labels to avoid repeating them.
 
 ## Technical design
 
-The gallery uses HTML, CSS and native JavaScript modules. The private app shares Finnbook's sign-in and reads artwork and configuration from PocketBase. The demo reads a [static manifest](data/artworks.json) and five SVGs. Both give the [same gallery code](js/wall.js) a list of works and a configuration. The [sample studio](demo/studio.js) shares the photo controls and placard renderer. The public export omits authentication, database access, the service worker and model calls.
+The private gallery shares Finnbook's PocketBase sign-in. The static demo feeds fictional records to the same HTML, CSS and JavaScript components.
 
-Three decisions keep the room still while the collection changes.
+- **Frames.** The picker uses orientation and a hash of the artwork ID to choose among six styles. Working oldest first keeps earlier frames stable when a new drawing arrives. CSS handles five finishes. SVG supplies the carved gilt.
+- **Photos.** Canvas saves a display copy up to 2,000 pixels on its long edge. The studio keeps the original and crop settings. In a [three-drawing comparison](js/admin/bake-canvas.js), WebP used 153–187 KB versus 272–331 KB for JPEG at the same quality setting. JPEG remains the fallback.
 
-- **Measure before hanging.** The image dimensions arrive with the label. CSS uses the available width and height to size the picture inside its frame before the image loads. A tall drawing fits a short screen without cropping. Only the neighboring images preload.
-- **Choose frames oldest first.** The [frame picker](js/frames.js) uses the work's ID and orientation, avoiding the previous frame when possible. Adding a new work at the front leaves the existing choices alone. An explicit choice wins, as it does for the white mat around *Our House in the Rain*.
-- **Keep the original separate.** The studio uses Canvas to make a display copy with a maximum long edge of 2,000 pixels. It saves the adjustments alongside the original. The gallery can show the smaller copy without throwing away the source photograph.
+## Repository layout
 
-### Inside the studio
+| Inside `gallery/` | What lives there |
+| --- | --- |
+| [index.html](index.html) · [admin.html](admin.html) | Private gallery and studio entry points |
+| [js/](js/) · [js/admin/](js/admin/) | Navigation, frames, placards and photo editing |
+| [css/](css/) · [assets/](assets/) | Wall, frame styles and icons |
+| [art/](art/) · [data/](data/) · [demo/](demo/) | Fictional drawings, labels and static demo |
+| [test/](test/) · [tools/](tools/) | Node tests, image measurement and icon generation |
 
-**Photo processing.** The [editor](js/admin/editor.js) shows a preview up to 900 pixels across its longest side. It stores the crop as fractions of the rotated image so the same rectangle works on a full-resolution photograph. The [geometry code](js/bake.js) checks all four corners against the original photo. When straightening exposes an empty wedge, the crop pulls back inside the paper. The private studio saves the original, the adjustment recipe and the display copy together.
-
-**Caption requests.** For a new drawing, the [studio](js/admin.js) makes a separate image up to 1,024 pixels on its long edge. An authenticated PocketBase hook keeps the API key on the server. It sends Claude the image, title, medium, dimensions, date, age and parent's note. The fixed instructions and examples can be cached separately from these details.
-
-**Avoiding repetition.** Four of six early drafts opened with “Commissioned.” The hook now randomly chooses one angle, such as the occasion or the work's reception, and a length limit, usually under 60 words. It supplies the first 140 characters of up to 12 previous labels as openings to avoid. For younger artists it may suggest age-typical activities as inspiration. Those suggestions are fictional possibilities, so the curator checks the result. The server returns only the note. The studio records whether the saved draft was left untouched or edited.
-
-### Checks behind the scenes
-
-A [comparison of three drawings](js/admin/bake-canvas.js) at the same 2,000-pixel size found that WebP at quality 0.85 used 153–187 KB per image. JPEG at the same setting used 272–331 KB. The studio checks whether the browser can actually encode WebP and falls back to JPEG when needed.
-
-The [test suite](test/) covers frame selection, chronological order, age and accession numbers, swipe thresholds, image orientation and cropping. For the public demo, all five SVG sizes were checked against their labels. A navigation check started at the oldest work, walked forward to the rocket and exercised the keyboard, history and touch controls.
-
-### Run the sample locally
-
-From the repository root, with Python 3 installed, run
-
-```sh
-python3 gallery/demo/build.py
-python3 -m http.server 8766 --bind 127.0.0.1 --directory gallery/demo/dist
-```
-
-Open [the local gallery](http://127.0.0.1:8766/) or [the sample studio](http://127.0.0.1:8766/studio.html). The export copies static files and needs no account or database. To run the tests, use `npm test` from `gallery/`.
+See [DEVELOPMENT.md](DEVELOPMENT.md) for local setup, tests and adding sample artwork.
