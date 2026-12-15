@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+See [DEVELOPMENT.md](DEVELOPMENT.md) for the original Finnbook README, including setup and implementation notes.
+
 ## Project: Baby Scrapbook
 
 A private, mobile-web-first scrapbook for **two parents** to capture and view their
