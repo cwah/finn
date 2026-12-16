@@ -2,12 +2,11 @@ import { mountReel } from "/shared/reel-player.js";
 import {
   rhythmExplorer, collectibleCarousel, milestoneTimeline, artworkGallery, yearReceipt, nursingRecord,
   metricSwitcher, foodRanking, flavorUniverse, dreamDial, signatureSleepStyles, napFlipClock, familyPhotoTiles, statTiles,
-  interactionHint, pinnedPhotoChoices, polaroidSpread, polaroidPile, foodReactionGame, heartIcon,
+  interactionHint, pinnedPhotoChoices, polaroidSpread, polaroidPile, foodReactionGame,
 } from "/shared/reel-interactions.js";
 import { flightMap, nighttimeSleepTrend, overnightTrend, photoCountBars } from "/shared/reel-charts.js";
 import { northAmerica } from "/north-america.js";
-import { createReelEffects } from "/reel-effects.js";
-import { createReelSoundtrack } from "/reel-soundtrack.js";
+import { diaperStack, milkMetrics, flavors, orderSleepEras, foodLabel, reactions, reelSound, fannMessage } from "/reel-common.js";
 import { finnaleDeck } from "/finnale.js";
 
 const number = new Intl.NumberFormat("en-US");
@@ -109,51 +108,8 @@ const napMinutes = sleep?.longestNap?.minutes;
 const napDate = sleep?.longestNap?.date;
 const duration = minutes => Math.floor(minutes / 60) + "h " + minutes % 60 + "m";
 const runtime = seconds => seconds >= 3600 ? duration(Math.round(seconds / 60)) : decimal.format(seconds / 60) + " min";
-const foodIcons = {
-  banana: "🍌", bread: "🍞", beet: "🫜", chicken: "🍗", pumpkin: "🎃", sesame: "🌱", pear: "🍐", rice: "🍚",
-  carrot: "🥕", peas: "🫛", yogurt: "🥣", "greek yogurt": "🥣", cucumber: "🥒", egg: "🥚", nori: "🌿",
-  tofu: "🫘", turkey: "🦃", basil: "🌿", celery: "🥬", garlic: "🧄", lemon: "🍋", onion: "🧅", sardine: "🐟",
-  shrimp: "🦐", tomato: "🍅", "peanut butter": "🥜", "almond butter": "🌰", wheat: "🌾", salmon: "🐟", soybean: "🫘",
-  bison: "🦬", sorghum: "🌾", apple: "🍎", coconut: "🥥", mango: "🥭", "butternut squash": "🎃",
-  ginger: "🫚", cinnamon: "🌿", blueberry: "🫐", broccoli: "🥦", strawberry: "🍓", avocado: "🥑",
-  corn: "🌽", mushroom: "🍄", peach: "🍑", orange: "🍊", grapes: "🍇", peanut: "🥜",
-  almond: "🌰", cashew: "🌰", hazelnut: "🌰", oats: "🌾", quinoa: "🌾", "sweet potato": "🍠",
-};
-const foodLabel = name => (foodIcons[name.toLowerCase()] ?? "🍽️") + " " + name[0].toUpperCase() + name.slice(1);
-const lovedFoods = new Set(food?.loved ?? []);
-const mehFoods = new Set(food?.meh ?? []);
-const reactionArt = ["banana", "bread", "cucumber", "egg", "nori", "pumpkin", "sesame", "tofu", "turkey"];
-const reactionRounds = [...new Set([...lovedFoods, ...mehFoods])]
-  .filter(name => lovedFoods.has(name) !== mehFoods.has(name))
-  .sort((a, b) => a.localeCompare(b))
-  .map(name => {
-    const [icon, ...words] = foodLabel(name).split(" ");
-    return { name: words.join(" "), icon, artwork: reactionArt.indexOf(name.toLowerCase()), loved: lovedFoods.has(name) };
-  });
-const knownFoods = new Set([
-  firstFood, ...(food?.adventureFoods ?? []), ...(food?.mostNamedFoodsMeal?.foods ?? []),
-  ...lovedFoods, ...mehFoods, ...(food?.topFoods ?? []).map(([name]) => name),
-].filter(Boolean).map(name => name.trim().toLowerCase()));
-const flavorCategories = [
-  ["fruit", "Fruit", "🍐", "#ff968b", ["pear", "banana", "mango", "apple", "blueberry"]],
-  ["vegetables", "Vegetables", "🥕", "#d0f477", ["carrot", "pumpkin", "peas", "beet", "sweet potato"]],
-  ["grains", "Grains", "🌾", "#e9b875", ["bread", "rice", "sorghum", "oats", "quinoa"]],
-  ["protein", "Protein", "🥚", "#a7a1fa", ["chicken", "bison", "tofu", "egg", "turkey", "black bean"]],
-  ["seafood", "Seafood", "🐟", "#c5ffff", ["sardine", "shrimp", "salmon"]],
-  ["nutsAndSeeds", "Nuts & seeds", "🥜", "#e8a8d7", ["sesame", "almond", "peanut butter", "hazelnut", "cashew", "chia seed"]],
-  ["herbsAndSpices", "Herbs & spices", "🌿", "#e98e60", ["basil", "ginger", "allspice", "cinnamon"]],
-].map(([key, label, icon, color, candidates]) => {
-  const aggregate = food?.flavorCategories?.[key];
-  return {
-    label,
-    icon,
-    color,
-    meals: aggregate?.meals,
-    foods: (aggregate?.foods ?? food?.categoryTopFoods?.[key])?.slice(0, 8).map(([name]) => name)
-      ?? candidates.filter(name => knownFoods.has(name)),
-  };
-}).filter(group => group.foods.length || Number.isFinite(group.meals))
-  .map(group => ({ ...group, foods: group.foods.map(foodLabel) }));
+const reactionRounds = reactions(food);
+const flavorCategories = flavors(food, firstFood);
 const nursingTotal = care?.nursingLeftHours + care?.nursingRightHours;
 const nursingLeft = care?.nursingLeftPercent ?? (nursingTotal > 0 ? Math.round(1000 * care.nursingLeftHours / nursingTotal) / 10 : null);
 const nursingAnswers = ["Side Left", "Side Right"];
@@ -165,15 +121,10 @@ const litersPerGallon = 3.785411784;
 const bottleGallons = care?.bottleLiters / litersPerGallon;
 const pumping = care?.pumping;
 const pumpingHours = Number.isFinite(pumping?.durationSeconds) ? pumping.durationSeconds / 3600 : null;
-const pumpingMetrics = [
-  Number.isFinite(pumping?.volumeMl) && {
-    label: "Milk pumped", value: decimal.format(pumping.volumeMl / (1000 * litersPerGallon)),
-    caption: "US gallons of milk pumped" + (pumping.sessionsWithVolume < pumping.sessions
-      ? " across " + format(pumping.sessionsWithVolume) + " sessions with a recorded volume" : ""),
-  },
-  pumpingHours !== null && { label: "Hours", value: decimal.format(pumpingHours), caption: "recorded hours pumping" },
-  pumpingHours !== null && { label: "Days", value: decimal.format(pumpingHours / 24), caption: "days of pumping, back to back" },
-].filter(Boolean);
+const pumpingMetrics = milkMetrics(
+  pumping?.volumeMl / (1000 * litersPerGallon), pumpingHours, pumpingHours == null ? null : pumpingHours / 24,
+  pumping?.sessionsWithVolume < pumping?.sessions ? pumping.sessionsWithVolume : null,
+);
 // Extrapolate the measured 3.7 kg/day over 13 nursing days and use about 1 kg/L.
 const harpSealNursingLiters = 3.7 * 13;
 const sealMilkComparison = "That’s roughly " + decimal.format(care?.bottleLiters / harpSealNursingLiters) +
@@ -197,12 +148,6 @@ if (estimateDiapers && snapshotDay) {
   }
 }
 const diaperTotal = Number.isFinite(diapersLogged) ? Math.round(diapersLogged + missingWetDiapers) : null;
-const diaperStackFeet = Math.round(diaperTotal * 0.45 / 12);
-const diaperStackStories = Math.round(diaperStackFeet / 10);
-const diaperStackComparison = Math.abs(diaperStackFeet - 60) <= 5
-  ? " feet tall, about as high as the dome of San Francisco’s Conservatory of Flowers."
-  : diaperStackStories > 1
-  ? " feet tall, about the height of a " + diaperStackStories + "-story building." : " feet tall.";
 const recordedRhythm = Boolean(rhythm?.months?.length);
 const rhythmMonths = recordedRhythm ? rhythm.months : fixtures?.demoMonths;
 const flightDetails = Number.isFinite(tripit?.flownSegments)
@@ -449,35 +394,7 @@ addChapter("A taste of everything", "lime", "food", "green", [
   },
 ]);
 
-// Match earlier snapshots by their original titles and keep the story order.
-const sleepEras = [
-  { title: "The tiny burrito", caption: "Freshly wrapped. Served sleepy." },
-  { title: "The starfish", caption: "Tiny human. Maximum surface area." },
-  { title: "The barnacle", previous: "Velcro baby", caption: "Once attached, difficult to remove." },
-  { title: "The Leaning Tower of Finn", previous: "The head tilt", caption: "A marvel of sleepy engineering." },
-  { title: "The stroller coaster", previous: "Frequent snoozer", caption: "What a ride. Slept through it all." },
-  { title: "The downward Finn", previous: "Downward Finn", caption: "His go-to pose for achieving inner peace." },
-];
-
-function sleepEra(group) {
-  const name = group?.title?.toLowerCase();
-  const era = sleepEras.find(item => item.title.toLowerCase() === name ||
-    (item.previous && item.previous.toLowerCase() === name));
-  if (!era) return group;
-  const updated = { ...group, title: era.title, caption: era.caption };
-  if (era.title === "The downward Finn") {
-    updated.photos = group.photos?.map(photo => photo && ({
-      ...photo, alt: photo.alt?.replace(/ face down,? butt up/i, ""),
-    }));
-  }
-  return updated;
-}
-
-const sleepEraOrder = new Map(sleepEras.map(({ title }, index) => [title, index]));
-const sleepEraRank = group => sleepEraOrder.get(group?.title) ?? sleepEras.length;
-const orderedSleepEras = Array.isArray(sleepStyles)
-  ? sleepStyles.map(sleepEra).sort((a, b) => sleepEraRank(a) - sleepEraRank(b)) : sleepStyles;
-
+const orderedSleepEras = orderSleepEras(sleepStyles);
 addChapter("Around the clock", "periwinkle", "sleep", "midnight", [
   sleepLifeShare !== null && {
     id: "longest-sleep", readMs: 5400, wait: true, kind: "interactive-scene dream-scene",
@@ -540,158 +457,8 @@ addChapter("Made with love", "coral", "care", "burgundy", [
     interaction: () => metricSwitcher(pumpingMetrics),
     footnote: care?.milkFeedsBreastMilkOnly ? "Finn’s milk feeds are exclusively breast milk (no formula)." : undefined,
   },
-  diaperTotal > 0 && {
-    id: "diaper-stack", readMs: 5000, kind: "comparison-scene diaper-stack-scene", backdrop: "conservatory",
-    heading: "The diaper|stack.", value: format(diaperTotal),
-    copy: (estimateDiapers ? "diapers Finn went through (estimated)." : "diapers Finn went through (recorded).") +
-      " Stacked flat, they’d be roughly " + format(diaperStackFeet) + diaperStackComparison,
-  },
+  diaperTotal > 0 && diaperStack(diaperTotal, estimateDiapers),
 ]);
-
-function fannMessage() {
-  const message = document.createElement("div");
-  message.className = "fann-message";
-  message.dataset.scenePlayback = "";
-  message.dataset.sceneInteraction = "";
-  message.innerHTML = `
-    <div class="fann-video-frame">
-      <video playsinline preload="none" tabindex="0" aria-label="Finn’s exclusive Fann message. Press Enter to play or pause." data-scene-interaction>
-        <track kind="captions" srclang="en" label="English" default>
-      </video>
-      <button class="fann-play" type="button" hidden>Play with sound</button>
-      <input class="fann-seek" type="range" min="0" max="1" step="0.05" value="0" aria-label="Video playback position" disabled>
-    </div>
-    <div class="fann-artist">
-      <span class="fann-avatar" aria-hidden="true">F</span>
-      <div>
-        <span class="fann-name">
-          <strong>Finn</strong>
-          <svg class="fann-verified" viewBox="0 0 24 24" role="img" aria-label="Verified artist">
-            <path fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"
-              d="M12 1 14.5 3 17.5 2.5 18.6 5.4 21.5 6.5 21 9.5 23 12 21 14.5 21.5 17.5 18.6 18.6 17.5 21.5 14.5 21 12 23 9.5 21 6.5 21.5 5.4 18.6 2.5 17.5 3 14.5 1 12 3 9.5 2.5 6.5 5.4 5.4 6.5 2.5 9.5 3Z"/>
-            <path d="m7.7 12.4 2.9 2.9 5.9-6" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="square"/>
-          </svg>
-        </span>
-        <span class="fann-artist-label">Exclusive Fann message</span></div>
-      <button class="fann-heart" type="button" aria-label="Heart Finn’s message" aria-pressed="false"></button>
-    </div>
-    <p class="fann-credit">Translated from fluent baby.<span hidden>Recorded exclusively for Finn Unwrapped 2026.</span></p>
-  `;
-  const video = message.querySelector("video");
-  const captions = video.querySelector("track");
-  captions.addEventListener("load", async () => {
-    const measure = document.createElement("canvas").getContext("2d");
-    const font = '700 75px "DM Sans"';
-    await document.fonts.load(font).catch(() => {});
-    measure.font = font;
-    for (const cue of Array.from(captions.track.cues ?? [])) {
-      // Native cue layout may keep its original line breaks after ::cue enlarges the text.
-      const lines = [""];
-      for (const word of cue.text.trim().split(/\s+/)) {
-        const line = lines.at(-1);
-        const next = line ? line + " " + word : word;
-        if (line && measure.measureText(next).width > 870) lines.push(word);
-        else lines[lines.length - 1] = next;
-      }
-      cue.text = lines.join("\n");
-      cue.size = 92;
-      cue.snapToLines = false;
-      cue.line = 89 - lines.length * 5;
-      cue.lineAlign = "end";
-    }
-  });
-  const play = message.querySelector(".fann-play");
-  const seek = message.querySelector(".fann-seek");
-  const credit = message.querySelector(".fann-credit span");
-  const heart = message.querySelector(".fann-heart");
-  heart.append(heartIcon());
-  let active = false;
-  function updateSeek() {
-    if (!Number.isFinite(video.duration) || video.duration <= 0) return;
-    seek.disabled = false;
-    seek.max = video.duration;
-    seek.value = video.currentTime;
-    seek.style.setProperty("--fann-progress", (video.currentTime / video.duration) * 100 + "%");
-  }
-  for (const event of ["loadedmetadata", "durationchange", "timeupdate"]) video.addEventListener(event, updateSeek);
-  seek.addEventListener("input", () => {
-    if (seek.disabled) return;
-    video.currentTime = seek.valueAsNumber;
-    updateSeek();
-  });
-  function offerPlay() {
-    if (!active) return;
-    play.textContent = video.muted ? "Play message" : "Play with sound";
-    play.hidden = false;
-    message.dispatchEvent(new Event("reel:blocked", { bubbles: true }));
-  }
-  play.addEventListener("click", () => video.play().catch(offerPlay));
-  video.addEventListener("volumechange", () => {
-    if (!play.hidden) play.textContent = video.muted ? "Play message" : "Play with sound";
-  });
-  function toggleVideo() {
-    if (video.paused) video.play().catch(offerPlay);
-    else video.pause();
-  }
-  video.addEventListener("click", toggleVideo);
-  video.addEventListener("keydown", event => {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    event.preventDefault();
-    toggleVideo();
-  });
-  heart.addEventListener("click", () => {
-    heart.setAttribute("aria-pressed", String(heart.getAttribute("aria-pressed") === "false"));
-  });
-  for (const [node, field, path] of [[video, "poster", "/fann-message.jpg"], [captions, "src", "/fann-message.vtt"]]) {
-    Promise.resolve(mediaUrl(path)).then(url => { if (url) node[field] = url; });
-  }
-  if (!edition) video.src = messageVideo;
-  message.addEventListener("reel:enter", async () => {
-    active = true;
-    if (!video.hasAttribute("src")) {
-      const url = await mediaUrl(messageVideo);
-      if (!active) return;
-      if (!url) {
-        message.closest("section").dataset.unavailable = "";
-        message.querySelector(".fann-credit").textContent = "Video unavailable. Reopen the reel to retry.";
-        return;
-      }
-      video.src = url;
-    }
-    video.preload = "metadata";
-    // Give WebKit time to open the authenticated blob before starting it.
-    if (video.readyState === 0 && !video.error) {
-      await new Promise(resolve => {
-        function ready() {
-          video.removeEventListener("loadedmetadata", ready);
-          video.removeEventListener("error", ready);
-          resolve();
-        }
-        video.addEventListener("loadedmetadata", ready);
-        video.addEventListener("error", ready);
-      });
-    }
-    if (!active) return;
-    if (video.ended) video.currentTime = 0;
-    if (!message.closest("[data-playing]")) return;
-    try {
-      await video.play();
-    } catch (error) {
-      if (!active || error.name === "AbortError") return;
-      // Safari can allow music but require a fresh gesture for this video.
-      // Preserve the viewer's sound choice and the first word of the message.
-      offerPlay();
-    }
-  });
-  message.addEventListener("reel:leave", () => {
-    active = false;
-    play.hidden = true;
-  });
-  video.addEventListener("playing", () => { play.hidden = true; });
-  video.addEventListener("ended", () => { credit.hidden = false; });
-  video.addEventListener("play", () => { credit.hidden = true; });
-  return message;
-}
 
 function finnaleCards() {
   const row = (label, value) => ({ label, value });
@@ -793,7 +560,7 @@ addChapter("Look at Finn now", "periwinkle", "star", "violet", [
   },
   hasFannMessage && {
     id: "fann-message", readMs: 1900, kind: "fann-message-scene", art: false,
-    heading: "Exclusive Fann message", interaction: fannMessage,
+    heading: "Exclusive Fann message", interaction: () => fannMessage(mediaUrl, !edition),
   },
 ]);
 
@@ -804,146 +571,6 @@ addChapter("The Finnale", "periwinkle", "seal-plush", "violet", [
   },
 ]);
 
-function reelSound(paths) {
-  const toggle = document.querySelector(".sound-toggle");
-  if (!toggle) return;
-
-  // Supply artwork from the same frame as the playing audio and video.
-  if ("mediaSession" in navigator && "MediaMetadata" in window) {
-    navigator.mediaSession.metadata = new MediaMetadata({
-      title: "Finn Unwrapped 2026",
-      artwork: [{ src: new URL("/assets/finn-unwrapped-social.png", document.baseURI).href,
-        sizes: "1200x630", type: "image/png" }],
-    });
-  }
-  const effects = createReelEffects();
-  const cabinPath = "/reel-audio/cabin.mp3";
-  const entryEffects = { "finn-in-motion": "film", airtime: "propellers", "nursing-total": "sparkle" };
-  const musicByChapter = {
-    intro: "opening", rose: "opening", blue: "adventure", green: "adventure",
-    midnight: "lullabies", burgundy: "care", violet: "care",
-  };
-  const musicByScene = {
-    pumping: "pump-music",
-    "top-finn-fanns": "maybe", "fann-message": "message", finnale: "maybe",
-  };
-  let enabled = false;
-  let playbackBlocked = false;
-  let video;
-  let activeSection;
-  const hint = toggle.querySelector("#sound-hint");
-  let activeChapter;
-  let entryEffect;
-  let entryPlayed = false;
-  let unlocking = Promise.resolve();
-  const soundtrack = createReelSoundtrack(paths, async stillCurrent => {
-    await unlocking;
-    const onTravel = () => stillCurrent() && activeSection?.id === "travel";
-    if (!onTravel()) return;
-    if (paths.includes(cabinPath)) {
-      const url = await mediaUrl(cabinPath);
-      const duration = url && onTravel() && await effects.playRecording(url, onTravel);
-      if (duration) return duration;
-    }
-    if (onTravel()) return effects.play("cabin");
-  }, blocked => {
-    playbackBlocked = blocked;
-    updateButton();
-  }, edition ? mediaUrl : null);
-  soundtrack.setEnabled(enabled);
-
-  function updateButton() {
-    toggle.title = playbackBlocked ? "Play sound" : enabled ? "Sound on" : "Sound off";
-    const playing = enabled && !playbackBlocked;
-    toggle.setAttribute("aria-pressed", String(playing));
-    hint.hidden = activeSection?.id !== "hello" || playing;
-    if (hint.hidden) toggle.removeAttribute("aria-describedby");
-    else toggle.setAttribute("aria-describedby", hint.id);
-  }
-
-  function playEntryEffect() {
-    if (!enabled || document.hidden || !effects.ready || !entryEffect || entryPlayed) return;
-    entryPlayed = true;
-    effects.play(entryEffect, { delay: entryEffect === "sparkle" ? .18 : 0 });
-  }
-
-  function unlockEffects() {
-    if (!enabled) return;
-    if (effects.ready) soundtrack.connect(effects.connectMedia);
-    else unlocking = effects.resume().then(() => {
-      if (effects.ready) soundtrack.connect(effects.connectMedia);
-      playEntryEffect();
-    });
-  }
-
-  toggle.hidden = false;
-  updateButton();
-  toggle.addEventListener("click", () => {
-    enabled = playbackBlocked || !enabled;
-    updateButton();
-    if (video) video.muted = !enabled;
-    else if (enabled) {
-      // WebKit can grant playback per element. Request it during the sound
-      // gesture, before the private clip is fetched. Pause in the same task
-      // so the message stays at its start and never plays over the intro.
-      const message = document.querySelector(".fann-video-frame video");
-      if (message && !message.currentSrc && !message.hasAttribute("src")) {
-        message.muted = false;
-        message.play().catch(() => {}); // Immediate pause normally aborts play.
-        message.pause();
-      }
-    }
-    if (enabled) {
-      unlockEffects();
-      playEntryEffect();
-    } else effects.stop();
-    soundtrack.setEnabled(enabled);
-  });
-  function retrySound(event) {
-    if (toggle.contains(event.target)) return;
-    unlockEffects();
-    soundtrack.retry();
-  }
-  document.addEventListener("pointerup", retrySound, true);
-  document.addEventListener("keydown", retrySound, true);
-  document.addEventListener("click", retrySound);
-  document.addEventListener("reel:effect", event => {
-    if (!enabled || document.hidden || !activeSection?.contains(event.target)) return;
-    const { name, ...options } = event.detail;
-    effects.play(name, options);
-  });
-  document.addEventListener("visibilitychange", () => {
-    soundtrack.refresh();
-    if (document.hidden) effects.stop();
-    else playEntryEffect();
-  });
-
-  return (scene, section) => {
-    const chapter = section.parentElement.dataset.backdrop;
-    const cabin = scene === "travel" && chapter !== activeChapter;
-    activeChapter = chapter;
-    activeSection = section;
-    updateButton();
-    effects.stop();
-    entryEffect = entryEffects[scene];
-    entryPlayed = false;
-    video = section.querySelector("video");
-    if (video) video.muted = !enabled;
-    playEntryEffect();
-    const cue = musicByScene[scene] ?? musicByChapter[chapter];
-    // The private player fetches whole authenticated blobs. Warm the next
-    // immediate cue while the preceding scene is on screen.
-    if (edition && enabled) {
-      if (chapter === "rose") mediaUrl(cabinPath);
-      if (scene === "nursing-total") mediaUrl("/reel-audio/pump-music.mp3");
-    }
-    soundtrack.select(cue, {
-      cabin, overlay: scene === "pumping" ? "pumping" : scene === "longest-sleep" ? "shushing" : null,
-    });
-  };
-}
-
-// Use stable control identifiers, never captions, answers, or photo descriptions.
 function trackPlayback(log) {
   let scene;
   let started;
@@ -1002,7 +629,15 @@ function trackPlayback(log) {
 }
 
 const trackScene = edition?.log && trackPlayback(edition.log);
-const soundScene = reelSound(soundPaths);
+// Supply artwork from the same frame as the playing audio and video.
+if ("mediaSession" in navigator && "MediaMetadata" in window) {
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: "Finn Unwrapped 2026",
+    artwork: [{ src: new URL("/assets/finn-unwrapped-social.png", document.baseURI).href,
+      sizes: "1200x630", type: "image/png" }],
+  });
+}
+const soundScene = reelSound(soundPaths, edition, mediaUrl);
 mountReel(chapters, {
   initialScene: embedded ? window.frameElement.initialScene : undefined,
   onSceneChange(id, section) {

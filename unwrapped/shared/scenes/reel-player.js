@@ -165,6 +165,8 @@ function wrappingPaper(section, copy, photo) {
   }
 
   function settle(open) {
+    // Fullscreen needs the user gesture while the pull or keyboard event is still active.
+    if (open) wrap.dispatchEvent(new Event("reel:unwrap", { bubbles: true }));
     wrap.dataset.state = open ? "tearing" : "returning";
     if (reducedMotion.matches) {
       if (open) finish();

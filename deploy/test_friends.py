@@ -1,0 +1,180 @@
+"""Run with python3 -B deploy/test_friends.py. Uses only synthetic fixtures."""
+import base64
+from contextlib import redirect_stdout
+import io
+import json
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+from types import SimpleNamespace
+import unittest
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+from unittest.mock import patch
+
+import friends
+import friends_media
+
+
+def month():
+    return dict(name='June', bins=[dict(eligibleDays=30, eligibleMinutes=450, recordedSleepMinutes=201,
+                                         milk=3, solids=1, note='private')] * 96)
+
+
+class ExportTest(unittest.TestCase):
+    @patch.object(friends, 'photo_strip', return_value='strip')
+    def test_only_selected_fields_and_images(self, strip):
+        key = friends.digest(b'selected')
+        photo = dict(src='data:image/jpeg;base64,' + base64.b64encode(b'selected').decode(), alt='private')
+        food = dict(first='Apple · private', topFoods=[['Apple', 5]], namedLabels=7,
+                    loved=['apple'], meh=['egg'], allergenEntries=['private'])
+        categories = ('fruit', 'vegetables', 'grains', 'protein', 'seafood', 'nutsAndSeeds', 'herbsAndSpices')
+        food['flavorCategories'] = {k: dict(meals=789, foods=[['apple', 321]]) for k in categories}
+        food['flavorCategories']['fruit']['meals'] = 197
+        food['flavorCategories']['seafood']['meals'] = 1
+        care = dict(diapers=100, nursingHours=4.42, nursingLeftPercent=50.75, nursingLeftHours='private',
+                    nursingRightHours='private', nursingLifeShare='private', milkFeedsBreastMilkOnly='private',
+                    pumping=dict(durationSeconds=7200, volumeMl=3785, sessions='private'))
+        data = dict(snapshot=dict(food=food, care=care, birthStats=dict(birthAt='2026-01-01T01:42:00Z'),
+                                  sleep=dict(overnightByMonth=[dict(month='2026-03', feeds=78, loggedDays=31)],
+                                             longestNighttimeByMonth=[dict(month='2026-03', medianLongestHours=3.7)],
+                                             lifetimeEstimateAsOf='2026-06-01T17:42:00Z', lifetimeEstimateHours=1401)),
+                    photography=dict(milestonePhotos={'2026-01-01': {'Birth': photo}},
+                                     familyPhotos=['private'], offMenuPhotos=[photo], through='2026-01-10',
+                                     nonDaycarePhotographedDays=8, finnaleDining=photo['src'],
+                                     finnaleDreamland=photo['src'], sunFace=photo['src'],
+                                     takenByBothParents=dict(photos=100, videos=8, videosWithDuration=8, videoRuntimeMinutes=10.5)),
+                    milestones=dict(items=[dict(title=t, date=f'2026-0{i}-01') for i, t in
+                                           enumerate(['Birth', 'Smile', 'Roll'], 1)]),
+                    artwork=dict(works=[dict(photo, width=500, height=200, createdOn='private')]),
+                    tripit=dict(greatCircleMiles=2345, completedTrips=3, map='private'), sleepStyles=[])
+        selection = dict(portrait=key, dining=[key], highlights=[key], art={'Sun': key}, burrito="wrap-only", photoStrip={},
+                         covers=dict(dining=key, dreamland=key, sun=key), crops={}, positions={},
+                         sleep={name: [key] * 4 for name in 'ABCDEF'},
+                         milestones={'Smile': None, 'Roll': key}, destinations=['Chicago'])
+        with patch.object(friends, 'extras', return_value=photo['src']):
+            out = friends.project(data, dict(months=[month()]), selection)
+        self.assertNotRegex(json.dumps(out), 'private|2026-|birthAt|eligible|route|date|bins')
+        self.assertEqual(out['months'][0]['sectors'], [[45, 100, 100]] * 96)
+        self.assertEqual(len(out['highlights']), 1)
+        self.assertNotIn('hours', out['sleep'])
+        self.assertNotIn('weeks', out['sleep'])
+        self.assertEqual(out['sleep']['percent'], 38)
+        self.assertEqual(out['sleep']['night'], [dict(name='March', height=100)])
+        self.assertEqual(out['camera']['percent'], 80)
+        self.assertEqual(out['food']['categories']['fruit'], ['apple'])
+        self.assertEqual(out['food']['planetScales']['fruit'], .5)
+        self.assertEqual(out['food']['planetScales']['seafood'], .43)
+        self.assertEqual(out['food']['planetScales']['protein'], 1)
+        self.assertEqual(out['care']['left'], 50.8)
+        self.assertNotRegex(json.dumps(out), 'loggedDays|loggedNights|nursingLifeShare|meals|789|321')
+        self.assertEqual(out['milestones'][0]['months'], 1)
+        self.assertEqual(out['travel']['miles'], 2300)
+        with self.assertRaisesRegex(ValueError, 'Off Menu'):
+            friends.project(data, dict(months=[month()]), dict(selection, dining=[key] * 7))
+        selection['highlights'] = ['unreviewed']
+        with patch.object(friends, 'extras', return_value=photo['src']), self.assertRaises(ValueError):
+            friends.project(data, dict(months=[month()]), selection)
+
+
+@unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'Requires FFmpeg')
+class MediaTest(unittest.TestCase):
+    def test_only_cropped_pixels_are_delivered(self):
+        raw = subprocess.check_output(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=160x120',
+                                       '-frames:v', '1', '-c:v', 'mjpeg', '-f', 'image2pipe', 'pipe:1'])
+        shot = raw + b'ftypMOVIE_PRIVATE'
+        result = friends_media.still(shot, [.25, .25, .5, .5])
+        jpeg = base64.b64decode(result.split(',')[1])
+        self.assertNotIn(b'MOVIE_PRIVATE', jpeg)
+        self.assertTrue(jpeg.endswith(b'\xff\xd9'))
+        dimensions = subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'stream=width,height',
+                                               '-of', 'csv=p=0', 'pipe:0'], input=jpeg)
+        self.assertEqual(dimensions.strip(), b'80,60')
+        with self.assertRaises(ValueError):
+            friends_media.still(shot, [.8, 0, .6, 1])
+
+    def test_friends_video_does_not_fall_back_to_private(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'finn_message_edit.mp4').write_bytes(b'private')
+            with self.assertRaises(ValueError):
+                friends_media.friends_message(root, {'message': {}})
+
+
+@unittest.skipUnless(shutil.which('pocketbase'), 'Install PocketBase to exercise HTTP')
+class InvitationTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        hooks = self.root / 'hooks'
+        hooks.mkdir()
+        for name in ['friends.html', 'friends.pb.js', 'review.pb.js', 'review-content.pb.js', 'cache.pb.js']:
+            shutil.copy(friends.HERE / 'pb_hooks' / name, hooks)
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0))
+            address = '127.0.0.1:' + str(sock.getsockname()[1])
+        self.base = 'http://' + address
+        server = subprocess.Popen(['pocketbase', 'serve', '--dir=disk', '--hooksDir=hooks',
+                                   '--http=' + address, '--dev=false'], cwd=self.root, stdout=subprocess.DEVNULL)
+        self.addCleanup(server.wait, 5)
+        self.addCleanup(server.terminate)
+        for _ in range(100):
+            try:
+                with urlopen(self.base + '/api/health', timeout=1):
+                    return
+            except URLError:
+                time.sleep(.05)
+        self.fail('PocketBase failed to start')
+
+    def command(self, command, **kwargs):
+        with redirect_stdout(io.StringIO()) as out:
+            friends.manage(SimpleNamespace(local_root=self.root / 'disk', command=command, **kwargs))
+        return out.getvalue()
+
+    def request(self, secret='', path='/api/unwrapped/2026/friends', code=404):
+        try:
+            response = urlopen(Request(self.base + path, headers={'X-Finn-Invite': secret}), timeout=5)
+        except HTTPError as error:
+            response = error
+        with response:
+            self.assertEqual(response.status, code)
+            if code == 200:
+                self.assertIn('no-store', response.headers['Cache-Control'])
+            return response.read()
+
+    def test_independent_links(self):
+        content = b'<html>friends fixture</html>'
+        preview = self.root / 'preview'
+        preview.write_bytes(content)
+        release = friends.digest(content)
+        with patch.object(friends, 'PREVIEW', preview):
+            self.command('publish', release=release)
+            with self.assertRaises(ValueError):
+                self.command('publish', release='0' * 64)
+        a, b = [self.command('invite', label=name, release=release).strip().split('#')[1] for name in ('A', 'B')]
+        self.assertNotEqual(a, b)
+        listing = self.command('list')
+        self.assertIn(friends.digest(a.encode()), listing)
+        self.assertNotIn(a, listing)
+        self.assertNotIn(content, self.request(path='/unwrapped/2026/invite/', code=200))
+        self.request()
+        self.request('0' * 64)
+        self.request(a, '/api/finnbook/review/2026')
+        self.request(a, '/api/finnbook/review/2026/content/status')
+        self.assertEqual(self.request(a, code=200), content)
+        self.command('revoke', id=friends.digest(a.encode()))
+        self.request(a)
+        self.assertEqual(self.request(b, code=200), content)
+        self.request(b, '/api/unwrapped/2026/friends?check=1', 204)
+        record = self.root / 'disk/unwrapped/friends-2026/invites' / friends.digest(b.encode())
+        self.assertAlmostEqual(int(record.read_text().split()[1]) - time.time(), 30 * 86400, delta=5)
+        record.write_text(release + ' 1000000000 B')
+        self.request(b)
+
+
+if __name__ == '__main__':
+    unittest.main()

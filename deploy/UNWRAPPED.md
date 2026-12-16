@@ -111,3 +111,81 @@ and the underlying `reviewEvents` collection require administrator access.
 
 Only authorized reel viewers can submit their own events. Logging is best
 effort and runs in the authenticated reel with a published data release.
+
+## Friends and family edition
+
+The guest reel uses a separate entry point and one self-contained HTML file. Only
+the invitation landing page ships publicly. Deploy the updated hooks with the
+usual Render image before issuing links. No database migration or Finnbook user
+is required. The operator uses the same SSH setup as the private uploader.
+
+### Review locally
+
+Run `python3 -B deploy/friends.py preview` or, for smaller phone images, run
+`unwrapped/.venv/bin/python -B deploy/friends.py preview --mobile` with Pillow
+installed. Both builds keep the sleep percentage and omit total hours and weeks.
+
+Open `unwrapped/editions/2026/data/friends.html` in a modern browser. This offline file
+contains the selected photos, music and Fann message. Keep it private. Review the photos, artwork,
+labels, sounds and all four downloadable cards before approving its SHA-256.
+The invitation serves these exact bytes in a frame. Its wrapper also checks
+access every minute and on return to the tab.
+
+The build reads the two approved demo JSON files and the ignored
+`data/friends-selection.json`. Keep a private backup of this manifest alongside
+the approved inputs. Each key below refers to the SHA-256 of the original bytes,
+before any conversion. For embedded thumbnails decode the base64 first.
+
+- `portrait`, `highlights` and `dining` select the opening portrait and ordered
+  photo sets. `burrito` pins the extracted `finn_burrito.MP.jpg`.
+  The exporter uses one frame for the wrapping paper. For the Paparazzi card,
+  `photoStrip` maps two extracted JPEG filenames to hashes in top-to-bottom order.
+- `stills` maps approved filenames under `assets/curated/` to hashes. Each needs
+  an entry in `crops`, keyed by hash with fractional left, top, width and height.
+  Optional `rotations` maps still hashes to clockwise degrees before cropping.
+  These crops also apply to selected embedded photos. Cropping happens before
+  export. `positions` sets vertical focal points from 0 to 100 for sleep tiles.
+- `sleep` maps the six era titles to four hashes each. `art` maps display titles
+  to artwork hashes. `covers` pins the dining and dreamland covers and sun cutout
+  as `dining`, `dreamland` and `sun`.
+- `milestones` maps two to seven titles in increasing age order to photo hashes
+  or null. `destinations` lists approved city names.
+- `audio` pins the nine processed cues in `assets/curated/audio/`. The
+  `message` selection pins the clean picture from `finn_message_edit.mp4`,
+  audio from `finn_message_friends_preview.mp4`, and `finn_message_friends.vtt`.
+  Confirm the picture matches the friends preview before approving new hashes.
+  The exporter strips location metadata. The player styles the friends captions
+  with the same WebVTT rules used in the family edition.
+
+The player waits for the unwrap gesture and quiz answers. The clock plays the
+original monthly patterns using 96 relative visual values per ring. Guests can
+see time-of-day patterns. The export omits coverage counts, logs and Explorer.
+The night shift and sleep charts use relative heights, with month names only.
+Review the entire file again after input or selection changes.
+
+For a hosted preview, use an authenticated server or SSH tunnel and pass
+`--show-approved-friends` to the preview server. Open `/friends.html#fann-message`
+to check playback. This option does not implement invitation checks.
+
+### Publish and manage links
+
+```sh
+release='replace-with-reviewed-sha256'
+python3 -B deploy/friends.py publish "$release"
+python3 -B deploy/friends.py invite "$release" friend-alias
+python3 -B deploy/friends.py list
+python3 -B deploy/friends.py revoke 'replace-with-invitation-id'
+```
+
+Use a different alias for each person. Share the entire printed HTTPS link,
+including the fragment, privately. The secret appears only at creation. Losing
+a link means revoking its ID and issuing another. The server stores the hash,
+release, expiry and alias under `/pb/pb_data/unwrapped/friends-2026/invites`.
+Each link lasts 30 days from issue. Publishing another edition leaves existing
+links pinned to the original review. Revoke outstanding invitations to withdraw
+an older edition. Anyone holding a forwarded link can view it until expiry or
+revocation. Neither action erases already downloaded media or screenshots.
+
+Run `python3 -B deploy/test_friends.py` with PocketBase on PATH for synthetic
+export and HTTP tests. For a local rehearsal, put `--local-root DIR` before
+each command to use an isolated test disk and print relative links.

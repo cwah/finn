@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Finn Unwrapped · 2026</title>
+<link rel="icon" href="data:,">
+<style>
+  html { touch-action:pan-x pan-y; overscroll-behavior:none; overflow:hidden }
+  body { margin:0; background:#17122b; color:#fff7ed; font:600 1.25rem system-ui; text-align:center }
+  main { padding:35vh 1rem 0 }
+  h1 { color:#d0f477; letter-spacing:-.05em }
+  iframe { position:fixed; inset:0; width:100%; height:100%; border:0 }
+</style>
+<main><h1>Finn Unwrapped</h1><p role="status">Unwrapping Finn’s year…</p></main>
+<script type="module">
+const secret = location.hash.slice(1);
+history.replaceState(null, "", location.pathname);
+const stage = document.createElement("div");
+const frame = document.createElement("iframe");
+frame.title = "Finn Unwrapped 2026";
+frame.allow = "web-share; autoplay";
+const status = document.querySelector("p");
+let timer;
+function stop(message) {
+  clearInterval(timer);
+  stage.remove();
+  status.textContent = message;
+}
+async function load(check = false) {
+  const url = "/api/unwrapped/2026/friends" + (check ? "?check=1" : "");
+  try {
+    if (!/^[a-f0-9]{64}$/.test(secret)) return stop("Please open your original invitation link.");
+    const response = await fetch(url, {
+      headers: { "X-Finn-Invite": secret }, credentials: "omit", cache: "no-store", redirect: "error",
+    });
+    if (response.status === 404) return stop("This invitation is no longer available.");
+    if (!response.ok) throw new Error();
+    if (check) return;
+    frame.srcdoc = await response.text();
+    stage.append(frame);
+    document.body.append(stage);
+    timer = setInterval(() => load(true), 60000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && frame.isConnected) load(true);
+    });
+  } catch {
+    stop("We couldn’t load the reel. Please reopen your invitation.");
+  }
+}
+load();
+</script>
+</html>

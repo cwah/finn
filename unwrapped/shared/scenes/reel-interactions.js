@@ -208,7 +208,7 @@ function drawClock(canvas, bins, hand, lanes, feedMax, newestOpacity = 1, sleepD
   context.fillText("6 PM", 25, 160);
 }
 
-export function rhythmExplorer(months, { demo = false } = {}) {
+export function rhythmExplorer(months, { storyOnly = false, demo = false } = {}) {
   const panel = element("div");
   panel.className = "rhythm-panel";
   panel.dataset.sceneInteraction = "";
@@ -290,7 +290,9 @@ export function rhythmExplorer(months, { demo = false } = {}) {
   storyPanel.append(narrative, storyActions);
   const modeSlot = element("div");
   modeSlot.className = "rhythm-mode-slot";
-  modeSlot.append(storyPanel, exploration);
+  modeSlot.append(storyPanel);
+  if (storyOnly) exploreButton.remove();
+  else modeSlot.append(exploration);
 
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const firstSleep = Math.max(0, months.findIndex(entry => entry.bins.some(bin => (bin.eligibleMinutes ?? bin.observedDays) > 0)));
@@ -366,7 +368,7 @@ export function rhythmExplorer(months, { demo = false } = {}) {
     exploreButton.hidden = replay.hidden = !end;
     keys[1].inert = beat.lanes < 2;
     keys[2].inert = beat.lanes < 3;
-    narrative.textContent = story ? beat.copy : "Finn’s days in one spin. Want a closer look?";
+    narrative.textContent = story ? beat.copy : storyOnly ? "Finn’s days in one spin." : "Finn’s days in one spin. Want a closer look?";
     chart.tabIndex = exploring ? 0 : -1;
     chart.toggleAttribute("data-local-touch", exploring);
     chart.setAttribute("role", exploring ? "slider" : "img");
@@ -432,7 +434,7 @@ export function rhythmExplorer(months, { demo = false } = {}) {
     mode = "end";
     render();
     setMontage(true);
-    if (restoreFocus) exploreButton.focus({ preventScroll: true });
+    if (restoreFocus) (storyOnly ? replay : exploreButton).focus({ preventScroll: true });
   }
   function explore() {
     mode = "explore";
@@ -530,7 +532,7 @@ export function rhythmExplorer(months, { demo = false } = {}) {
   return panel;
 }
 
-export function collectibleCarousel(cards, year) {
+export function collectibleCarousel(cards, year, { frontMs = Math.max(1400, 14400 / cards.length), backMs = 2600 } = {}) {
   const panel = element("div");
   panel.className = "collectibles";
 
@@ -580,9 +582,8 @@ export function collectibleCarousel(cards, year) {
       ], { duration: 200, delay: 170, fill: "backwards", easing: "ease-out" });
     }
   }
-  // Demonstrate the flip once, then spend the rest of the 17s on every front.
-  const frontTime = Math.max(1400, 14400 / cards.length);
-  sceneTour(panel, [frontTime, 2600, ...cards.slice(1).map(() => frontTime)],
+  // Demonstrate the flip once, then show every remaining front.
+  sceneTour(panel, [frontMs, backMs, ...cards.slice(1).map(() => frontMs)],
     () => selected === 0 ? Number(flipped) : selected + 1,
     () => selected === 0 && !flipped ? flipCard() : move(1),
     { start() { selected = 0; flipped = false; update(); } });
@@ -737,8 +738,8 @@ export function dreamDial(answer, hours, weeks) {
     cancelAnimationFrame(animation);
     animation = 0;
     show(answer);
-    result.textContent = "Finn spent an estimated " + answer + "% of his life asleep. " + hours +
-      " hours, or " + weeks + " weeks.";
+    result.textContent = "Finn spent an estimated " + answer + "% of his life asleep.";
+    if (hours != null && weeks != null) result.append(" " + hours + " hours, or " + weeks + " weeks.");
     panel.dataset.phase = "revealed";
     panel.dataset.complete = "";
     panel.dispatchEvent(new Event("reel:answer", { bubbles: true }));
@@ -1047,7 +1048,7 @@ export function milestoneTimeline(milestones, formatDate, photos) {
   path.setAttribute("aria-valuemin", "1");
   path.setAttribute("aria-valuemax", String(milestones.length));
   // Preserve calendar spacing except where adjacent markers would overlap.
-  const dates = milestones.map(item => Date.parse(item.date));
+  const dates = milestones.map(item => item.months ?? Date.parse(item.date));
   const span = dates.at(-1) - dates[0];
   const last = dates.length - 1;
   const gap = Math.min(.032, 1 / Math.max(1, last));
@@ -1076,7 +1077,7 @@ export function milestoneTimeline(milestones, formatDate, photos) {
   const rows = milestones.map(({ date, title }) => {
     const row = element("li");
     const stamp = element("time", formatDate(date));
-    stamp.dateTime = date;
+    if (typeof date === "string") stamp.dateTime = date;
     const heading = element("div");
     heading.append(stamp, element("h3", title));
     row.append(heading);
@@ -1163,6 +1164,7 @@ function mediaViewer(kind, formatDate = value => new Intl.DateTimeFormat("en-US"
   function show(source, label, day, alt = label) {
     image.src = source;
     image.alt = alt;
+    title.hidden = !label;
     title.textContent = label;
     date.hidden = !day || !Number.isFinite(Date.parse(day));
     if (!date.hidden) {
@@ -1558,7 +1560,7 @@ function horizontalWheel(target, change) {
   }, { passive: false });
 }
 
-export function polaroidSpread(photos, label) {
+export function polaroidSpread(photos, label, photoMs = 2500) {
   const panel = element("div");
   const viewer = mediaViewer("photo");
   panel.className = "polaroid-spread";
@@ -1643,7 +1645,7 @@ export function polaroidSpread(photos, label) {
   controls.append(status, swipeHint);
   controls.hidden = pictures.length < 2;
   if (pictures.length > 1) {
-    sceneTour(panel, pictures.map(() => 2500), () => current, () => selectPhoto(1, true));
+    sceneTour(panel, pictures.map(() => photoMs), () => current, () => selectPhoto(1, true));
     sceneSteps(panel, "photo", selectPhoto, { anchor: surface });
     surface.dataset.localTouch = "";
     horizontalDrag(surface, {
@@ -1665,7 +1667,7 @@ export function polaroidSpread(photos, label) {
   return panel;
 }
 
-export function polaroidPile(photos, label) {
+export function polaroidPile(photos, label, { captions = true } = {}) {
   const panel = element("div");
   const pile = element("div");
   const viewer = mediaViewer("photo");
@@ -1696,7 +1698,7 @@ export function polaroidPile(photos, label) {
     const print = button("", () => {
       if (foreground === print && raisedByViewer) {
         dismissPile();
-        viewer.show(photo.src, photo.alt ?? label, photo.date);
+        viewer.show(photo.src, captions ? photo.alt ?? label : "", captions ? photo.date : null, photo.alt ?? label);
       } else choose(print);
     });
     print.className = "pile-print";
@@ -1968,7 +1970,9 @@ export function flavorUniverse(groups, { portrait, cutout } = {}) {
     icon.setAttribute("aria-hidden", "true");
     planet.append(icon);
     planet.style.setProperty("--planet-color", group.color);
-    if (Number.isFinite(group.meals)) {
+    if (Number.isFinite(group.scale)) {
+      planet.style.setProperty("--planet-scale", group.scale);
+    } else if (Number.isFinite(group.meals)) {
       planet.style.setProperty("--planet-scale", Math.max(.43, Math.sqrt(group.meals / largest)));
     }
     planet.style.left = (50 + Math.sin(angle) * 36) + "%";

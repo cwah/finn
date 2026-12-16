@@ -199,6 +199,14 @@ export function nighttimeSleepTrend(months) {
   });
 }
 
+// Guests receive relative bar heights and month names only.
+export function visualTrend(months, description, coral = false) {
+  return monthlyBars(months, {
+    description, metric: month => month.height, axisLabel: () => "",
+    barColors: coral ? { selected: "#ff968b", regular: "#ff968b8c" } : undefined,
+  });
+}
+
 function monthlyBars(months, {
   description, metric, detail, axisLabel = String,
   barColors = { selected: "#c5ffff", regular: "#a7a1faa0" },
@@ -222,7 +230,7 @@ function monthlyBars(months, {
   let progress = 1;
   let ripple = 1;
   months.forEach((row, index) => {
-    const prettyMonth = monthName.format(new Date(row.month + "-15T12:00:00Z"));
+    const prettyMonth = row.name ?? monthName.format(new Date(row.month + "-15T12:00:00Z"));
     const option = create("option", "", prettyMonth);
     option.value = index;
     select.append(option);
@@ -267,13 +275,13 @@ function monthlyBars(months, {
       }
       if (i % 3 === 0 || i === months.length - 1) {
         ctx.fillStyle = "#d8d2eb";
-        ctx.fillText(shortMonth.format(new Date(row.month + "-15T12:00:00Z")), x, height - 4);
+        ctx.fillText(row.name?.slice(0, 3) ?? shortMonth.format(new Date(row.month + "-15T12:00:00Z")), x, height - 4);
       }
     });
   }
   function displayMonth(index) {
     selected = index;
-    outcome.textContent = select.options[index].textContent + " · " + detail(months[index]);
+    outcome.textContent = select.options[index].textContent + (detail ? " · " + detail(months[index]) : "");
     select.value = index;
     draw();
     panel.dispatchEvent(new Event("reel:options", { bubbles: true }));
@@ -312,7 +320,9 @@ function monthlyBars(months, {
     const index = Math.floor((x - plot.left) / step);
     if (months[index]) selectMonth(index);
   });
-  panel.append(canvas, picker, outcome);
+  panel.append(canvas);
+  if (detail) panel.append(picker);
+  panel.append(outcome);
   selectMonth(0);
   return panel;
 }

@@ -21,3 +21,5 @@ babka-labels.json
 pb_data/
 
 /Finn-Unwrapped-*-private-deploy.zip
+
+/deploy/__pycache__/

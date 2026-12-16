@@ -38,6 +38,7 @@ ASSETS = {
     "/": (REEL / "index.html", "text/html; charset=utf-8"),
     "/favicon.ico": (THEME / "finn-unwrapped.ico", "image/x-icon"),
     "/reel.css": (REEL / "reel.css", "text/css; charset=utf-8"),
+    "/reel-common.js": (REEL / "reel-common.js", "text/javascript; charset=utf-8"),
     "/reel.js": (REEL / "reel.js", "text/javascript; charset=utf-8"),
     "/reel-effects.js": (REEL / "reel-effects.js", "text/javascript; charset=utf-8"),
     "/reel-soundtrack.js": (REEL / "reel-soundtrack.js", "text/javascript; charset=utf-8"),
@@ -138,6 +139,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
     include_private_data = False
     default_to_demo = False
     include_fann_message = False
+    include_friends = False
     include_audio = False
     demo_snapshot = b"{}"
 
@@ -159,6 +161,17 @@ class PreviewHandler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", "0")
             self.end_headers()
+            return
+        if route == "/friends.html" and self.include_friends:
+            preview = EDITION / "data" / "friends.html"
+            if not preview.is_file():
+                self.send_error(404)
+                return
+            body = preview.read_bytes()
+            self.send_asset_headers(200, "text/html; charset=utf-8", len(body), friends=True)
+            self.end_headers()
+            if include_body:
+                self.wfile.write(body)
             return
         if route in MESSAGE_ASSETS:
             required = ("/fann-message.mp4", "/fann-message.vtt")
@@ -201,7 +214,7 @@ class PreviewHandler(BaseHTTPRequestHandler):
         if include_body:
             self.wfile.write(body)
 
-    def send_asset_headers(self, status, content_type, length):
+    def send_asset_headers(self, status, content_type, length, *, friends=False):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(length))
@@ -209,7 +222,11 @@ class PreviewHandler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Robots-Tag", "noindex, nofollow")
-        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'")
+        policy = "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'"
+        if friends:
+            policy = ("default-src 'none'; frame-src 'self'; connect-src data:; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; "
+                      "img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'")
+        self.send_header("Content-Security-Policy", policy)
 
     def send_media(self, path, content_type, include_body):
         size = path.stat().st_size
@@ -256,6 +273,8 @@ def main():
     parser.add_argument("--port", type=int, default=8767)
     parser.add_argument("--show-approved-demo-stats", action="store_true")
     parser.add_argument("--show-approved-demo-rhythm", action="store_true")
+    parser.add_argument("--show-approved-friends", action="store_true",
+                        help="Serve the reviewed friends.html on a private preview.")
     parser.add_argument(
         "--show-approved-fann-message", action="store_true",
         help="Serve the curated message on a preview protected by authentication or an SSH tunnel.",
@@ -266,6 +285,7 @@ def main():
     )
     args = parser.parse_args()
     PreviewHandler.include_private_data = args.host in {"localhost", "127.0.0.1"}
+    PreviewHandler.include_friends = PreviewHandler.include_private_data or args.show_approved_friends
     PreviewHandler.default_to_demo = args.show_approved_demo_stats and not PreviewHandler.include_private_data
     PreviewHandler.include_fann_message = PreviewHandler.include_private_data or args.show_approved_fann_message
     PreviewHandler.include_audio = PreviewHandler.include_private_data or args.show_approved_audio

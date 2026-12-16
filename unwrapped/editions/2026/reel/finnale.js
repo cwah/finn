@@ -112,6 +112,36 @@ function rows(ctx, card, accent, { x = 72, y, size = 68, w = 936 }) {
   });
 }
 
+function filmstrip(ctx, image, w, h) {
+  const edge = 40, inset = 16, gap = 16;
+  const frame = (h - 2 * inset - gap) / 2;
+  ctx.fillStyle = "#141118";
+  ctx.strokeStyle = "#ffdcc178";
+  ctx.lineWidth = 2;
+  ctx.shadowColor = "#10071288";
+  ctx.shadowBlur = 24;
+  ctx.shadowOffsetY = 12;
+  ctx.beginPath();
+  ctx.roundRect(0, 0, w, h, 7);
+  ctx.fill();
+  ctx.shadowColor = "transparent";
+  ctx.stroke();
+  ctx.fillStyle = "#ffecd6";
+  for (let i = 0; i < 24; i++) {
+    const y = (i + .5) * h / 24;
+    for (const x of [edge / 2, w - edge / 2]) {
+      ctx.beginPath();
+      ctx.roundRect(x - 10, y - 7, 20, 14, 3);
+      ctx.fill();
+    }
+  }
+  const half = image.naturalHeight / 2;
+  for (let i = 0; i < 2; i++) {
+    ctx.drawImage(image, 0, i * half, image.naturalWidth, half,
+      edge, inset + i * (frame + gap), w - 2 * edge, frame);
+  }
+}
+
 function drawCard(canvas, card, images, index, count) {
   const ctx = canvas.getContext("2d");
   const [accent, base, glow, highlight] = palette[card.key];
@@ -133,20 +163,33 @@ function drawCard(canvas, card, images, index, count) {
       rows(ctx, card, accent, { y: 880, size: 95 });
       break;
     case "dreamland":
+      if (!card.rows.length) {
+        albumCover(ctx, first, 174, 274, 732, accent, position);
+        ctx.textAlign = "center";
+        text(ctx, card.value, width / 2, 1182, "161px " + statFont, accent);
+        text(ctx, card.caption, width / 2, 1256, "600 52px " + bodyFont, "#fff5f4");
+        ctx.textAlign = "left";
+        break;
+      }
       albumCover(ctx, first, 578, 290, 430, accent, position);
       hero(ctx, card, accent, 552, 465, ["of his life asleep", "(estimated)"]);
       rows(ctx, card, accent, { y: 938, size: 109 });
       break;
     case "paparazzi": {
       const aspect = first.naturalWidth / first.naturalHeight;
-      const photoWidth = Math.min(292, 945 * aspect);
-      const photoHeight = photoWidth / aspect;
+      const photoWidth = card.filmstrip ? 414 : Math.min(292, 945 * aspect);
+      const photoHeight = card.filmstrip ? 940 : photoWidth / aspect;
       const photoLeft = 1008 - photoWidth;
       const columnWidth = photoLeft - 72 - 44;
       ctx.save();
       ctx.translate(photoLeft + photoWidth / 2, 285 + photoHeight / 2);
       ctx.rotate(Math.PI / 60);
-      photo(ctx, first, -photoWidth / 2, -photoHeight / 2, photoWidth, photoHeight);
+      if (card.filmstrip) {
+        ctx.translate(-photoWidth / 2, -photoHeight / 2);
+        filmstrip(ctx, first, photoWidth, photoHeight);
+      } else {
+        photo(ctx, first, -photoWidth / 2, -photoHeight / 2, photoWidth, photoHeight);
+      }
       ctx.restore();
       text(ctx, card.value, 72, 514, featureStatFont, accent, columnWidth);
       text(ctx, card.caption.replace(/ by parents$/, ""), 75, 607, "650 59px " + bodyFont, "#fff5f4", columnWidth - 3);
@@ -168,7 +211,7 @@ function drawCard(canvas, card, images, index, count) {
         albumCover(ctx, first, 659, 285, 349, accent, position);
       }
       hero(ctx, card, accent, 540, 432);
-      rows(ctx, card, accent, { y: 773, size: 88 });
+      rows(ctx, card, accent, { y: 773, size: Math.min(88, 450 / Math.max(1, card.rows.length - 1)) });
       break;
   }
 }

@@ -28,6 +28,9 @@
   color-scheme: dark;
   background: #000;
   touch-action: pan-x pan-y;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --header-gap: max(74px, 9dvh, calc(58px + var(--safe-top)));
   --paper: #f5f0e8;
   --muted: #ada9ac;
   --line: #ffffff21;
@@ -90,7 +93,7 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
 .player-top, .controls { position: absolute; z-index: 2; inset-inline: 0; padding-inline: 22px; }
 .player-top {
   top: 0;
-  padding-top: max(16px, env(safe-area-inset-top));
+  padding-top: max(16px, var(--safe-top));
   padding-bottom: 15px;
   background: linear-gradient(#090909c7, #09090938 65%, transparent);
 }
@@ -202,7 +205,7 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
   scroll-snap-type: y mandatory;
   overscroll-behavior-y: contain;
   scrollbar-width: none;
-  touch-action: pan-y pinch-zoom;
+  touch-action: pan-y;
 }
 .track::-webkit-scrollbar { display: none; }
 
@@ -259,7 +262,7 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
   display: flex;
   align-items: flex-end;
   min-height: 100cqh;
-  padding: max(74px, 9dvh) 24px max(100px, calc(86px + env(safe-area-inset-bottom)));
+  padding: var(--header-gap) 24px max(100px, calc(86px + var(--safe-bottom)));
   overflow: hidden;
   scroll-snap-align: start;
   scroll-snap-stop: always;
@@ -332,7 +335,7 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
 .fann-reveal .scene-copy {
   display: grid;
   grid-template-rows: auto 1fr auto auto;
-  min-height: max(0px, calc(100cqh - max(74px, 9dvh) - max(100px, calc(86px + env(safe-area-inset-bottom)))));
+  min-height: max(0px, calc(100cqh - var(--header-gap) - max(100px, calc(86px + var(--safe-bottom)))));
   align-items: center;
 }
 .fann-reveal .scene-label, .fann-reveal .scene-title, .fann-reveal .scene-footnote {
@@ -361,7 +364,7 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
   background: #222;
   color: #fff;
   align-items: center;
-  padding: 68px 16px max(79px, calc(62px + env(safe-area-inset-bottom)));
+  padding: max(68px, calc(52px + var(--safe-top))) 16px max(79px, calc(62px + var(--safe-bottom)));
 }
 .fann-message-scene .scene-title {
   position: absolute;
@@ -371,7 +374,7 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
   overflow: hidden;
 }
 .fann-message {
-  width: min(100%, max(112px, calc((100cqh - 244px - env(safe-area-inset-bottom)) * .5625)));
+  width: min(100%, max(112px, calc((100cqh - 244px - var(--safe-bottom) - max(0px, var(--safe-top) - 16px)) * .5625)));
   margin-inline: auto;
 }
 .fann-video-frame {
@@ -563,7 +566,7 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
   position: absolute;
   z-index: 1;
   right: max(15px, env(safe-area-inset-right));
-  bottom: max(22px, env(safe-area-inset-bottom));
+  bottom: max(22px, var(--safe-bottom));
   padding: 11px 23px;
   border: 1px solid #f4e4fead;
   border-radius: 2px 18px 2px 18px;
@@ -709,7 +712,7 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
   justify-content: center;
   gap: 8px;
   padding-top: 12px;
-  padding-bottom: max(17px, env(safe-area-inset-bottom));
+  padding-bottom: max(17px, var(--safe-bottom));
   background: linear-gradient(transparent, #131215 42%);
 }
 .controls[hidden], .controls button[hidden], .edge-control[hidden] { display: none; }
@@ -851,8 +854,8 @@ kbd { font: inherit; border: 1px solid var(--line); border-radius: 4px; padding:
 
 .interactive-scene {
   align-items: center;
-  padding-top: max(76px, 9dvh);
-  padding-bottom: max(92px, calc(82px + env(safe-area-inset-bottom)));
+  padding-top: max(76px, var(--header-gap));
+  padding-bottom: max(92px, calc(82px + var(--safe-bottom)));
 }
 .interactive-scene .scene-art { opacity: .46; }
 .interactive-scene .foil-object { display: none; }
@@ -2414,7 +2417,7 @@ button.polaroid:not(.photo-answer) { padding: 0; cursor: zoom-in; }
   --scenic-image: url("/theme/conservatory-dusk.webp");
   --cloud-tint: linear-gradient(180deg, #24213b12 25%, #20203118 49%, #1c1d2ddd 72%, #211b2b 100%);
   padding-top: clamp(128px, 35dvh, 300px);
-  padding-bottom: max(132px, calc(121px + env(safe-area-inset-bottom)));
+  padding-bottom: max(132px, calc(121px + var(--safe-bottom)));
 }
 #airtime {
   --cloud-tint: linear-gradient(180deg, #17274927 10%, #12223980 42%, #122239de 72%, #122239 100%);
@@ -2560,7 +2563,7 @@ button.polaroid:not(.photo-answer) { padding: 0; cursor: zoom-in; }
   height: 100dvh;
   max-width: none;
   max-height: none;
-  padding: max(14px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom));
+  padding: max(14px, var(--safe-top)) 12px max(16px, var(--safe-bottom));
   border: 0;
   border-radius: 0;
   background: #100d17;
@@ -2601,4 +2604,25 @@ button.polaroid:not(.photo-answer) { padding: 0; cursor: zoom-in; }
     from { background-position: center, 96% 0, 70% 0, center; }
     to { background-position: center, 0 0, 18% 0, center; }
   }
+}
+
+.friends-portrait {
+  display: block;
+  width: min(74cqw, 48cqh);
+  aspect-ratio: 1;
+  object-fit: cover;
+  margin: 4cqh auto 0;
+  border: 8px solid #fff8e9;
+  border-bottom-width: 24px;
+  transform: rotate(-4deg);
+  box-shadow: 0 12px 32px #140b3340;
+}
+.fann-reveal.friends-thanks .scene-title span:nth-child(2) {
+  margin-block: clamp(16px, 4cqh, 36px);
+  font-size: min(20cqw, 17cqh);
+}
+
+.friends-thanks .scene-footnote { grid-row: 4; }
+#sleep-eras .sleep-styles-mosaic:has(> :last-child:nth-child(24)) {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }

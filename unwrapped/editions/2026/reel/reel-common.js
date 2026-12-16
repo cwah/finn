@@ -1,0 +1,398 @@
+import { heartIcon } from "/shared/reel-interactions.js";
+import { createReelEffects } from "/reel-effects.js";
+import { createReelSoundtrack } from "/reel-soundtrack.js";
+
+const foodIcons = {
+  banana: "🍌", bread: "🍞", beet: "🫜", chicken: "🍗", pumpkin: "🎃", sesame: "🌱", pear: "🍐", rice: "🍚",
+  carrot: "🥕", peas: "🫛", yogurt: "🥣", "greek yogurt": "🥣", cucumber: "🥒", egg: "🥚", nori: "🌿",
+  tofu: "🫘", turkey: "🦃", basil: "🌿", celery: "🥬", garlic: "🧄", lemon: "🍋", onion: "🧅", sardine: "🐟",
+  shrimp: "🦐", tomato: "🍅", "peanut butter": "🥜", "almond butter": "🌰", wheat: "🌾", salmon: "🐟", soybean: "🫘",
+  bison: "🦬", sorghum: "🌾", apple: "🍎", coconut: "🥥", mango: "🥭", "butternut squash": "🎃",
+  ginger: "🫚", cinnamon: "🌿", blueberry: "🫐", broccoli: "🥦", strawberry: "🍓", avocado: "🥑",
+  corn: "🌽", mushroom: "🍄", peach: "🍑", orange: "🍊", grapes: "🍇", peanut: "🥜",
+  almond: "🌰", cashew: "🌰", hazelnut: "🌰", oats: "🌾", quinoa: "🌾", "sweet potato": "🍠",
+};
+export const foodLabel = name => (foodIcons[name.toLowerCase()] ?? "🍽️") + " " + name[0].toUpperCase() + name.slice(1);
+
+export function reactions(food) {
+  const lovedFoods = new Set(food?.loved ?? []);
+  const mehFoods = new Set(food?.meh ?? []);
+  const reactionArt = ["banana", "bread", "cucumber", "egg", "nori", "pumpkin", "sesame", "tofu", "turkey"];
+  return [...new Set([...lovedFoods, ...mehFoods])]
+    .filter(name => lovedFoods.has(name) !== mehFoods.has(name))
+    .sort((a, b) => a.localeCompare(b))
+    .map(name => {
+      const [icon, ...words] = foodLabel(name).split(" ");
+      return { name: words.join(" "), icon, artwork: reactionArt.indexOf(name.toLowerCase()), loved: lovedFoods.has(name) };
+    });
+}
+
+export function reelSound(paths, edition, mediaUrl) {
+  const toggle = document.querySelector(".sound-toggle");
+  if (!toggle) return;
+
+  const effects = createReelEffects();
+  const cabinPath = "/reel-audio/cabin.mp3";
+  const entryEffects = { "finn-in-motion": "film", airtime: "propellers", "nursing-total": "sparkle" };
+  const musicByChapter = {
+    intro: "opening", rose: "opening", blue: "adventure", green: "adventure",
+    midnight: "lullabies", burgundy: "care", violet: "care",
+  };
+  const musicByScene = {
+    pumping: "pump-music",
+    "top-finn-fanns": "maybe", "fann-message": "message", finnale: "maybe",
+  };
+  let enabled = false;
+  let playbackBlocked = false;
+  let video;
+  let activeSection;
+  const hint = toggle.querySelector("#sound-hint");
+  let activeChapter;
+  let entryEffect;
+  let entryPlayed = false;
+  let unlocking = Promise.resolve();
+  const soundtrack = createReelSoundtrack(paths, async stillCurrent => {
+    await unlocking;
+    const onTravel = () => stillCurrent() && activeSection?.id === "travel";
+    if (!onTravel()) return;
+    if (paths.includes(cabinPath)) {
+      const url = await mediaUrl(cabinPath);
+      const duration = url && onTravel() && await effects.playRecording(url, onTravel);
+      if (duration) return duration;
+    }
+    if (onTravel()) return effects.play("cabin");
+  }, blocked => {
+    playbackBlocked = blocked;
+    updateButton();
+  }, edition ? mediaUrl : null);
+  soundtrack.setEnabled(enabled);
+
+  function updateButton() {
+    toggle.title = playbackBlocked ? "Play sound" : enabled ? "Sound on" : "Sound off";
+    const playing = enabled && !playbackBlocked;
+    toggle.setAttribute("aria-pressed", String(playing));
+    hint.hidden = activeSection?.id !== "hello" || playing;
+    if (hint.hidden) toggle.removeAttribute("aria-describedby");
+    else toggle.setAttribute("aria-describedby", hint.id);
+  }
+
+  function playEntryEffect() {
+    if (!enabled || document.hidden || !effects.ready || !entryEffect || entryPlayed) return;
+    entryPlayed = true;
+    effects.play(entryEffect, { delay: entryEffect === "sparkle" ? .18 : 0 });
+  }
+
+  function unlockEffects() {
+    if (!enabled) return;
+    if (effects.ready) soundtrack.connect(effects.connectMedia);
+    else unlocking = effects.resume().then(() => {
+      if (effects.ready) soundtrack.connect(effects.connectMedia);
+      playEntryEffect();
+    });
+  }
+
+  toggle.hidden = false;
+  updateButton();
+  toggle.addEventListener("click", () => {
+    enabled = playbackBlocked || !enabled;
+    updateButton();
+    if (video) video.muted = !enabled;
+    else if (enabled) {
+      // WebKit can grant playback per element. Request it during the sound
+      // gesture, before the private clip is fetched. Pause in the same task
+      // so the message stays at its start and never plays over the intro.
+      const message = document.querySelector(".fann-video-frame video");
+      if (message && !message.currentSrc && !message.hasAttribute("src")) {
+        message.muted = false;
+        message.play().catch(() => {}); // Immediate pause normally aborts play.
+        message.pause();
+      }
+    }
+    if (enabled) {
+      unlockEffects();
+      playEntryEffect();
+    } else effects.stop();
+    soundtrack.setEnabled(enabled);
+  });
+  function retrySound(event) {
+    if (toggle.contains(event.target)) return;
+    unlockEffects();
+    soundtrack.retry();
+  }
+  document.addEventListener("pointerup", retrySound, true);
+  document.addEventListener("keydown", retrySound, true);
+  document.addEventListener("click", retrySound);
+  document.addEventListener("reel:effect", event => {
+    if (!enabled || document.hidden || !activeSection?.contains(event.target)) return;
+    const { name, ...options } = event.detail;
+    effects.play(name, options);
+  });
+  document.addEventListener("visibilitychange", () => {
+    soundtrack.refresh();
+    if (document.hidden) effects.stop();
+    else playEntryEffect();
+  });
+
+  return (scene, section) => {
+    const chapter = section.parentElement.dataset.backdrop;
+    const cabin = scene === "travel" && chapter !== activeChapter;
+    activeChapter = chapter;
+    activeSection = section;
+    updateButton();
+    effects.stop();
+    entryEffect = entryEffects[scene];
+    entryPlayed = false;
+    video = section.querySelector("video");
+    if (video) video.muted = !enabled;
+    playEntryEffect();
+    const cue = musicByScene[scene] ?? musicByChapter[chapter];
+    // The private player fetches whole authenticated blobs. Warm the next
+    // immediate cue while the preceding scene is on screen.
+    if (edition && enabled) {
+      if (chapter === "rose") mediaUrl(cabinPath);
+      if (scene === "nursing-total") mediaUrl("/reel-audio/pump-music.mp3");
+    }
+    soundtrack.select(cue, {
+      cabin, overlay: scene === "pumping" ? "pumping" : scene === "longest-sleep" ? "shushing" : null,
+    });
+  };
+}
+
+export function fannMessage(mediaUrl, preloadSource = false) {
+  const messageVideo = "/fann-message.mp4";
+  const message = document.createElement("div");
+  message.className = "fann-message";
+  message.dataset.scenePlayback = "";
+  message.dataset.sceneInteraction = "";
+  message.innerHTML = `
+    <div class="fann-video-frame">
+      <video playsinline preload="none" tabindex="0" aria-label="Finn’s exclusive Fann message. Press Enter to play or pause." data-scene-interaction>
+        <track kind="captions" srclang="en" label="English" default>
+      </video>
+      <button class="fann-play" type="button" hidden>Play with sound</button>
+      <input class="fann-seek" type="range" min="0" max="1" step="0.05" value="0" aria-label="Video playback position" disabled>
+    </div>
+    <div class="fann-artist">
+      <span class="fann-avatar" aria-hidden="true">F</span>
+      <div>
+        <span class="fann-name">
+          <strong>Finn</strong>
+          <svg class="fann-verified" viewBox="0 0 24 24" role="img" aria-label="Verified artist">
+            <path fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"
+              d="M12 1 14.5 3 17.5 2.5 18.6 5.4 21.5 6.5 21 9.5 23 12 21 14.5 21.5 17.5 18.6 18.6 17.5 21.5 14.5 21 12 23 9.5 21 6.5 21.5 5.4 18.6 2.5 17.5 3 14.5 1 12 3 9.5 2.5 6.5 5.4 5.4 6.5 2.5 9.5 3Z"/>
+            <path d="m7.7 12.4 2.9 2.9 5.9-6" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="square"/>
+          </svg>
+        </span>
+        <span class="fann-artist-label">Exclusive Fann message</span></div>
+      <button class="fann-heart" type="button" aria-label="Heart Finn’s message" aria-pressed="false"></button>
+    </div>
+    <p class="fann-credit">Translated from fluent baby.<span hidden>Recorded exclusively for Finn Unwrapped 2026.</span></p>
+  `;
+  const video = message.querySelector("video");
+  const captions = video.querySelector("track");
+  captions.addEventListener("load", async () => {
+    const measure = document.createElement("canvas").getContext("2d");
+    const font = '700 75px "DM Sans"';
+    await document.fonts.load(font).catch(() => {});
+    measure.font = font;
+    for (const cue of Array.from(captions.track.cues ?? [])) {
+      // Native cue layout may keep its original line breaks after ::cue enlarges the text.
+      const lines = [""];
+      for (const word of cue.text.trim().split(/\s+/)) {
+        const line = lines.at(-1);
+        const next = line ? line + " " + word : word;
+        if (line && measure.measureText(next).width > 870) lines.push(word);
+        else lines[lines.length - 1] = next;
+      }
+      cue.text = lines.join("\n");
+      cue.size = 92;
+      cue.snapToLines = false;
+      cue.line = 89 - lines.length * 5;
+      cue.lineAlign = "end";
+    }
+  });
+  const play = message.querySelector(".fann-play");
+  const seek = message.querySelector(".fann-seek");
+  const credit = message.querySelector(".fann-credit span");
+  const heart = message.querySelector(".fann-heart");
+  heart.append(heartIcon());
+  let active = false;
+  function updateSeek() {
+    if (!Number.isFinite(video.duration) || video.duration <= 0) return;
+    seek.disabled = false;
+    seek.max = video.duration;
+    seek.value = video.currentTime;
+    seek.style.setProperty("--fann-progress", (video.currentTime / video.duration) * 100 + "%");
+  }
+  for (const event of ["loadedmetadata", "durationchange", "timeupdate"]) video.addEventListener(event, updateSeek);
+  seek.addEventListener("input", () => {
+    if (seek.disabled) return;
+    video.currentTime = seek.valueAsNumber;
+    updateSeek();
+  });
+  function offerPlay() {
+    if (!active) return;
+    play.textContent = video.muted ? "Play message" : "Play with sound";
+    play.hidden = false;
+    message.dispatchEvent(new Event("reel:blocked", { bubbles: true }));
+  }
+  play.addEventListener("click", () => video.play().catch(offerPlay));
+  video.addEventListener("volumechange", () => {
+    if (!play.hidden) play.textContent = video.muted ? "Play message" : "Play with sound";
+  });
+  function toggleVideo() {
+    if (video.paused) video.play().catch(offerPlay);
+    else video.pause();
+  }
+  video.addEventListener("click", toggleVideo);
+  video.addEventListener("keydown", event => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    toggleVideo();
+  });
+  heart.addEventListener("click", () => {
+    heart.setAttribute("aria-pressed", String(heart.getAttribute("aria-pressed") === "false"));
+  });
+  for (const [node, field, path] of [[video, "poster", "/fann-message.jpg"], [captions, "src", "/fann-message.vtt"]]) {
+    Promise.resolve(mediaUrl(path)).then(url => { if (url) node[field] = url; });
+  }
+  if (preloadSource) video.src = messageVideo;
+  message.addEventListener("reel:enter", async () => {
+    active = true;
+    if (!video.hasAttribute("src")) {
+      const url = await mediaUrl(messageVideo);
+      if (!active) return;
+      if (!url) {
+        message.closest("section").dataset.unavailable = "";
+        message.querySelector(".fann-credit").textContent = "Video unavailable. Reopen the reel to retry.";
+        return;
+      }
+      video.src = url;
+    }
+    video.preload = "metadata";
+    // Give WebKit time to open the authenticated blob before starting it.
+    if (video.readyState === 0 && !video.error) {
+      await new Promise(resolve => {
+        // Low Power Mode may defer metadata until play() is requested.
+        const timeout = setTimeout(ready, 2000);
+        function ready() {
+          clearTimeout(timeout);
+          video.removeEventListener("loadedmetadata", ready);
+          video.removeEventListener("error", ready);
+          resolve();
+        }
+        video.addEventListener("loadedmetadata", ready);
+        video.addEventListener("error", ready);
+      });
+    }
+    if (!active) return;
+    if (video.ended) video.currentTime = 0;
+    if (!message.closest("[data-playing]")) return;
+    try {
+      await video.play();
+    } catch (error) {
+      if (!active || error.name === "AbortError") return;
+      // Safari can allow music but require a fresh gesture for this video.
+      // Preserve the viewer's sound choice and the first word of the message.
+      offerPlay();
+    }
+  });
+  message.addEventListener("reel:leave", () => {
+    active = false;
+    play.hidden = true;
+  });
+  video.addEventListener("playing", () => { play.hidden = true; });
+  video.addEventListener("ended", () => { credit.hidden = false; });
+  video.addEventListener("play", () => { credit.hidden = true; });
+  return message;
+}
+
+export function flavors(food, firstFood) {
+  const knownFoods = new Set([
+    firstFood, ...(food?.adventureFoods ?? []), ...(food?.mostNamedFoodsMeal?.foods ?? []),
+    ...(food?.loved ?? []), ...(food?.meh ?? []), ...(food?.topFoods ?? []).map(([name]) => name),
+  ].filter(Boolean).map(name => name.trim().toLowerCase()));
+  const flavorCategories = [
+    ["fruit", "Fruit", "🍐", "#ff968b", ["pear", "banana", "mango", "apple", "blueberry"]],
+    ["vegetables", "Vegetables", "🥕", "#d0f477", ["carrot", "pumpkin", "peas", "beet", "sweet potato"]],
+    ["grains", "Grains", "🌾", "#e9b875", ["bread", "rice", "sorghum", "oats", "quinoa"]],
+    ["protein", "Protein", "🥚", "#a7a1fa", ["chicken", "bison", "tofu", "egg", "turkey", "black bean"]],
+    ["seafood", "Seafood", "🐟", "#c5ffff", ["sardine", "shrimp", "salmon"]],
+    ["nutsAndSeeds", "Nuts & seeds", "🥜", "#e8a8d7", ["sesame", "almond", "peanut butter", "hazelnut", "cashew", "chia seed"]],
+    ["herbsAndSpices", "Herbs & spices", "🌿", "#e98e60", ["basil", "ginger", "allspice", "cinnamon"]],
+  ].map(([key, label, icon, color, candidates]) => {
+    const aggregate = food?.flavorCategories?.[key];
+    return {
+      label,
+      icon,
+      color,
+      meals: aggregate?.meals,
+      scale: aggregate?.scale,
+      foods: (aggregate?.foods ?? food?.categoryTopFoods?.[key])?.slice(0, 8).map(([name]) => name)
+        ?? candidates.filter(name => knownFoods.has(name)),
+    };
+  }).filter(group => group.foods.length || Number.isFinite(group.meals))
+    .map(group => ({ ...group, foods: group.foods.map(foodLabel) }));
+  return flavorCategories;
+}
+
+export function orderSleepEras(sleepStyles) {
+  // Match earlier snapshots by their original titles and keep the story order.
+  const sleepEras = [
+    { title: "The tiny burrito", caption: "Freshly wrapped. Served sleepy." },
+    { title: "The starfish", caption: "Tiny human. Maximum surface area." },
+    { title: "The barnacle", previous: "Velcro baby", caption: "Once attached, difficult to remove." },
+    { title: "The Leaning Tower of Finn", previous: "The head tilt", caption: "A marvel of sleepy engineering." },
+    { title: "The stroller coaster", previous: "Frequent snoozer", caption: "What a ride. Slept through it all." },
+    { title: "The downward Finn", previous: "Downward Finn", caption: "His go-to pose for achieving inner peace." },
+  ];
+
+  function sleepEra(group) {
+    const name = group?.title?.toLowerCase();
+    const era = sleepEras.find(item => item.title.toLowerCase() === name ||
+      (item.previous && item.previous.toLowerCase() === name));
+    if (!era) return group;
+    const updated = { ...group, title: era.title, caption: era.caption };
+    if (era.title === "The downward Finn") {
+      updated.photos = group.photos?.map(photo => photo && ({
+        ...photo, alt: photo.alt?.replace(/ face down,? butt up/i, ""),
+      }));
+    }
+    return updated;
+  }
+
+  const sleepEraOrder = new Map(sleepEras.map(({ title }, index) => [title, index]));
+  const sleepEraRank = group => sleepEraOrder.get(group?.title) ?? sleepEras.length;
+  const orderedSleepEras = Array.isArray(sleepStyles)
+    ? sleepStyles.map(sleepEra).sort((a, b) => sleepEraRank(a) - sleepEraRank(b)) : sleepStyles;
+  return orderedSleepEras;
+}
+
+export function milkMetrics(gallons, hours, days, recordedSessions) {
+  const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
+  return [
+    Number.isFinite(gallons) && {
+      label: "Milk pumped", value: decimal.format(gallons),
+      caption: "US gallons of milk pumped" + (recordedSessions != null
+        ? " across " + decimal.format(recordedSessions) + " sessions with a recorded volume" : ""),
+    },
+    Number.isFinite(hours) && { label: "Hours", value: decimal.format(hours), caption: "recorded hours pumping" },
+    Number.isFinite(days) && { label: "Days", value: decimal.format(days), caption: "days of pumping, back to back" },
+  ].filter(Boolean);
+}
+
+export function diaperStack(diaperTotal, estimateDiapers) {
+  const format = value => value.toLocaleString("en-US");
+  const diaperStackFeet = Math.round(diaperTotal * 0.45 / 12);
+  const diaperStackStories = Math.round(diaperStackFeet / 10);
+  const diaperStackComparison = Math.abs(diaperStackFeet - 60) <= 5
+    ? " feet tall, about as high as the dome of San Francisco’s Conservatory of Flowers."
+    : diaperStackStories > 1
+    ? " feet tall, about the height of a " + diaperStackStories + "-story building." : " feet tall.";
+  return {
+    id: "diaper-stack", readMs: 5000, kind: "comparison-scene diaper-stack-scene", backdrop: "conservatory",
+    heading: "The diaper|stack.", value: format(diaperTotal),
+    copy: (estimateDiapers ? "diapers Finn went through (estimated)." : "diapers Finn went through (recorded).") +
+      " Stacked flat, they’d be roughly " + format(diaperStackFeet) + diaperStackComparison,
+  };
+}
