@@ -13,7 +13,7 @@ import sys
 import tarfile
 import tempfile
 
-from review_images import clean_embedded, clean_image
+from review_images import clean_embedded, clean_image, mobile_image
 
 HERE = Path(__file__).resolve().parent
 EDITIONS = HERE.parent / 'unwrapped/editions'
@@ -74,6 +74,23 @@ def check_values(value, work):
             check_media(image, codec)
 
 
+def mobile_video(clip):
+    # Keep the original audio and timestamps so captions and seeking stay in sync.
+    output = clip.with_name('mobile.mp4')
+    subprocess.run([
+        'ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-protocol_whitelist', 'file',
+        '-i', str(clip), '-map', '0:v:0', '-map', '0:a:0?', '-map_metadata', '-1',
+        '-map_chapters', '-1', '-vf',
+        "scale=w='min(720,iw)':h='min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos",
+        '-c:v', 'libx264', '-threads', '4', '-preset', 'medium', '-crf', '25',
+        '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart', str(output)
+    ], check=True)
+    if output.stat().st_size < clip.stat().st_size:
+        output.replace(clip)
+    else:
+        output.unlink()
+
+
 def package(args, work):
     folder = work / 'release'
     folder.mkdir()
@@ -107,7 +124,10 @@ def package(args, work):
         photography = stats.setdefault('photography', {})
         for key, path in covers.items():
             photography[key] = 'data:image/webp;base64,' + base64.b64encode(path.read_bytes()).decode('ascii')
-    stats = clean_embedded(stats)
+    if args.mobile:
+        # Validate input types before transcoding could conceal a mislabeled file.
+        check_values(stats, work)
+    stats = clean_embedded(stats, mobile=args.mobile)
     check_values(stats, work)
     (folder / 'stats.json').write_text(json.dumps(stats, allow_nan=False, separators=(',', ':')))
     if args.audio:
@@ -129,7 +149,11 @@ def package(args, work):
             clip = folder / route[1:]
             shutil.copyfile(source(args.message, path.name), clip)
             if clip.suffix == '.jpg':
-                clip.write_bytes(clean_image(clip.read_bytes()))
+                poster = clean_image(clip.read_bytes())
+                clip.write_bytes(mobile_image(poster, poster=True) if args.mobile else poster)
+            if clip.suffix == '.mp4' and args.mobile:
+                check_media(clip, 'h264')
+                mobile_video(clip)
             if clip.suffix == '.vtt':
                 text = clip.read_text(encoding='utf-8-sig')
                 require(text.startswith('WEBVTT') and '-->' in text, 'Invalid captions')
@@ -153,6 +177,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--dry-run', action='store_true')
     mode.add_argument('--rollback', action='store_true')
+    parser.add_argument('--mobile', action='store_true', help='Optimize embedded photos and message for phones')
     parser.add_argument('--data', type=Path, help='directory containing approved-demo-stats.json')
     parser.add_argument('--audio', type=Path, help='directory of approved MP3 cues')
     parser.add_argument('--message', type=Path, help='directory containing approved message MP4, VTT and optional JPG')
@@ -160,7 +185,7 @@ def main():
     parser.add_argument('--local-root', type=Path, help='rehearse under this local pb_data instead of SSH')
     args = parser.parse_args()
     require(re.fullmatch('20[0-9]{2}', args.year), 'Expected a four-digit edition year')
-    require(not args.rollback or not (args.data or args.audio or args.message or args.covers), 'Rollback takes no inputs')
+    require(not args.rollback or not (args.mobile or args.data or args.audio or args.message or args.covers), 'Rollback takes no inputs')
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         target = 'rollback' if args.rollback else package(args, work)

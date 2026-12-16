@@ -93,6 +93,38 @@ class ReleaseTest(unittest.TestCase):
         self.deploy(ok=False)
         self.assertEqual(self.active(), current)
 
+    def test_mobile_release(self):
+        from io import BytesIO
+        from PIL import Image
+
+        original = BytesIO()
+        Image.new('RGBA', (1200, 800), (80, 40, 10, 128)).save(original, 'PNG')
+        photo = 'data:image/png;base64,' + b64encode(original.getvalue()).decode()
+        self.stats.write_text(json.dumps({'snapshot': {'photos': [{'src': photo}]}}))
+        video = self.source / 'finn_message_edit.mp4'
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
+                        'testsrc2=size=900x1600:rate=10:duration=0.5',
+                        '-f', 'lavfi', '-i', 'sine=duration=0.5',
+                        '-c:v', 'libx264', '-crf', '12', '-c:a', 'aac', str(video)], check=True)
+        captions = self.source / 'finn_message_edit.vtt'
+        captions.write_text('WEBVTT\n\n00:00.000 --> 00:00.400\nHello\n')
+        self.deploy('--mobile', '--message', self.source)
+        release = self.root / 'releases' / self.active()[0]
+        saved = json.loads((release / 'stats.json').read_text())['snapshot']['photos'][0]['src']
+        self.assertTrue(saved.startswith('data:image/webp;base64,'))
+        self.assertLess(len(saved), len(photo))
+        with Image.open(BytesIO(b64decode(saved.split(',')[1]))) as result:
+            self.assertEqual(result.size, (720, 480))
+            self.assertEqual(result.getpixel((0, 0))[3], 128)
+        clip = release / 'fann-message.mp4'
+        self.assertLess(clip.stat().st_size, video.stat().st_size)
+        self.assertEqual((release / 'fann-message.vtt').read_bytes(), captions.read_bytes())
+        streams = json.loads(subprocess.check_output([
+            'ffprobe', '-v', 'error', '-show_entries', 'stream=codec_name,width,height',
+            '-of', 'json', str(clip)]))['streams']
+        self.assertEqual(streams, [{'codec_name': 'h264', 'width': 720, 'height': 1280},
+                                   {'codec_name': 'aac'}])
+
     def test_invalid_sources(self):
         for bad in ['{}', 'broken', '{"snapshot":{"token":"x"}}',
                     '{"snapshot":{"src":"https://example.invalid/photo"}}',

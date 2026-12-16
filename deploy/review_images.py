@@ -1,6 +1,7 @@
-"""Keep only rendering chunks in release images, without recompressing pixels."""
+"""Strip release image metadata and optionally compress mobile copies."""
 import base64
 import re
+from io import BytesIO
 
 
 def clean_image(raw):
@@ -60,13 +61,40 @@ def clean_image(raw):
     raise ValueError('Unsupported or incomplete release image')
 
 
-def clean_embedded(value):
+def mobile_image(raw, poster=False):
+    """Return a smaller, metadata-free still or keep the cleaned input."""
+    try:
+        from PIL import Image
+    except ImportError as exc:
+        raise ValueError('--mobile requires Pillow 10+ with WebP support') from exc
+
+    with Image.open(BytesIO(raw)) as image:
+        if getattr(image, 'is_animated', False):
+            return raw
+        # Keep the individual faces legible in tall photo booth strips.
+        limit = 1080 if image.height > 2 * image.width else 720
+        image.thumbnail((limit, limit), Image.Resampling.LANCZOS)
+        output = BytesIO()
+        if poster:
+            image.convert('RGB').save(output, 'JPEG', quality=78, optimize=True)
+        else:
+            image.save(output, 'WEBP', quality=74, method=5)
+    candidate = clean_image(output.getvalue())
+    return candidate if len(candidate) < len(raw) else raw
+
+
+def clean_embedded(value, *, mobile=False):
     if isinstance(value, dict):
-        return {key: clean_embedded(item) for key, item in value.items()}
+        return {key: clean_embedded(item, mobile=mobile) for key, item in value.items()}
     if isinstance(value, list):
-        return [clean_embedded(item) for item in value]
+        return [clean_embedded(item, mobile=mobile) for item in value]
     if isinstance(value, str) and value.startswith('data:image/'):
         header, _, payload = value.partition(',')
         clean = clean_image(base64.b64decode(payload, validate=True))
+        if mobile and header in ('data:image/jpeg;base64', 'data:image/png;base64', 'data:image/webp;base64'):
+            smaller = mobile_image(clean)
+            if len(smaller) < len(clean):
+                header = 'data:image/webp;base64'
+                clean = smaller
         return header + ',' + base64.b64encode(clean).decode('ascii')
     return value

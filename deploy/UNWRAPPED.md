@@ -27,6 +27,22 @@ Keep the inputs in the ignored edition directories or outside the checkout.
   approved material. Each input has a 128 MiB limit. Keep clips small for phones.
   The browser fetches the whole video on entering its scene.
 
+## Optimize for phones
+
+Add `--mobile` to the dry run and the upload below. Install Pillow 10+ with
+WebP support and use an FFmpeg build with libx264. The option works on staged
+copies. Always start with the approved inputs to avoid repeated lossy encoding.
+
+- Still photos and artwork use WebP at up to 720 pixels on the long edge.
+  Tall photo strips retain up to 1080 pixels. The video poster stays JPEG.
+- The message fits within 720 × 1280, with H.264 video, fast-start MP4,
+  original audio and separate, unchanged captions.
+- Each conversion is kept only if it saves bytes. Animations and soundtrack
+  files are left alone. The dry run prints the final size of each file.
+
+The photo data downloads on opening the reel. The video downloads when its
+scene opens. Publishing these private files is independent of a code deploy.
+
 ## Validate, publish and roll back
 
 In Render, add your public SSH key and copy the Finn service's **Connect → SSH**
