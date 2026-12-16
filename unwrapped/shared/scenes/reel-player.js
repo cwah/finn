@@ -520,24 +520,64 @@ export function mountReel(chapters, { onSceneChange, initialScene } = {}) {
     }
   }
 
+  let settling = 0;
+  function endResize() {
+    clearTimeout(settling);
+    settling = 0;
+  }
   function goTo(index, { jump = false } = {}) {
     if (!sections[index]) return;
+    endResize();
     track.scrollTo({
       top: sections[index].offsetTop,
       behavior: jump || reducedMotion.matches ? "instant" : "smooth",
     });
   }
 
+  // Rotation can dispatch scroll before resize (and before the browser
+  // re-snaps). Never turn the old pixel offset into a different scene.
+  let width = track.clientWidth;
+  let height = track.clientHeight;
+  function anchorScene() {
+    if (active < 0 || !track.clientHeight || !track.clientWidth) return;
+    width = track.clientWidth;
+    height = track.clientHeight;
+    startTouch = null;
+    track.scrollTo({ top: sections[active].offsetTop, behavior: "instant" });
+    positionEdges();
+  }
+  function resizeTrack() {
+    if (width === track.clientWidth && height === track.clientHeight) return;
+    clearTimeout(settling);
+    anchorScene();
+    // Mobile browsers can apply deferred snap adjustments several frames
+    // after the viewport changes. Check alignment again after layout settles.
+    settling = setTimeout(() => {
+      anchorScene();
+      settling = 0;
+    }, 300);
+  }
+  new ResizeObserver(resizeTrack).observe(track);
+  // A new gesture takes precedence over pending layout corrections.
+  track.addEventListener("pointerdown", endResize, { passive: true });
+  track.addEventListener("wheel", endResize, { passive: true });
+
   let frame = 0;
   track.addEventListener("scroll", () => {
     clearEdgeHover();
     if (frame) return;
     frame = requestAnimationFrame(() => {
+      frame = 0;
+      resizeTrack();
+      if (settling) {
+        if (active >= 0 && track.scrollTop !== sections[active].offsetTop) anchorScene();
+        return;
+      }
+      if (!track.clientHeight) return;
       const center = track.scrollTop + track.clientHeight / 2;
       const index = sections.findIndex(section => center < section.offsetTop + section.offsetHeight);
       select(index === -1 ? sections.length - 1 : index);
       positionEdges();
-      frame = 0;
     });
   }, { passive: true });
 

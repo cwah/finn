@@ -558,6 +558,7 @@ function fannMessage() {
       <video playsinline preload="none" tabindex="0" aria-label="Finn’s exclusive Fann message. Press Enter to play or pause." data-scene-interaction>
         <track kind="captions" srclang="en" label="English" default>
       </video>
+      <button class="fann-play" type="button" hidden>Play with sound</button>
       <input class="fann-seek" type="range" min="0" max="1" step="0.05" value="0" aria-label="Video playback position" disabled>
     </div>
     <div class="fann-artist">
@@ -599,6 +600,7 @@ function fannMessage() {
       cue.lineAlign = "end";
     }
   });
+  const play = message.querySelector(".fann-play");
   const seek = message.querySelector(".fann-seek");
   const credit = message.querySelector(".fann-credit span");
   const heart = message.querySelector(".fann-heart");
@@ -617,8 +619,18 @@ function fannMessage() {
     video.currentTime = seek.valueAsNumber;
     updateSeek();
   });
+  function offerPlay() {
+    if (!active) return;
+    play.textContent = video.muted ? "Play message" : "Play with sound";
+    play.hidden = false;
+    message.dispatchEvent(new Event("reel:blocked", { bubbles: true }));
+  }
+  play.addEventListener("click", () => video.play().catch(offerPlay));
+  video.addEventListener("volumechange", () => {
+    if (!play.hidden) play.textContent = video.muted ? "Play message" : "Play with sound";
+  });
   function toggleVideo() {
-    if (video.paused) video.play().catch(() => {});
+    if (video.paused) video.play().catch(offerPlay);
     else video.pause();
   }
   video.addEventListener("click", toggleVideo);
@@ -647,20 +659,35 @@ function fannMessage() {
       video.src = url;
     }
     video.preload = "metadata";
+    // Give WebKit time to open the authenticated blob before starting it.
+    if (video.readyState === 0 && !video.error) {
+      await new Promise(resolve => {
+        function ready() {
+          video.removeEventListener("loadedmetadata", ready);
+          video.removeEventListener("error", ready);
+          resolve();
+        }
+        video.addEventListener("loadedmetadata", ready);
+        video.addEventListener("error", ready);
+      });
+    }
+    if (!active) return;
     if (video.ended) video.currentTime = 0;
     if (!message.closest("[data-playing]")) return;
     try {
       await video.play();
     } catch (error) {
       if (!active || error.name === "AbortError") return;
-      if (!video.muted && error.name === "NotAllowedError") {
-        video.muted = true;
-        try { await video.play(); return; } catch { /* offer a manual start */ }
-      }
-      message.dispatchEvent(new Event("reel:blocked", { bubbles: true }));
+      // Safari can allow music but require a fresh gesture for this video.
+      // Preserve the viewer's sound choice and the first word of the message.
+      offerPlay();
     }
   });
-  message.addEventListener("reel:leave", () => { active = false; });
+  message.addEventListener("reel:leave", () => {
+    active = false;
+    play.hidden = true;
+  });
+  video.addEventListener("playing", () => { play.hidden = true; });
   video.addEventListener("ended", () => { credit.hidden = false; });
   video.addEventListener("play", () => { credit.hidden = true; });
   return message;
@@ -855,6 +882,17 @@ function reelSound(paths) {
     enabled = playbackBlocked || !enabled;
     updateButton();
     if (video) video.muted = !enabled;
+    else if (enabled) {
+      // WebKit can grant playback per element. Request it during the sound
+      // gesture, before the private clip is fetched. Pause in the same task
+      // so the message stays at its start and never plays over the intro.
+      const message = document.querySelector(".fann-video-frame video");
+      if (message && !message.currentSrc && !message.hasAttribute("src")) {
+        message.muted = false;
+        message.play().catch(() => {}); // Immediate pause normally aborts play.
+        message.pause();
+      }
+    }
     if (enabled) {
       unlockEffects();
       playEntryEffect();

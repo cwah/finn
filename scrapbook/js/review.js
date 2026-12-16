@@ -98,9 +98,10 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
       }
       // A new user gesture can restore fullscreen after returning to the app.
       if (installedAndroid) frame.addEventListener('load', () => {
+        // Let the sound control use the gesture before fullscreen consumes it.
         frame.contentDocument.addEventListener('click', event => {
           if (!event.target.closest('.exit-reel')) expand();
-        }, true);
+        });
       }, { once: true });
       frame.srcdoc = html;
       stage.append(frame);
