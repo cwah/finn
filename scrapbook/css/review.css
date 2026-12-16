@@ -65,6 +65,29 @@
   background: #000;
   color-scheme: dark;
 }
+/* Where orientation lock is unavailable, counter-rotate just the frame.
+   Its viewport stays portrait, including when the reel opens sideways. */
+@media (orientation: landscape) and (pointer: coarse) {
+  .review-stage {
+    container-type: size;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .review-stage.android-standalone { padding-left: max(40px, env(safe-area-inset-left, 0px)); }
+  .review-stage.android-standalone.turn-right {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: max(40px, env(safe-area-inset-right, 0px));
+  }
+  .review-stage iframe {
+    flex: none;
+    width: 100cqh;
+    height: 100cqw;
+    transform: rotate(-90deg);
+  }
+  .review-stage.turn-right iframe { transform: rotate(90deg); }
+}
 html.review-open, html.review-open body {
   background: #000;
   color-scheme: dark;

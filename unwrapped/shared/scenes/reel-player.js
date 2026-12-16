@@ -536,6 +536,11 @@ export function mountReel(chapters, { onSceneChange, initialScene } = {}) {
 
   // Rotation can dispatch scroll before resize (and before the browser
   // re-snaps). Never turn the old pixel offset into a different scene.
+  // A counter-rotated iframe can keep exactly the same dimensions while
+  // WebKit adjusts its scroll offset during the outer viewport rotation.
+  const outer = window.frameElement?.ownerDocument.defaultView;
+  const sideways = outer?.matchMedia("(orientation: landscape) and (pointer: coarse)");
+  let landscape = sideways?.matches;
   let width = track.clientWidth;
   let height = track.clientHeight;
   function anchorScene() {
@@ -547,7 +552,8 @@ export function mountReel(chapters, { onSceneChange, initialScene } = {}) {
     positionEdges();
   }
   function resizeTrack() {
-    if (width === track.clientWidth && height === track.clientHeight) return;
+    if (landscape === sideways?.matches && width === track.clientWidth && height === track.clientHeight) return;
+    landscape = sideways?.matches;
     clearTimeout(settling);
     anchorScene();
     // Mobile browsers can apply deferred snap adjustments several frames
@@ -558,6 +564,8 @@ export function mountReel(chapters, { onSceneChange, initialScene } = {}) {
     }, 300);
   }
   new ResizeObserver(resizeTrack).observe(track);
+  sideways?.addEventListener("change", resizeTrack);
+  window.addEventListener("pagehide", () => sideways?.removeEventListener("change", resizeTrack), { once: true });
   // A new gesture takes precedence over pending layout corrections.
   track.addEventListener("pointerdown", endResize, { passive: true });
   track.addEventListener("wheel", endResize, { passive: true });

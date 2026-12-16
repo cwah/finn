@@ -5,6 +5,42 @@ const reviewTitle = 'Finn Unwrapped 2026';
 const published = '2026-12-13 21:30:00.000Z';
 const unpin = Date.parse(published.replace(' ', 'T')) + 7 * 86400000;
 
+// Keep the lock scoped to the reel. Some browsers only accept it in fullscreen,
+// and Safari may only expose the rotation angle (see the CSS fallback).
+function keepPortrait(stage) {
+  if (!matchMedia('(pointer: coarse)').matches) return;
+  const orientation = screen.orientation;
+  const controller = new AbortController();
+  const { signal } = controller;
+  function updateAngle() {
+    const angle = window.orientation ?? orientation?.angle;
+    stage.classList.toggle('turn-right', angle === -90 || angle === 270);
+  }
+  async function lock() {
+    if (signal.aborted || !orientation?.lock) return;
+    try {
+      await orientation.lock('portrait-primary');
+    } catch {
+      // CSS keeps the frame upright when the browser denies the lock.
+    }
+  }
+  updateAngle();
+  orientation?.addEventListener('change', updateAngle, { signal });
+  window.addEventListener('orientationchange', updateAngle, { signal });
+  stage.addEventListener('fullscreenchange', () => {
+    if (document.fullscreenElement === stage) lock();
+  }, { signal });
+  lock();
+  return () => {
+    controller.abort();
+    try {
+      orientation?.unlock?.();
+    } catch {
+      // A browser without orientation control must still let the reel close.
+    }
+  };
+}
+
 export async function initReview(timeline, placeCard, scrubber, userId) {
   watchReviewSession(userId);
   const theme = document.querySelector('meta[name="theme-color"]');
@@ -16,10 +52,12 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
   reelIcon.type = 'image/x-icon';
   reelIcon.sizes = '16x16 32x32 48x48 64x64';
   reelIcon.href = '/assets/finn-unwrapped.ico';
-  let dialog;
+  let dialog, releasePortrait;
 
   function closeReview() {
     dialog?.querySelector('iframe')?.contentWindow?.dispatchEvent(new Event('review-close'));
+    releasePortrait?.();
+    releasePortrait = undefined;
     dialog?.remove();
     dialog = null;
     reelIcon.remove();
@@ -59,6 +97,7 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
     const stage = document.createElement('div');
     stage.className = 'review-stage';
     current.append(stage);
+    releasePortrait = keepPortrait(stage);
     const installedAndroid = matchMedia('(display-mode: standalone)').matches
       && /Android/i.test(navigator.userAgent);
     stage.classList.toggle('android-standalone', installedAndroid);
