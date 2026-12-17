@@ -15,17 +15,48 @@ routerAdd('GET', '/api/unwrapped/2026/friends', (e) => {
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'no-referrer');
   headers.set('Cross-Origin-Resource-Policy', 'same-origin');
-  const secret = e.request.header.get('X-Finn-Invite');
-  if (!/^[a-f0-9]{64}$/.test(secret)) throw new NotFoundError();
-  const root = e.app.dataDir() + '/unwrapped/friends-2026/';
-  let record;
-  try {
-    record = toString($os.readFile(root + 'invites/' + $security.sha256(secret))).trim();
-  } catch (_) {
-    throw new NotFoundError();
-  }
-  const match = /^([a-f0-9]{64}) ([0-9]{10}) [a-zA-Z0-9_-]{1,48}$/.exec(record);
-  if (!match || Date.now() >= Number(match[2]) * 1000) throw new NotFoundError();
+  const { root, release } = require(__hooks + '/friends-access.js')(e);
   if (e.request.url.query().get('check') === '1') return e.noContent(204);
-  return e.fileFS($os.dirFS(root + 'releases'), match[1] + '.html');
+  return e.fileFS($os.dirFS(root + 'releases'), release + '.html');
+});
+
+// Guest events are written only through the invitation gate. Identity and
+// release come from the record on disk, never from a browser-supplied label.
+routerAdd('POST', '/api/unwrapped/2026/friends/progress', (e) => {
+  e.response.header().set('Cache-Control', 'private, no-store');
+  const { position, total, scene, action, session } = e.requestInfo().body;
+  e.app.runInTransaction(app => {
+    const { key, release, alias } = require(__hooks + '/friends-access.js')(e);
+    const actions = ['open', 'reload', 'scene-enter', 'return', 'next', 'previous', 'chapters', 'jump',
+      'autoplay', 'sound', 'quiz', 'heart', 'unwrap', 'video-play', 'video-pause'];
+    if (!Number.isInteger(position) || !Number.isInteger(total) ||
+        position < 1 || position > total || total > 128 || !actions.includes(action) ||
+        typeof session !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(session) ||
+        typeof scene !== 'string' || scene.length > 64 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(scene)) {
+      throw new BadRequestError();
+    }
+    const event = new Record(app.findCollectionByNameOrId('friendReviewEvents'));
+    const fields = { invitation: key, alias, edition: '2026', release, position, total, scene, action, session };
+    for (const name of Object.keys(fields)) event.set(name, fields[name]);
+    app.save(event);
+  });
+  return e.noContent(204);
+});
+
+// The SSH command revokes by removing the private record without opening
+// the live database. Sweep those events separately. Expired records remain.
+cronAdd('friend-review-revoked', '17 * * * *', () => {
+  const dir = $app.dataDir() + '/unwrapped/friends-2026/invites';
+  const rows = $app.findAllRecords('friendReviewActivity');
+  if (!rows.length) return;
+  const files = new Set($os.readDir(dir).map(f => f.name()));
+  for (const row of rows) {
+    const key = row.getString('invitation');
+    if (files.has(key)) continue;
+    // Recheck after the directory snapshot in case a new link was just issued.
+    try { $os.stat(dir + '/' + key); } catch (err) {
+      if (!String(err).includes('no such file or directory')) throw err;
+      $app.db().newQuery('DELETE FROM friendReviewEvents WHERE invitation = {:key}').bind({ key }).execute();
+    }
+  }
 });

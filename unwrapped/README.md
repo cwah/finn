@@ -8,6 +8,8 @@ Finn released no albums in 2026. He did have a breakout year in solid foods and 
 
 *Small Human, Big World* gives his first year the Spotify Wrapped treatment, complete with rankings, quizzes and an artist thank-you translated from fluent baby. The demo includes all 32 scenes with invented stats, illustrated postcards and a captioned stand-in for the family video.
 
+[How the friends edition handles private links, viewing progress and social previews](FRIENDS.md)
+
 ## Take a spin
 
 Choose **Start reel** and pull the corner up and left, or focus the wrapping and press Enter. Autoplay waits for quiz answers. Exploring pauses the timer while the music continues. Choose **Resume** when ready.

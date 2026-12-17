@@ -43,7 +43,20 @@ routerAdd('POST', '/api/finnbook/invitations/2026', (e) => {
   if (action === 'list') {
     const entries = optional(() => $os.readDir(invites), []);
     const rows = entries.map(f => readInvite(f.name())).filter(Boolean);
+    const summaries = arrayOf(new DynamicModel({
+      invitation: '', lastViewed: 0, sessions: 0, reloads: 0, viewed: 0, position: 0, total: 0, scene: '',
+    }));
+    e.app.db().newQuery(`
+      SELECT invitation, unixepoch(lastSeen) * 1000 AS lastViewed,
+             sessions, reloads, viewed, position, total, scene
+      FROM friendReviewActivity
+    `).all(summaries);
+    const activity = new Map();
+    for (const { invitation, lastViewed, sessions, reloads, viewed, position, total, scene } of summaries) {
+      activity.set(invitation, { lastViewed, sessions, reloads, viewed, position, total, scene });
+    }
     for (const row of rows) {
+      row.activity = activity.get(row.id) || null;
       row.available = row.expires > now && optional(() => !!$os.stat(vault + row.id), false);
     }
     return e.json(200, { edition: latest(), invitations: rows.sort((a, b) => b.expires - a.expires) });
@@ -70,6 +83,7 @@ routerAdd('POST', '/api/finnbook/invitations/2026', (e) => {
   if (action === 'revoke') {
     $os.remove(invites + id);
     optional(() => $os.remove(vault + id), null);
+    e.app.db().newQuery('DELETE FROM friendReviewEvents WHERE invitation = {:id}').bind({ id }).execute();
     return e.noContent(204);
   }
   if (action === 'reveal' && row.expires > now) {

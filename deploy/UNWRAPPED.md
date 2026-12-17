@@ -115,9 +115,8 @@ effort and runs in the authenticated reel with a published data release.
 ## Friends edition
 
 The guest reel uses a separate entry point and one self-contained HTML file. Only
-the invitation landing page ships publicly. Deploy the updated hooks with the
-usual Render image before issuing links. No database migration or Finnbook user
-is required. The operator uses the same SSH setup as the private uploader.
+the invitation landing page and its generic social artwork ship publicly. Deploy the updated hooks with the
+usual Render image before issuing links. PocketBase applies the friends activity migration at startup. Guests need no Finnbook account. The operator uses the same SSH setup as the private uploader.
 
 ### Review locally
 
@@ -186,6 +185,26 @@ the private `encrypted/` directory alongside `invites/`. Revocation removes
 both files. Rotating the users collection's token signing secret prevents
 recovery of previously encrypted links. They still work until revoked or
 expired. If a link cannot be recovered, revoke it and issue another.
+
+Use **Refresh** to update viewing progress. See the [friends edition guide](../unwrapped/FRIENDS.md)
+for reporting semantics, storage and the guest preview. Deploy the hooks and
+Finnbook assets together. Previously issued links can report future activity
+when their reel calls `frameElement.rememberScene`. There is no backfill.
+
+### Inspect friends activity in PocketBase
+
+The owner page reads `friendReviewActivity` through the authenticated list
+action. In PocketBase Admin, filter that view by `invitation` (the SHA-256 ID).
+The `sessions` column counts distinct page loads with events. The `reloads`
+column is the subset identified as refreshes. Neither is a unique viewer count.
+Inspect `friendReviewEvents` by invitation and session, sorted by `created`, for
+scene entries and control use. Both collections are locked to superusers.
+The family collections remain separate.
+
+Deploy `1758000000_friend_review_activity.js`, the hooks and the UI together.
+The migration is additive. Admin revocation deletes the event rows immediately.
+The `friend-review-revoked` job runs at minute 17 each hour to remove events for
+missing invitation records, including SSH revocations. Expiry alone preserves history.
 
 ### Publish and manage links from Terminal
 

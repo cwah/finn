@@ -10,6 +10,27 @@ function make(tag, text, className) {
   return el;
 }
 
+function activitySummary(activity) {
+  const box = make('div', '', 'invite-activity');
+  if (!activity) {
+    box.append(make('small', 'No opening recorded'));
+    return box;
+  }
+  const { lastViewed, position, viewed, total, scene, sessions, reloads } = activity;
+  const label = scene.replaceAll('-', ' ').replace(/\b[a-z]/g, letter => letter.toUpperCase());
+  const bar = document.createElement('progress');
+  bar.max = total;
+  bar.value = viewed;
+  bar.setAttribute('aria-label', 'Distinct scenes viewed');
+  const loads = sessions + (sessions === 1 ? ' page load' : ' page loads');
+  const refreshes = reloads + (reloads === 1 ? ' refresh' : ' refreshes');
+  box.append(make('small', 'Opened · Last viewed ' + date.format(lastViewed)),
+    make('small', loads + ' including ' + refreshes), bar,
+    make('small', viewed + ' of ' + total + ' scenes viewed'),
+    make('small', 'Furthest scene · ' + position + ' — ' + label));
+  return box;
+}
+
 export function initInvitations(page, userId) {
   watchReviewSession(userId);
   document.title = 'Friends edition invitations · Finnbook';
@@ -34,6 +55,7 @@ export function initInvitations(page, userId) {
       <small id="alias-help">Use letters, numbers, hyphens or underscores.</small>
     </form>
     <div class="invite-actions"><h3>Invitations</h3><button id="reload">Refresh</button></div>
+    <p class="invite-help">Anyone with a link can watch. Page loads include repeat visits and refreshes by the same person.</p>
     <div role="status"></div>
     <section aria-label="Invitations"></section>`;
   const form = page.querySelector('form');
@@ -107,6 +129,7 @@ export function initInvitations(page, userId) {
       const detail = document.createElement('div');
       card.append(make('strong', row.label), make('p', (ended ? 'Expired ' : 'Expires ') +
         date.format(row.expires * 1000) + (row.release !== release ? ' · Earlier edition' : '')));
+      card.append(activitySummary(row.activity));
       if (!ended) {
         if (row.available) {
           const toggle = button('View link', async () => {

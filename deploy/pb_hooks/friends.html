@@ -4,6 +4,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Finn Unwrapped · 2026</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="Finn Unwrapped 2026 🎁">
+<meta property="og:description" content="One tiny human. One unforgettable year. Open your private invitation to Finn’s first year.">
+<meta property="og:url" content="https://finnbook.wahsin.ski/unwrapped/2026/invite/">
+<meta property="og:image" content="https://finnbook.wahsin.ski/assets/finn-unwrapped-social.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Finn Unwrapped with a smiling rainbow hat on a purple background">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:,">
 <style>
   html { touch-action:pan-x pan-y; overscroll-behavior:none; overflow:hidden }
@@ -12,7 +22,7 @@
   h1 { color:#d0f477; letter-spacing:-.05em }
   iframe { position:fixed; inset:0; width:100%; height:100%; border:0 }
 </style>
-<main><h1>Finn Unwrapped</h1><p role="status">Unwrapping Finn’s year…</p></main>
+<main><h1>Finn Unwrapped</h1><p role="status">Unwrapping Finn’s year…</p><small>The sender can see visits, scene progress and control use for this link.</small></main>
 <script type="module">
 // Only resume an invitation on its own history entry, never on a bare link.
 const storageKey = "finn.unwrapped.2026.invite";
@@ -32,6 +42,56 @@ frame.title = "Finn Unwrapped 2026";
 frame.allow = "web-share; autoplay";
 const status = document.querySelector("p");
 let timer;
+// The published reel calls this on scene entry, including the initial cover.
+// The guest wrapper alone has the invite secret. Never block play on reporting.
+// One random ID per document load. Returning to the tab keeps its ID.
+// The first visible scene doubles as the load event, so unfurls don't count.
+const session = window.crypto?.randomUUID?.();
+let firstReport = true;
+function report(action) {
+  if (!session) return;
+  if (document.hidden || !frame.isConnected) return;
+  const scenes = Array.from(frame.contentDocument.querySelectorAll(".track section.scene"));
+  const index = scenes.findIndex(node => node.classList.contains("active"));
+  if (index < 0) return;
+  if (firstReport) {
+    action = window.performance?.getEntriesByType?.("navigation")[0]?.type === "reload" ? "reload" : "open";
+    firstReport = false;
+  }
+  fetch("/api/unwrapped/2026/friends/progress", {
+    method: "POST", credentials: "omit", cache: "no-store", redirect: "error", keepalive: true,
+    headers: { "Content-Type": "application/json", "X-Finn-Invite": secret },
+    body: JSON.stringify({ session, action, scene: scenes[index].id, position: index + 1, total: scenes.length }),
+  }).catch(() => {});
+}
+// Install once on the actual player document. Capture before navigation so
+// the interaction belongs to the scene where the guest tapped the control.
+let observed;
+frame.rememberScene = () => {
+  if (!session) return;
+  const doc = frame.contentDocument;
+  if (observed !== doc) {
+    observed = doc;
+    const controls = [
+      [".next, .edge-next", "next"], [".previous, .edge-previous", "previous"],
+      [".chapter-toggle", "chapters"], [".chapter", "jump"],
+      [".playback-toggle", "autoplay"], [".sound-toggle", "sound"],
+      [".photo-answer, .record-choice, .reaction-option, .quiz-answers button", "quiz"],
+      [".fann-heart", "heart"],
+    ];
+    doc.addEventListener("click", event => {
+      const control = controls.find(([selector]) => event.target.closest(selector));
+      if (control) report(control[1]);
+    }, true);
+    doc.addEventListener("reel:unwrap", () => report("unwrap"));
+    for (const type of ["play", "pause"]) {
+      doc.addEventListener(type, event => {
+        if (event.target.tagName === "VIDEO") report("video-" + type);
+      }, true);
+    }
+  }
+  report("scene-enter");
+};
 function stop(message) {
   clearInterval(timer);
   stage.remove();
@@ -51,7 +111,7 @@ async function load(check = false) {
       return stop("This invitation is no longer available.");
     }
     if (!response.ok) throw new Error();
-    if (check) return;
+    if (check) return true;
     try {
       sessionStorage.setItem(storageKey, secret);
       history.replaceState({ friendsInvite: true }, "", location.pathname);
@@ -61,7 +121,7 @@ async function load(check = false) {
     document.body.append(stage);
     timer = setInterval(() => load(true), 60000);
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && frame.isConnected) load(true);
+      if (!document.hidden && frame.isConnected) load(true).then(valid => { if (valid) report("return"); });
     });
   } catch {
     stop("We couldn’t load the reel. Please reopen your invitation.");

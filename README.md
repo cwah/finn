@@ -12,4 +12,6 @@ Finnbook keeps the family scrapbook. FinnArt gives Finn’s drawings a museum wa
 
 The demos use fictional data and sample artwork. The family collections stay private.
 
+[Inside the Finn Unwrapped friends edition](unwrapped/FRIENDS.md) · How private invitations, viewing progress and messaging previews work.
+
 [Development guide](DEVELOPMENT.md) · [Deploying on Render](deploy/DEPLOY.md)

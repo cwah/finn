@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import shutil
 import socket
+import sqlite3
 import subprocess
 import tempfile
 import time
@@ -140,12 +141,17 @@ class InvitationTest(unittest.TestCase):
         self.root = Path(tmp.name)
         hooks = self.root / 'hooks'
         hooks.mkdir()
-        for name in ['friends.html', 'friends.pb.js', 'friends-admin.pb.js', 'review.pb.js', 'review-content.pb.js', 'cache.pb.js']:
+        for name in ['friends.html', 'friends.pb.js', 'friends-admin.pb.js', 'friends-access.js', 'review.pb.js', 'review-content.pb.js', 'cache.pb.js']:
             shutil.copy(friends.HERE / 'pb_hooks' / name, hooks)
         migrations = self.root / 'pb_migrations'
         migrations.mkdir()
+        shutil.copy(friends.HERE.parent / 'scrapbook/pb_migrations/1758000000_friend_review_activity.js', migrations)
         (migrations / '1750000000_fixture.js').write_text("""
         migrate(app => {
+          const admin = new Record(app.findCollectionByNameOrId('_superusers'));
+          admin.set('email', 'fixture@example.com');
+          admin.setPassword('fixture-password');
+          app.save(admin);
           const users = app.findCollectionByNameOrId('users');
           users.fields.add(new TextField({name: 'username'}), new BoolField({name: 'canPost'}));
           app.save(users);
@@ -204,9 +210,21 @@ class InvitationTest(unittest.TestCase):
             self.assertIn('no-store', response.headers['Cache-Control'])
             return json.loads(data) if data else None
 
+    def progress(self, secret, position, scene='hello', code=204, action='scene-enter',
+                 session='11111111-1111-4111-8111-111111111111'):
+        data = json.dumps(dict(position=position, total=4, scene=scene, action=action, session=session)).encode()
+        req = Request(self.base + '/api/unwrapped/2026/friends/progress', data,
+                      {'Content-Type': 'application/json', 'X-Finn-Invite': secret})
+        try:
+            response = urlopen(req, timeout=5)
+        except HTTPError as error:
+            response = error
+        with response:
+            self.assertEqual(response.status, code, response.read())
+
     def test_admin(self):
-        def login(name):
-            req = Request(self.base + '/api/collections/users/auth-with-password',
+        def login(name, collection='users'):
+            req = Request(self.base + '/api/collections/' + collection + '/auth-with-password',
                           json.dumps(dict(identity=name+'@example.com', password='fixture-password')).encode(),
                           {'Content-Type': 'application/json'})
             with urlopen(req) as response:
@@ -235,12 +253,50 @@ class InvitationTest(unittest.TestCase):
         self.assertNotIn(secret, str(listing))
         self.assertEqual({i['label']: i['available'] for i in listing['invitations']},
                          {'Alex': True, 'old': False})
+        self.assertTrue(all(row['activity'] is None for row in listing['invitations']))
+        self.progress('', 1, code=404)
+        self.progress(secret, 5, code=400)
+        self.progress(secret, 1, '../bad', code=400)
+        self.progress(secret, 1, '--', code=400)
+        self.progress(secret, 1, action='unapproved', code=400)
+        self.progress(secret, 1, action='reload', session='bad', code=400)
+        self.progress(secret, 1, action='open')
+        self.progress(secret, 4, 'finnale')
+        self.progress(secret, 4, 'finnale', action='sound')
+        self.progress(secret, 1, action='reload', session='22222222-1111-4111-8111-111111111111')
+        db = sqlite3.connect(self.root / 'disk/data.db')
+        self.addCleanup(db.close)
+        self.assertEqual(db.execute('SELECT invitation, alias, events, sessions, viewed FROM friendReviewActivity').fetchall(),
+                         [(key, 'Alex', 4, 2, 2)])
+        self.assertEqual(db.execute("SELECT release, scene FROM friendReviewEvents WHERE action='sound'").fetchall(),
+                         [(release, 'finnale')])
+        superuser = login('fixture', '_superusers')
+        for collection in ['friendReviewEvents', 'friendReviewActivity']:
+            path = self.base + '/api/collections/' + collection + '/records'
+            for token in ['', owner]:
+                with self.assertRaises(HTTPError) as denied:
+                    urlopen(Request(path, headers={'Authorization': token}))
+                self.assertEqual(denied.exception.code, 403)
+            with urlopen(Request(path, headers={'Authorization': superuser})) as response:
+                records = json.load(response)['items']
+                self.assertNotIn(secret, str(records))
+                self.assertEqual(len(records), 4 if collection == 'friendReviewEvents' else 1)
+        self.assertEqual(records[0]['scene'], 'finnale')
+        self.assertTrue(records[0]['lastSeen'])
+        rows = self.admin(owner, action='list')['invitations']
+        activity = {row['label']: row['activity'] for row in rows}
+        self.assertIsNone(activity['old'])
+        self.assertAlmostEqual(activity['Alex'].pop('lastViewed') / 1000, time.time(), delta=5)
+        self.assertEqual(activity['Alex'], dict(position=4, scene='finnale', viewed=2, total=4, sessions=2, reloads=1))
         self.assertEqual(self.admin(owner, action='reveal', id=key)['secret'], secret)
         old_id = friends.digest(legacy.encode())
         self.admin(owner, 404, action='reveal', id=old_id)
         self.admin(owner, 404, action='revoke', id='../bad')
         self.admin(owner, 204, action='revoke', id=key)
         self.request(secret)
+        self.progress(secret, 2, code=404)
+        for name in ('friendReviewEvents', 'friendReviewActivity'):
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM ' + name).fetchone(), (0,))
         self.admin(owner, 404, action='reveal', id=key)
         self.request(legacy, code=200)
         self.admin(owner, 204, action='revoke', id=old_id)
@@ -250,11 +306,13 @@ class InvitationTest(unittest.TestCase):
         folder = self.root / 'disk/unwrapped/friends-2026'
         encrypted = folder / 'encrypted' / expiring['id']
         self.assertNotIn(expiring['secret'], encrypted.read_text())
+        self.progress(expiring['secret'], 1)
         (folder / 'invites' / expiring['id']).write_text(release + ' 1000000000 Sam')
         self.admin(owner, 404, action='reveal', id=expiring['id'])
         self.assertFalse(self.admin(owner, action='list')['invitations'][0]['available'])
         self.command('revoke', id=expiring['id'])
         self.assertFalse(encrypted.exists())
+        self.request(expiring['secret'])
 
     def test_independent_links(self):
         content = b'<html>friends fixture</html>'
@@ -270,7 +328,11 @@ class InvitationTest(unittest.TestCase):
         listing = self.command('list')
         self.assertIn(friends.digest(a.encode()), listing)
         self.assertNotIn(a, listing)
-        self.assertNotIn(content, self.request(path='/unwrapped/2026/invite/', code=200))
+        landing = self.request(path='/unwrapped/2026/invite/', code=200)
+        self.assertNotIn(content, landing)
+        self.assertIn(b'property="og:image" content="https://finnbook.wahsin.ski/assets/finn-unwrapped-social.jpg"', landing)
+        self.assertIn(b'property="og:url" content="https://finnbook.wahsin.ski/unwrapped/2026/invite/"', landing)
+        self.assertNotIn(a.encode(), landing)
         self.request()
         self.request('0' * 64)
         self.request(a, '/api/finnbook/review/2026')
@@ -284,6 +346,7 @@ class InvitationTest(unittest.TestCase):
         self.assertAlmostEqual(int(record.read_text().split()[1]) - time.time(), 30 * 86400, delta=5)
         record.write_text(release + ' 1000000000 B')
         self.request(b)
+        self.progress(b, 1, code=404)
 
 
 if __name__ == '__main__':
