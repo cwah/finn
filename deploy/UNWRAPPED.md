@@ -173,6 +173,21 @@ to check playback. This option does not implement invitation checks.
 
 ### Publish and manage links
 
+Run these commands from the repository root. Set `FINN_RENDER_SSH` to the
+`user@host` shown under Render → Connect → SSH in each new terminal.
+For an already published edition, use the release hash from `list` or compute
+it from the unchanged, reviewed local preview. There is no need to publish
+again for each guest.
+
+```sh
+release=$(shasum -a 256 unwrapped/editions/2026/data/friends.html | cut -d ' ' -f 1)
+python3 -B deploy/friends.py invite "$release" alex
+```
+
+Replace `alex` with a unique alias of up to 48 letters, digits, underscores
+or hyphens. If the preview has changed, review it before publishing a new
+release. The invitation command checks that the chosen release exists.
+
 ```sh
 release='replace-with-reviewed-sha256'
 python3 -B deploy/friends.py publish "$release"
