@@ -6,7 +6,7 @@ import sys
 from review_images import clean_image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'unwrapped/editions/2026/reel'))
-from serve import ASSETS, REEL
+from serve import ASSETS, FOOD_ART, REEL
 
 friends = len(sys.argv) == 4 and sys.argv[2] == '--friends'
 if friends:
@@ -17,7 +17,7 @@ if friends:
         '/shared/reel-player.js', '/shared/reel-interactions.js',
         '/shared/reel-charts.js', '/theme/hours-with-mom.webp', '/theme/breast-pump.webp',
         '/theme/collectible-film-camera.webp', '/theme/conservatory-dusk.webp',
-        '/theme/food-reactions.webp', '/theme/grain.png', '/theme/foil.webp',
+        *FOOD_ART, '/theme/grain.png', '/theme/foil.webp',
         '/theme/vintage-road-trip.webp', '/theme/gallery-oak.webp',
         '/theme/vintage-film-camera.webp', '/theme/first-takeoff-clouds.webp',
         '/theme/seal-plush.webp', '/theme/little-artist.webp',

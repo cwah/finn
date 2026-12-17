@@ -33,8 +33,12 @@ SOUND_ASSETS = {
     "pump-music": "pump-up-the-jam.mp3",
 }
 SHARED = EDITION.parents[1] / "shared" / "scenes"
+FOOD_ART = {
+    f"/theme/food/{name}.webp": (THEME / "food" / f"{name}.webp", "image/webp")
+    for name in ("banana", "bread", "cucumber", "egg", "nori", "pumpkin", "sesame", "tofu", "turkey")
+}
 ASSETS = {
-    "/theme/food-reactions.webp": (THEME / "food-reactions.webp", "image/webp"),
+    **FOOD_ART,
     "/": (REEL / "index.html", "text/html; charset=utf-8"),
     "/favicon.ico": (THEME / "finn-unwrapped.ico", "image/x-icon"),
     "/reel.css": (REEL / "reel.css", "text/css; charset=utf-8"),

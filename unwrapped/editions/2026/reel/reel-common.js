@@ -14,16 +14,27 @@ const foodIcons = {
 };
 export const foodLabel = name => (foodIcons[name.toLowerCase()] ?? "🍽️") + " " + name[0].toUpperCase() + name.slice(1);
 
+const reactionArt = new Map([
+  ["banana", "/theme/food/banana.webp"],
+  ["bread", "/theme/food/bread.webp"],
+  ["cucumber", "/theme/food/cucumber.webp"],
+  ["egg", "/theme/food/egg.webp"],
+  ["nori", "/theme/food/nori.webp"],
+  ["pumpkin", "/theme/food/pumpkin.webp"],
+  ["sesame", "/theme/food/sesame.webp"],
+  ["tofu", "/theme/food/tofu.webp"],
+  ["turkey", "/theme/food/turkey.webp"],
+]);
+
 export function reactions(food) {
   const lovedFoods = new Set(food?.loved ?? []);
   const mehFoods = new Set(food?.meh ?? []);
-  const reactionArt = ["banana", "bread", "cucumber", "egg", "nori", "pumpkin", "sesame", "tofu", "turkey"];
   return [...new Set([...lovedFoods, ...mehFoods])]
     .filter(name => lovedFoods.has(name) !== mehFoods.has(name))
     .sort((a, b) => a.localeCompare(b))
     .map(name => {
       const [icon, ...words] = foodLabel(name).split(" ");
-      return { name: words.join(" "), icon, artwork: reactionArt.indexOf(name.toLowerCase()), loved: lovedFoods.has(name) };
+      return { name: words.join(" "), icon, artwork: reactionArt.get(name.toLowerCase()), loved: lovedFoods.has(name) };
     });
 }
 

@@ -1812,10 +1812,15 @@ export function foodReactionGame(rounds) {
   function fillCard(target, round) {
     const art = target.querySelector(".reaction-art");
     target.querySelector(".reaction-name").textContent = round.name;
-    art.dataset.illustrated = String(round.artwork >= 0);
-    art.textContent = round.artwork >= 0 ? "" : round.icon;
-    art.style.backgroundPosition = round.artwork >= 0
-      ? (round.artwork % 3 * 50) + "% " + (Math.floor(round.artwork / 3) * 50) + "%" : "";
+    // Use an ordinary transparent image so WebKit need not composite a masked sprite.
+    art.textContent = round.icon;
+    if (!round.artwork) return;
+    const image = new Image();
+    image.alt = "";
+    image.draggable = false;
+    image.addEventListener("error", () => image.replaceWith(round.icon), { once: true });
+    image.src = round.artwork;
+    art.replaceChildren(image);
   }
 
   function guess(choice, dx = 0) {

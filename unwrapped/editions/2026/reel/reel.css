@@ -2070,15 +2070,26 @@ button.polaroid:not(.photo-answer) { padding: 0; cursor: zoom-in; }
   transform: rotate(calc(5deg * (1 - var(--reveal, 0)))) scale(calc(.97 + .03 * var(--reveal, 0)));
 }
 .reaction-upcoming[hidden] { display: none; }
-.reaction-art { display: grid; place-items: center; aspect-ratio: 1; min-height: 0; justify-self: center; font-size: 3.5rem; }
-.reaction-art[data-illustrated="true"] {
-  background-image: url("/theme/food-reactions.webp");
-  background-size: 300% 300%;
-  background-repeat: no-repeat;
-  mix-blend-mode: screen;
-  mask-image: linear-gradient(90deg, transparent, #000 12% 88%, transparent),
-    linear-gradient(transparent, #000 12% 88%, transparent);
-  mask-composite: intersect;
+/* Give the illustration a definite box even in WebKit's nested grid. */
+.reaction-art {
+  display: grid;
+  place-items: center;
+  position: relative;
+  justify-self: center;
+  height: 100%;
+  min-height: 0;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 16px;
+  font-size: 3.5rem;
+}
+.reaction-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
 }
 .reaction-name {
   margin: 0;
