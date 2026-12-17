@@ -172,9 +172,10 @@ to check playback. This option does not implement invitation checks.
 
 ### Manage invitations in Finnbook
 
-Sign in as Catherine and choose **Manage friends’ invitations** on the Finn
+Sign in as Catherine or Adam and choose **Manage friends’ invitations** on the Finn
 Unwrapped card, or open [Friends edition](https://finnbook.wahsin.ski/?invitations=2026).
-Only the `catherine` account with posting permission can manage links. Create a
+Both `catherine` and `adam` need posting permission. They share the invitation list
+and can view activity, retrieve active admin-created links and revoke each other’s invitations. Create a
 link for each guest and use **Copy link** or **Share**. New links use the most
 recently published friends HTML file by modification time. Refresh the page
 after publishing. A new release never changes an existing invitation.
@@ -193,7 +194,7 @@ when their reel calls `frameElement.rememberScene`. There is no backfill.
 
 ### Inspect friends activity in PocketBase
 
-The owner page reads `friendReviewActivity` through the authenticated list
+The invitation page reads `friendReviewActivity` through the authenticated list
 action. In PocketBase Admin, filter that view by `invitation` (the SHA-256 ID).
 The `sessions` column counts distinct page loads with events. The `reloads`
 column is the subset identified as refreshes. Neither is a unique viewer count.

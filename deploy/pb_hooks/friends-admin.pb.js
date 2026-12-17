@@ -4,7 +4,7 @@ routerAdd('POST', '/api/finnbook/invitations/2026', (e) => {
   e.response.header().set('Cache-Control', 'private, no-store');
   const user = e.auth;
   if (!user || user.collection().name !== 'users' ||
-      user.getString('username') !== 'catherine' || !user.getBool('canPost')) {
+      !['catherine', 'adam'].includes(user.getString('username')) || !user.getBool('canPost')) {
     throw new NotFoundError();
   }
 

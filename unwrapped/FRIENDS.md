@@ -1,6 +1,6 @@
 # Finn Unwrapped · Friends edition
 
-A friend gets a private link by text, taps it and unwraps Finn’s year without creating a Finnbook account. The sender can see when someone used that invitation, which scenes they reached and which controls they used. **Anyone with the full link can watch.** A forwarded link works until it expires or the owner revokes it.
+A friend gets a private link by text, taps it and unwraps Finn’s year without creating a Finnbook account. Both invitation administrators can see when someone used that invitation, which scenes they reached and which controls they used. **Anyone with the full link can watch.** A forwarded link works until it expires or an administrator revokes it.
 
 [Back to Finn Unwrapped](README.md) · [Publishing guide](../deploy/UNWRAPPED.md#friends-edition)
 
@@ -14,7 +14,7 @@ Curation matters even with access checks. A guest can save the downloaded file o
 
 ## Sending and managing invitations
 
-1. In Finnbook, choose **Manage friends’ invitations** below Finn Unwrapped. The owner can also open `/?invitations=2026` after signing in.
+1. In Finnbook, choose **Manage friends’ invitations** below Finn Unwrapped. Either invitation administrator can also open `/?invitations=2026` after signing in.
 2. Check the publication date, enter an alias such as `alex` and choose **Create link**. Use up to 48 ASCII letters, digits, underscores or hyphens. Choose a different alias for each friend or household so the results are easy to interpret.
 3. Use **Share** where supported, or **Copy link** and paste the whole URL into a private message. Use **View link** to retrieve an active link created on this page. The address bar on the guest page drops the secret.
 4. Choose **Refresh** to see recent views. **Revoke** asks for confirmation and removes that invitation and its activity. Other invitations keep working.
@@ -55,7 +55,7 @@ The receiving app decides whether to show a card and may reuse cached artwork. W
 
 The operator publishes a reviewed HTML file to private persistent storage over SSH. Its SHA-256 digest names the release. Finnbook selects the most recently published file by modification time. The server checks the selected release again on creation, so a stale admin page cannot silently issue a link for a different release. Publishing an update leaves existing invitations pinned to their original file.
 
-The [admin endpoint](../deploy/pb_hooks/friends-admin.pb.js) accepts authenticated POST requests at `/api/finnbook/invitations/2026`. It checks the configured owner username, the `users` collection and posting permission on the server. Posting permission alone is insufficient. The actions are `list`, `create`, `reveal` and `revoke`. Only creation and explicit retrieval return the secret. The list contains invitation IDs, release hashes, aliases, expiration times, recovery availability and activity summaries.
+The [admin endpoint](../deploy/pb_hooks/friends-admin.pb.js) accepts authenticated POST requests at `/api/finnbook/invitations/2026`. The server requires a signed-in `users` account on the two-parent allowlist with posting permission. Both administrators share the same invitations and activity. Either can retrieve or revoke links created by the other. Posting permission alone is insufficient. The actions are `list`, `create`, `reveal` and `revoke`. Only creation and explicit retrieval return the secret. The list contains invitation IDs, release hashes, aliases, expiration times, recovery availability and activity summaries.
 
 PocketBase generates 64 cryptographically random hexadecimal characters, giving 256 bits of randomness. The invitation ID is the SHA-256 hash of that text. The URL has this form, with a placeholder in place of the secret.
 
@@ -99,7 +99,7 @@ The [PocketBase migration](../scrapbook/pb_migrations/1758000000_friend_review_a
 | `friendReviewEvents` | One row per accepted event. Filter by invitation hash and session, then sort by `created` for the order received by the server. |
 | `friendReviewActivity` | A SQL view grouping by invitation, alias, edition and release. It provides event count, distinct sessions, reload sessions, distinct scene positions, total scenes, furthest position and scene, and the first and last server timestamps. |
 
-The invitation admin page joins these summaries to the invitation list by hash through the owner endpoint. It displays server timestamps in local time. Direct PocketBase collection access is restricted to superusers. The family edition continues to use its own `reviewEvents` and `reviewActivity` collections. The friends activity records exclude raw link secrets, device identifiers, IP addresses and watch duration. No third-party analytics service is involved.
+The invitation admin page joins these summaries to the invitation list by hash through the admin endpoint. It displays server timestamps in local time. Direct PocketBase collection access is restricted to superusers. The family edition continues to use its own `reviewEvents` and `reviewActivity` collections. The friends activity records exclude raw link secrets, device identifiers, IP addresses and watch duration. No third-party analytics service is involved.
 
 ### Where invitations live
 

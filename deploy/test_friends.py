@@ -155,7 +155,7 @@ class InvitationTest(unittest.TestCase):
           const users = app.findCollectionByNameOrId('users');
           users.fields.add(new TextField({name: 'username'}), new BoolField({name: 'canPost'}));
           app.save(users);
-          for (const name of ['catherine', 'viewer', 'poster']) {
+          for (const name of ['catherine', 'adam', 'viewer', 'poster']) {
             const user = new Record(users);
             user.set('username', name);
             user.set('canPost', name !== 'viewer');
@@ -231,6 +231,7 @@ class InvitationTest(unittest.TestCase):
                 return json.load(response)['token']
 
         owner = login('catherine')
+        adam = login('adam')
         for token in ['', login('viewer'), login('poster')]:
             for action in ['list', 'create', 'reveal', 'revoke']:
                 self.admin(token, 404, action=action)
@@ -273,7 +274,7 @@ class InvitationTest(unittest.TestCase):
         superuser = login('fixture', '_superusers')
         for collection in ['friendReviewEvents', 'friendReviewActivity']:
             path = self.base + '/api/collections/' + collection + '/records'
-            for token in ['', owner]:
+            for token in ['', owner, adam]:
                 with self.assertRaises(HTTPError) as denied:
                     urlopen(Request(path, headers={'Authorization': token}))
                 self.assertEqual(denied.exception.code, 403)
@@ -284,6 +285,8 @@ class InvitationTest(unittest.TestCase):
         self.assertEqual(records[0]['scene'], 'finnale')
         self.assertTrue(records[0]['lastSeen'])
         rows = self.admin(owner, action='list')['invitations']
+        self.assertEqual(self.admin(adam, action='list')['invitations'], rows)
+        self.assertEqual(self.admin(adam, action='reveal', id=key)['secret'], secret)
         activity = {row['label']: row['activity'] for row in rows}
         self.assertIsNone(activity['old'])
         self.assertAlmostEqual(activity['Alex'].pop('lastViewed') / 1000, time.time(), delta=5)
@@ -292,7 +295,7 @@ class InvitationTest(unittest.TestCase):
         old_id = friends.digest(legacy.encode())
         self.admin(owner, 404, action='reveal', id=old_id)
         self.admin(owner, 404, action='revoke', id='../bad')
-        self.admin(owner, 204, action='revoke', id=key)
+        self.admin(adam, 204, action='revoke', id=key)
         self.request(secret)
         self.progress(secret, 2, code=404)
         for name in ('friendReviewEvents', 'friendReviewActivity'):
@@ -302,7 +305,8 @@ class InvitationTest(unittest.TestCase):
         self.admin(owner, 204, action='revoke', id=old_id)
         self.request(legacy)
 
-        expiring = self.admin(owner, 201, action='create', release=release, label='Sam')
+        expiring = self.admin(adam, 201, action='create', release=release, label='Sam')
+        self.assertEqual(self.admin(owner, action='reveal', id=expiring['id'])['secret'], expiring['secret'])
         folder = self.root / 'disk/unwrapped/friends-2026'
         encrypted = folder / 'encrypted' / expiring['id']
         self.assertNotIn(expiring['secret'], encrypted.read_text())
