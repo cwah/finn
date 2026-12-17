@@ -2638,15 +2638,29 @@ button.polaroid:not(.photo-answer) { padding: 0; cursor: zoom-in; }
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
-.friends-edition :is(.cast-photo, .photo-answer-image) > img {
-  background: #fff5dc;
-  padding: 4%;
+/* One paper surface behind the portrait and name avoids seams on rotated buttons. */
+.friends-edition .photo-quiz .photo-answer {
+  border: 0;
+  padding: var(--frame-edge) var(--frame-edge) 0;
+  box-shadow: 1px 5px 14px #170a1d7d;
 }
-
-.friends-edition [data-cast="mom"] { --portrait-paper: #89d8cb; }
-.friends-edition [data-cast="dad"] { --portrait-paper: #ffb18f; }
+.friends-edition .photo-quiz .photo-answer::before { top: -4px; }
+.friends-edition .photo-quiz .photo-answer[aria-pressed="true"] { outline: 2px solid var(--paper); }
+.friends-edition :is([data-cast="mom"], [data-answer="Mom"]) { --portrait-paper: #89d8cb; }
+.friends-edition :is([data-cast="dad"], [data-answer="Dad"]) { --portrait-paper: #ffb18f; }
 .friends-edition [data-cast="babka"] { --portrait-paper: #bfaff5; }
+.friends-edition .photo-answer-image > img,
 .friends-edition #in-the-frame [data-cast] > img {
   background: var(--portrait-paper);
   padding: 4%;
 }
+
+/* Center the drawn figures independently of their uneven transparent margins. */
+.friends-edition #in-the-frame .cast-photo { background: var(--portrait-paper); }
+.friends-edition #in-the-frame .cast-photo > img {
+  background: transparent;
+  pointer-events: none;
+}
+.friends-edition .cast-photo[data-cast="mom"] > img { transform: translate(4.2%, -.5%); }
+.friends-edition .cast-photo[data-cast="dad"] > img { transform: translate(-0.36%, 0.22%); }
+.friends-edition .cast-photo[data-cast="babka"] > img { transform: translate(2.2%, -8.6%) scale(1.35); }

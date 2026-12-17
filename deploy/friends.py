@@ -286,7 +286,7 @@ def manage(args):
         echo "$expires"
     """, args.release, key, args.label)
     print('Invitation ID', key, 'expires', datetime.fromtimestamp(int(expiry), timezone.utc).isoformat())
-    origin = '' if args.local_root else 'https://finnbook.com'
+    origin = '' if args.local_root else 'https://finnbook.wahsin.ski'
     print(origin + '/unwrapped/2026/invite/#' + secret)
 
 
