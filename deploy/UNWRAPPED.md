@@ -112,7 +112,7 @@ and the underlying `reviewEvents` collection require administrator access.
 Only authorized reel viewers can submit their own events. Logging is best
 effort and runs in the authenticated reel with a published data release.
 
-## Friends and family edition
+## Friends edition
 
 The guest reel uses a separate entry point and one self-contained HTML file. Only
 the invitation landing page ships publicly. Deploy the updated hooks with the
