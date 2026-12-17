@@ -14,8 +14,18 @@
 </style>
 <main><h1>Finn Unwrapped</h1><p role="status">Unwrapping Finn’s year…</p></main>
 <script type="module">
-const secret = location.hash.slice(1);
-history.replaceState(null, "", location.pathname);
+// Only resume an invitation on its own history entry, never on a bare link.
+const storageKey = "finn.unwrapped.2026.invite";
+let secret = location.hash.slice(1);
+try {
+  if (secret) sessionStorage.removeItem(storageKey);
+  else if (history.state?.friendsInvite) secret = sessionStorage.getItem(storageKey) || "";
+} catch { /* The original link still works when storage is blocked. */ }
+if (location.hash) history.replaceState(null, "", location.pathname);
+// Opening another invitation in this tab can be a fragment-only navigation.
+window.addEventListener("hashchange", () => {
+  if (location.hash) location.reload();
+});
 const stage = document.createElement("div");
 const frame = document.createElement("iframe");
 frame.title = "Finn Unwrapped 2026";
@@ -34,9 +44,18 @@ async function load(check = false) {
     const response = await fetch(url, {
       headers: { "X-Finn-Invite": secret }, credentials: "omit", cache: "no-store", redirect: "error",
     });
-    if (response.status === 404) return stop("This invitation is no longer available.");
+    if (response.status === 404) {
+      try {
+        if (sessionStorage.getItem(storageKey) === secret) sessionStorage.removeItem(storageKey);
+      } catch { /* Storage may be blocked. */ }
+      return stop("This invitation is no longer available.");
+    }
     if (!response.ok) throw new Error();
     if (check) return;
+    try {
+      sessionStorage.setItem(storageKey, secret);
+      history.replaceState({ friendsInvite: true }, "", location.pathname);
+    } catch { /* Reopening the original invitation remains available. */ }
     frame.srcdoc = await response.text();
     stage.append(frame);
     document.body.append(stage);

@@ -190,6 +190,12 @@ links pinned to the original review. Revoke outstanding invitations to withdraw
 an older edition. Anyone holding a forwarded link can view it until expiry or
 revocation. Neither action erases already downloaded media or screenshots.
 
-Run `python3 -B deploy/test_friends.py` with PocketBase on PATH for synthetic
+After a successful load the landing page keeps the invitation secret in
+session storage for a same-tab refresh. Every reload checks the invitation
+again. Share the original link from the invitation command, since the address
+bar no longer contains the secret. If storage is blocked, reopen that link.
+
+Run `node --test deploy/test_friends_invite.mjs` for refresh behavior and
+`python3 -B deploy/test_friends.py` with PocketBase on PATH for synthetic
 export and HTTP tests. For a local rehearsal, put `--local-root DIR` before
 each command to use an isolated test disk and print relative links.
