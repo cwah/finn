@@ -171,7 +171,23 @@ For a hosted preview, use an authenticated server or SSH tunnel and pass
 `--show-approved-friends` to the preview server. Open `/friends.html#fann-message`
 to check playback. This option does not implement invitation checks.
 
-### Publish and manage links
+### Manage invitations in Finnbook
+
+Sign in as Catherine and choose **Manage friends’ invitations** on the Finn
+Unwrapped card, or open [Friends edition](https://finnbook.wahsin.ski/?invitations=2026).
+Only the `catherine` account with posting permission can manage links. Create a
+link for each guest and use **Copy link** or **Share**. New links use the most
+recently published friends HTML file by modification time. Refresh the page
+after publishing. A new release never changes an existing invitation.
+
+The list includes command-line invitations. Only active invitations created
+on this page have a recoverable URL. The server keeps an encrypted copy in
+the private `encrypted/` directory alongside `invites/`. Revocation removes
+both files. Rotating the users collection's token signing secret prevents
+recovery of previously encrypted links. They still work until revoked or
+expired. If a link cannot be recovered, revoke it and issue another.
+
+### Publish and manage links from Terminal
 
 Run these commands from the repository root. Set `FINN_RENDER_SSH` to the
 `user@host` shown under Render → Connect → SSH in each new terminal.
@@ -197,7 +213,7 @@ python3 -B deploy/friends.py revoke 'replace-with-invitation-id'
 ```
 
 Use a different alias for each person. Share the entire printed HTTPS link,
-including the fragment, privately. The secret appears only at creation. Losing
+including the fragment, privately. The command prints the secret only at creation. Losing
 a link means revoking its ID and issuing another. The server stores the hash,
 release, expiry and alias under `/pb/pb_data/unwrapped/friends-2026/invites`.
 Each link lasts 30 days from issue. Publishing another edition leaves existing

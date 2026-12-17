@@ -94,3 +94,75 @@ html.review-open, html.review-open body {
   overflow: hidden;
   overscroll-behavior: none;
 }
+
+.review-admin {
+  background: var(--surface);
+  border-radius: 20px;
+  box-shadow: var(--shadow-card);
+}
+.review-admin > a:last-child {
+  display: block;
+  text-align: center;
+  padding: 14px;
+  font-weight: 650;
+  font-size: .92rem;
+}
+.review-admin > a:last-child, .invitations a { color: #5130ad; text-decoration: none; }
+.invitations { max-width: var(--maxw); margin: auto; padding: 8px 16px; }
+.invitations header {
+  margin: 16px 0;
+  padding: 22px;
+  border-radius: var(--radius);
+  background: linear-gradient(125deg, #6540cf, #402191);
+  color: white;
+}
+.invitations header small {
+  color: #d0f477;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+.invitations h2 { margin: 4px 0; font-size: 1.85rem; letter-spacing: -.04em; }
+.invitations p { margin: 5px 0 0; font-size: .91rem; }
+.invitations :is(form, article) {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 16px;
+  box-shadow: var(--shadow-card);
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.invitations label { font-weight: 700; font-size: 1.1rem; }
+.invitations :is(form, article) :is(p, small) { color: var(--text-dim); }
+.invitations small { display: block; margin-top: 6px; }
+.invite-actions { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.invitations :is(input, button) {
+  font: inherit;
+  font-size: 1rem;
+  min-height: 44px;
+  border-radius: 12px;
+  padding: 9px 12px;
+}
+.invitations input {
+  width: 100%;
+  min-width: 0;
+  color: var(--text);
+  background: white;
+  border: 1px solid #adbca8;
+}
+.invitations input[readonly] { margin-top: 12px; }
+.invitations button {
+  flex: none;
+  cursor: pointer;
+  border: none;
+  color: #49279d;
+  background: #efeaff;
+  font-weight: 650;
+  font-size: .92rem;
+}
+.invitations button:disabled, .invitations[aria-busy] button { opacity: .6; }
+.invitations .invite-primary { color: white; background: #5531b4; }
+.invitations #reload, .invitations .invite-revoke { margin-left: auto; background: transparent; }
+.invitations .invite-revoke { color: var(--warn); }
+.invitations div[role=status]:not(:empty) { margin-bottom: 12px; }
+.invitations summary { cursor: pointer; padding: 14px 0; font-weight: 650; }

@@ -255,3 +255,9 @@ export function logReview(event) {
     keepalive: true,
   }).catch(() => {});
 }
+
+export function manageInvitations(action, params = {}) {
+  return request('/api/finnbook/invitations/2026', {
+    method: 'POST', body: { action, ...params },
+  });
+}

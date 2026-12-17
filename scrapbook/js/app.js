@@ -369,12 +369,19 @@ async function init() {
   // have to be worked out.
   document.getElementById('babyAge').textContent = ageStamp(birthDate, new Date().toISOString());
 
+  if (config.canManageInvitations && new URLSearchParams(location.search).get('invitations') === '2026') {
+    document.querySelector('.bottom-tray').remove();
+    document.querySelector('#scrubber').hidden = true;
+    const { initInvitations } = await import('./invitations.js');
+    return initInvitations(timeline, currentAuthorId);
+  }
+
   initLightbox(timeline);
 
   if (config.reviewEnabled) {
     optional('year in review', async () => {
       const { initReview } = await import('./review.js');
-      await initReview(timeline, placeCard, scrubber, currentAuthorId);
+      await initReview(timeline, placeCard, scrubber, currentAuthorId, config.canManageInvitations);
     });
   }
 

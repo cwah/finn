@@ -1,0 +1,83 @@
+// Manage the same private files as deploy/friends.py. Only explicit create
+// and reveal requests return a bearer secret, never the invitation index.
+routerAdd('POST', '/api/finnbook/invitations/2026', (e) => {
+  e.response.header().set('Cache-Control', 'private, no-store');
+  const user = e.auth;
+  if (!user || user.collection().name !== 'users' ||
+      user.getString('username') !== 'catherine' || !user.getBool('canPost')) {
+    throw new NotFoundError();
+  }
+
+  const root = e.app.dataDir() + '/unwrapped/friends-2026/';
+  const invites = root + 'invites/';
+  const vault = root + 'encrypted/';
+  const now = Math.floor(Date.now() / 1000);
+  const hex = /^[a-f0-9]{64}$/;
+  const { action, id, label, release } = e.requestInfo().body;
+  function optional(read, fallback) {
+    try { return read(); } catch (err) {
+      if (String(err).includes('no such file or directory')) return fallback;
+      throw err;
+    }
+  }
+  function readInvite(key) {
+    if (typeof key !== 'string' || !hex.test(key)) return null;
+    const raw = optional(() => toString($os.readFile(invites + key)), '');
+    const match = /^([a-f0-9]{64}) ([0-9]{10}) ([a-zA-Z0-9_-]{1,48})$/.exec(raw.trim());
+    if (!match) return null;
+    return { id: key, release: match[1], expires: Number(match[2]), label: match[3] };
+  }
+  function latest() {
+    const files = optional(() => $os.readDir(root + 'releases'), []);
+    return files.filter(f => !f.isDir() && /^[a-f0-9]{64}\.html$/.test(f.name()))
+      .map(f => ({ release: f.name().slice(0, 64), published: f.info().modTime().unixMilli() }))
+      .sort((a, b) => b.published - a.published)[0] || null;
+  }
+  // Separate this purpose from token signing. Rotating the collection secret
+  // disables recovery, but verification and revocation still work by hash.
+  function encryptionKey() {
+    const key = user.collection().authToken.secret;
+    if (!key) throw new Error('Missing invitation key');
+    return $security.hs256('finnbook/friends/2026/recovery', key).slice(0, 32);
+  }
+  if (action === 'list') {
+    const entries = optional(() => $os.readDir(invites), []);
+    const rows = entries.map(f => readInvite(f.name())).filter(Boolean);
+    for (const row of rows) {
+      row.available = row.expires > now && optional(() => !!$os.stat(vault + row.id), false);
+    }
+    return e.json(200, { edition: latest(), invitations: rows.sort((a, b) => b.expires - a.expires) });
+  }
+  if (action === 'create') {
+    if (typeof label !== 'string' || !/^[a-zA-Z0-9_-]{1,48}$/.test(label) ||
+        !release || release !== latest()?.release) throw new BadRequestError();
+    const secret = $security.randomStringWithAlphabet(64, '0123456789abcdef');
+    const key = $security.sha256(secret);
+    const expires = now + 30 * 86400;
+    $os.mkdirAll(invites, 0o700);
+    $os.mkdirAll(vault, 0o700);
+    $os.writeFile(vault + key, $security.encrypt(secret, encryptionKey()), 0o600);
+    try {
+      $os.writeFile(invites + key, release + ' ' + expires + ' ' + label + '\n', 0o600);
+    } catch (err) {
+      $os.remove(vault + key);
+      throw err;
+    }
+    return e.json(201, { id: key, label, expires, release, secret });
+  }
+  const row = readInvite(id);
+  if (!row) throw new NotFoundError();
+  if (action === 'revoke') {
+    $os.remove(invites + id);
+    optional(() => $os.remove(vault + id), null);
+    return e.noContent(204);
+  }
+  if (action === 'reveal' && row.expires > now) {
+    const encrypted = optional(() => toString($os.readFile(vault + id)), '');
+    if (!encrypted) throw new NotFoundError();
+    const secret = toString($security.decrypt(encrypted, encryptionKey()));
+    if ($security.sha256(secret) !== id) throw new NotFoundError();
+    return e.json(200, { secret });
+  }
+  throw new NotFoundError();
+});

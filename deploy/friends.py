@@ -234,7 +234,7 @@ def build(mobile=False):
 
 
 def manage(args):
-    # Only the operator's existing Render SSH key can publish or manage invitations.
+    # The command-line workflow uses the operator’s Render SSH key.
     root = (args.local_root or Path('/pb/pb_data')) / 'unwrapped/friends-2026'
 
     def run(script, *values, payload=b''):
@@ -257,7 +257,7 @@ def manage(args):
         return
     if args.command == 'revoke':
         require(re.fullmatch('[0-9a-f]{64}', args.id), 'Use the invitation ID from list')
-        run('rm "invites/$1"', args.id)
+        run('rm "invites/$1"; rm -f "encrypted/$1"', args.id)
         print('Revoked', args.id)
         return
     require(re.fullmatch('[0-9a-f]{64}', args.release), 'Use the preview SHA-256')

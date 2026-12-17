@@ -140,8 +140,25 @@ class InvitationTest(unittest.TestCase):
         self.root = Path(tmp.name)
         hooks = self.root / 'hooks'
         hooks.mkdir()
-        for name in ['friends.html', 'friends.pb.js', 'review.pb.js', 'review-content.pb.js', 'cache.pb.js']:
+        for name in ['friends.html', 'friends.pb.js', 'friends-admin.pb.js', 'review.pb.js', 'review-content.pb.js', 'cache.pb.js']:
             shutil.copy(friends.HERE / 'pb_hooks' / name, hooks)
+        migrations = self.root / 'pb_migrations'
+        migrations.mkdir()
+        (migrations / '1750000000_fixture.js').write_text("""
+        migrate(app => {
+          const users = app.findCollectionByNameOrId('users');
+          users.fields.add(new TextField({name: 'username'}), new BoolField({name: 'canPost'}));
+          app.save(users);
+          for (const name of ['catherine', 'viewer', 'poster']) {
+            const user = new Record(users);
+            user.set('username', name);
+            user.set('canPost', name !== 'viewer');
+            user.set('email', name + '@example.com');
+            user.setPassword('fixture-password');
+            app.save(user);
+          }
+        });
+        """)
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
             address = '127.0.0.1:' + str(sock.getsockname()[1])
@@ -173,6 +190,71 @@ class InvitationTest(unittest.TestCase):
             if code == 200:
                 self.assertIn('no-store', response.headers['Cache-Control'])
             return response.read()
+
+    def admin(self, token='', code=200, **body):
+        req = Request(self.base + '/api/finnbook/invitations/2026', json.dumps(body).encode(),
+                      {'Authorization': token, 'Content-Type': 'application/json'})
+        try:
+            response = urlopen(req, timeout=5)
+        except HTTPError as error:
+            response = error
+        with response:
+            data = response.read()
+            self.assertEqual(response.status, code, data)
+            self.assertIn('no-store', response.headers['Cache-Control'])
+            return json.loads(data) if data else None
+
+    def test_admin(self):
+        def login(name):
+            req = Request(self.base + '/api/collections/users/auth-with-password',
+                          json.dumps(dict(identity=name+'@example.com', password='fixture-password')).encode(),
+                          {'Content-Type': 'application/json'})
+            with urlopen(req) as response:
+                return json.load(response)['token']
+
+        owner = login('catherine')
+        for token in ['', login('viewer'), login('poster')]:
+            for action in ['list', 'create', 'reveal', 'revoke']:
+                self.admin(token, 404, action=action)
+        self.assertIsNone(self.admin(owner, action='list')['edition'])
+        content = b'<html>approved friends edition</html>'
+        release = friends.digest(content)
+        preview = self.root / 'preview'
+        preview.write_bytes(content)
+        with patch.object(friends, 'PREVIEW', preview):
+            self.command('publish', release=release)
+        legacy = self.command('invite', label='old', release=release).strip().split('#')[1]
+        self.admin(owner, 400, action='create', release=release, label='../bad')
+        self.admin(owner, 400, action='create', release='0'*64, label='A')
+        created = self.admin(owner, 201, action='create', release=release, label='Alex')
+        key, secret = created['id'], created['secret']
+        self.assertEqual(key, friends.digest(secret.encode()))
+        self.assertEqual(self.request(secret, code=200), content)
+        listing = self.admin(owner, action='list')
+        self.assertEqual(listing['edition']['release'], release)
+        self.assertNotIn(secret, str(listing))
+        self.assertEqual({i['label']: i['available'] for i in listing['invitations']},
+                         {'Alex': True, 'old': False})
+        self.assertEqual(self.admin(owner, action='reveal', id=key)['secret'], secret)
+        old_id = friends.digest(legacy.encode())
+        self.admin(owner, 404, action='reveal', id=old_id)
+        self.admin(owner, 404, action='revoke', id='../bad')
+        self.admin(owner, 204, action='revoke', id=key)
+        self.request(secret)
+        self.admin(owner, 404, action='reveal', id=key)
+        self.request(legacy, code=200)
+        self.admin(owner, 204, action='revoke', id=old_id)
+        self.request(legacy)
+
+        expiring = self.admin(owner, 201, action='create', release=release, label='Sam')
+        folder = self.root / 'disk/unwrapped/friends-2026'
+        encrypted = folder / 'encrypted' / expiring['id']
+        self.assertNotIn(expiring['secret'], encrypted.read_text())
+        (folder / 'invites' / expiring['id']).write_text(release + ' 1000000000 Sam')
+        self.admin(owner, 404, action='reveal', id=expiring['id'])
+        self.assertFalse(self.admin(owner, action='list')['invitations'][0]['available'])
+        self.command('revoke', id=expiring['id'])
+        self.assertFalse(encrypted.exists())
 
     def test_independent_links(self):
         content = b'<html>friends fixture</html>'

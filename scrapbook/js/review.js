@@ -41,7 +41,7 @@ function keepPortrait(stage) {
   };
 }
 
-export async function initReview(timeline, placeCard, scrubber, userId) {
+export async function initReview(timeline, placeCard, scrubber, userId, canManageInvitations) {
   watchReviewSession(userId);
   const theme = document.querySelector('meta[name="theme-color"]');
   const viewport = document.querySelector('meta[name="viewport"]');
@@ -183,24 +183,34 @@ export async function initReview(timeline, placeCard, scrubber, userId) {
     if (release === 'sample') card.querySelector('small').textContent = '2026 · Sample preview';
   }).catch(() => { card.querySelector('small').textContent = '2026 · Unavailable'; });
 
+  let entry = card;
+  if (canManageInvitations) {
+    entry = document.createElement('div');
+    entry.className = 'review-admin';
+    const manage = document.createElement('a');
+    manage.href = '/?invitations=2026';
+    manage.textContent = 'Manage friends’ invitations →';
+    entry.append(card, manage);
+  }
+
   // Undated entries stay first in placeCard and are skipped by the month scrubber.
   let timer;
   function release() {
-    if (card.dataset.memoryDate) return;
+    if (entry.dataset.memoryDate) return;
     if (Date.now() < unpin) {
       clearTimeout(timer);
       timer = setTimeout(release, unpin - Date.now());
       return;
     }
-    card.remove();
-    card.dataset.memoryDate = published.slice(0, 10);
-    card.dataset.happenedAt = published;
-    placeCard(card);
+    entry.remove();
+    entry.dataset.memoryDate = published.slice(0, 10);
+    entry.dataset.happenedAt = published;
+    placeCard(entry);
     scrubber.refresh();
     document.removeEventListener('visibilitychange', release);
   }
   if (Date.now() < unpin) {
-    timeline.prepend(card);
+    timeline.prepend(entry);
     document.addEventListener('visibilitychange', release);
   }
   release();
