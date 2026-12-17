@@ -140,6 +140,10 @@ before any conversion. For embedded thumbnails decode the base64 first.
   photo sets. `burrito` pins the extracted `finn_burrito.MP.jpg`.
   The exporter uses one frame for the wrapping paper. For the Paparazzi card,
   `photoStrip` maps two extracted JPEG filenames to hashes in top-to-bottom order.
+- `drawings` maps `mom`, `dad`, and `babka` to objects containing a curated
+  relative `file` and its `sha256`. The photographer quiz reuses Mom and Dad
+  unless `quizDrawings` supplies a separate pair in the same format. Without
+  drawings these scenes use counts and initials. Private photos stay excluded.
 - `stills` maps approved filenames under `assets/curated/` to hashes. Each needs
   an entry in `crops`, keyed by hash with fractional left, top, width and height.
   Optional `rotations` maps still hashes to clockwise degrees before cropping.

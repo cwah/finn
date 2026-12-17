@@ -2637,3 +2637,16 @@ button.polaroid:not(.photo-answer) { padding: 0; cursor: zoom-in; }
 #sleep-eras .sleep-styles-mosaic:has(> :last-child:nth-child(24)) {
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
+
+.friends-edition :is(.cast-photo, .photo-answer-image) > img {
+  background: #fff5dc;
+  padding: 4%;
+}
+
+.friends-edition [data-cast="mom"] { --portrait-paper: #89d8cb; }
+.friends-edition [data-cast="dad"] { --portrait-paper: #ffb18f; }
+.friends-edition [data-cast="babka"] { --portrait-paper: #bfaff5; }
+.friends-edition #in-the-frame [data-cast] > img {
+  background: var(--portrait-paper);
+  padding: 4%;
+}

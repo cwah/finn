@@ -1,4 +1,5 @@
-import { heartIcon } from "/shared/reel-interactions.js";
+import { photoCountBars } from "/shared/reel-charts.js";
+import { heartIcon, familyPhotoTiles, interactionHint, pinnedPhotoChoices, statTiles } from "/shared/reel-interactions.js";
 import { createReelEffects } from "/reel-effects.js";
 import { createReelSoundtrack } from "/reel-soundtrack.js";
 
@@ -406,4 +407,42 @@ export function diaperStack(diaperTotal, estimateDiapers) {
     copy: (estimateDiapers ? "diapers Finn went through (estimated)." : "diapers Finn went through (recorded).") +
       " Stacked flat, they’d be roughly " + format(diaperStackFeet) + diaperStackComparison,
   };
+}
+
+export function cameraScenes(appearances, photographerCounts, castPhotos, quizPhotos) {
+  const photographerNames = photographerCounts.map(([name]) => name);
+  const [[mom, momCount], [dad, dadCount]] = photographerCounts;
+  const photoQuizWinner = [momCount, dadCount].every(n => Number.isInteger(n) && n >= 0) && momCount !== dadCount
+    ? (momCount > dadCount ? mom : dad) : null;
+  const mediaCount = count => Number.isFinite(count) ? count.toLocaleString("en-US") : "Pending";
+  const hasAppearanceCounts = appearances.some(({ breakdown, total }) => breakdown.length || Number.isFinite(total));
+  return [
+    {
+      id: "in-the-frame", readMs: 5200, aliases: ["photo-company"], kind: "plate-scene photo-breakdown", heading: "In the|frame.",
+      label: "The supporting cast",
+      copy: hasAppearanceCounts
+        ? "Photos and videos with Finn."
+        : "Counts are pending review of who appears with Finn in each photo or video.",
+      interaction: () => familyPhotoTiles(appearances, castPhotos),
+    },
+    {
+      id: "behind-the-camera", aliases: ["photo-credit"], kind: photoQuizWinner ? "question photo-quiz" : "plate-scene photo-breakdown",
+      heading: "Behind|the camera.",
+      label: "The family camera roll",
+      copy: photoQuizWinner ? "Who took more photos of Finn?" : "Photos taken by Mom and Dad.",
+      quiz: photoQuizWinner ? {
+        answers: photographerNames,
+        correct: photoQuizWinner,
+        visual: {
+          ...photoCountBars(photographerCounts),
+          choices: pinnedPhotoChoices(photographerNames, quizPhotos),
+          hint: interactionHint("Tap your pick."),
+        },
+        stableFeedback: true,
+      } : undefined,
+      interaction: photoQuizWinner ? undefined : () => statTiles(photographerCounts.map(([name, count]) => [
+        "Taken by " + name, mediaCount(count),
+      ])),
+    },
+  ];
 }

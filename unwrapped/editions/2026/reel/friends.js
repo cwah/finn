@@ -3,7 +3,7 @@ import { mountReel } from "/shared/reel-player.js";
 import { visualTrend } from "/shared/reel-charts.js";
 import { collectibleCarousel, flavorUniverse, nursingRecord, metricSwitcher, rhythmExplorer, milestoneTimeline, artworkGallery, foodRanking, dreamDial,
   signatureSleepStyles, statTiles, polaroidSpread, polaroidPile, foodReactionGame } from "/shared/reel-interactions.js";
-import { diaperStack, milkMetrics, flavors, orderSleepEras, foodLabel, reactions, reelSound, fannMessage } from "/reel-common.js";
+import { cameraScenes, diaperStack, milkMetrics, flavors, orderSleepEras, foodLabel, reactions, reelSound, fannMessage } from "/reel-common.js";
 import { finnaleDeck } from "/finnale.js";
 
 const { covers, care, portrait, highlights, food, sleep, travel, camera, milestones, works, months, audio, message } =
@@ -47,6 +47,13 @@ chapter("Hello, world", "coral", "hello", "intro",
   { id: "hello", wait: true, kind: "cover", art: "hello", artworkText: "2026", heading: "Small human,|big year.", label: "Finn Unwrapped" },
   { ...hello, id: "unwrap", wait: true, wrapPhoto: covers.strip }, hello);
 
+document.documentElement.classList.add("friends-edition");
+const appearances = ["Mom", "Dad", "Babka"].map(name => {
+  const role = name.toLowerCase();
+  const { photos, videos } = camera.appearances[role];
+  return { name, role, breakdown: [format(photos) + " photos", format(videos) + " videos"] };
+});
+const photographerCounts = [["Mom", camera.byParent.mom], ["Dad", camera.byParent.dad]];
 chapter("Everybody loves Finn", "coral", "star", "rose",
   { id: "paparazzi", kind: "photo-scene", edgeArrows: true, heading: "Everybody|loves Finn.",
     interaction() {
@@ -55,6 +62,7 @@ chapter("Everybody loves Finn", "coral", "star", "rose",
         statTiles([["Photos", format(camera.photos)], ["Videos", format(camera.videos)], ["Life in photos", camera.percent + "%"]]));
       return panel;
     } },
+  ...cameraScenes(appearances, photographerCounts, camera.drawings, camera.quizDrawings ?? camera.drawings),
   { id: "finn-in-motion", kind: "photo-scene film-scene", heading: "Finn in|motion.",
     graphic: "/theme/vintage-film-camera.webp", graphicEffect: "film-reels",
     label: "Mom and Dad’s videos", value: runtime,
@@ -66,7 +74,7 @@ chapter("Little legs, big adventures", "periwinkle", "travel", "blue",
   { id: "travel", kind: "split-stat", art: "travel", heading: "Little legs,|big adventures.",
     value: format(travel.trips), copy: "overnight trips by car and plane" },
   { id: "airtime", readMs: 5000, kind: "comparison-scene", backdrop: "clouds", heading: "Getting|airtime.",
-    label: travel.destinations.join(" · "), value: "≈" + format(travel.miles), copy: "miles flown. That’s about " +
+    label: travel.destinations.join(" · "), value: "~" + format(travel.miles), copy: "miles flown. That’s about " +
       Math.round(travel.miles / 24901 * 100) + "% of the way around Earth." });
 
 chapter("A taste of everything", "lime", "food", "green",
@@ -146,7 +154,7 @@ const cards = [
     photos: [{ src: covers.dining, alt: "The Life of a Showbaby", zoom: 1 }], rows: food.top.slice(0, 5).map(([name, count]) => row(name, count + "×")) },
   { key: "dreamland", title: "Dreamland", value: sleep.percent + "%", caption: "of his life asleep (estimated)",
     photos: [{ src: covers.dreamland, alt: "Dreamland" }], rows: [] },
-  { key: "paparazzi", title: "Paparazzi", value: format(camera.photos + camera.videos),
+  { key: "paparazzi", title: "Paparazzi", value: format(camera.mediaTotal),
     caption: "photos and videos by parents", filmstrip: true, photos: [{ src: covers.paparazzi, alt: "Two close-ups of Finn" }],
     rows: [row("Life in photos", camera.percent + "%"), row("Videos", format(camera.videos)), row("Film runtime", runtime)] },
   { key: "time-machine", title: "Time Machine", value: "2026", caption: "a year of firsts",

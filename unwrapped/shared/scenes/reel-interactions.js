@@ -1911,8 +1911,12 @@ export function familyPhotoTiles(appearances, photos) {
     const entry = photos?.[role];
     const source = entry?.src ?? entry;
     const label = entry?.alt ?? "Finn with " + name;
-    const picture = photoFrame(source, label, "cast-photo", () => viewer.show(source, label, entry?.date));
+    const picture = photoFrame(source, label, "cast-photo", () => {
+      viewer.dialog.dataset.cast = role;
+      viewer.show(source, label, entry?.date);
+    });
     if (!picture) return;
+    picture.dataset.cast = role;
     picture.append(annotationIcon(expandPath));
     const row = list.children[index];
     row.classList.add("with-portrait");

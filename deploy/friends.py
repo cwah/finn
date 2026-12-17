@@ -17,7 +17,7 @@ import tempfile
 
 from upload_unwrapped import EDITIONS, HERE, SOUND_ASSETS, source, require, check_values
 from review_images import clean_embedded
-from friends_media import extras, still, friends_message, photo_strip
+from friends_media import checked, drawing, extras, still, friends_message, photo_strip
 
 ROOT = EDITIONS / '2026'
 DATA = ROOT / 'data'
@@ -76,6 +76,20 @@ def care_summary(care):
     return dict(left=round(care['nursingLeftPercent'], 1), hours=round(care['nursingHours'], 1),
                 pumpHours=round(pump['durationSeconds'] / 3600, 1), pumpDays=round(pump['durationSeconds'] / 86400, 1),
                 gallons=round(pump['volumeMl'] / 3785.411784, 1), diapers=int(diapers + .5))
+
+
+def cast_drawings(root, approved, roles):
+    # Drawings have a separate allowlist. Never substitute a family photo.
+    if not approved:
+        return None
+    require(set(approved) == set(roles), 'Check the approved portrait drawings')
+    drawings = {}
+    for role in roles:
+        item = approved[role]
+        path = source(root, item['file'])
+        require(path.suffix.lower() in ('.jpg', '.jpeg', '.png', '.webp'), 'Invalid drawing format')
+        drawings[role] = drawing(checked(path.read_bytes(), item['sha256']))
+    return drawings
 
 
 def project(data, rhythm, selection):
@@ -137,7 +151,20 @@ def project(data, rhythm, selection):
     eras = [dict(title=label(title), photos=photos(keys, title)) for title, keys in selection['sleep'].items()]
     require(gallery and eras and 2 <= len(milestones) <= 7, 'Check art, sleep and milestone selections')
     require(len(eras) == 6 and all(len(g['photos']) == 4 for g in eras), 'Select four photos per era')
+    curated = ROOT / 'assets/curated'
+    drawings = cast_drawings(curated, selection.get('drawings'), ('mom', 'dad', 'babka'))
+    quiz_drawings = cast_drawings(curated, selection.get('quizDrawings'), ('mom', 'dad'))
     media = camera['takenByBothParents']
+    # Match the family reel. The combined media scan has a different scope.
+    by_parent = {key: count(camera['byPhotographerPhotos'][key]) for key in ('mom', 'dad')}
+    appearances = {}
+    for role, fallback in [('mom', 'me'), ('dad', 'adam'), ('babka', 'babka')]:
+        people = camera['appearsWithFinn']
+        row = camera.get('appearsWithBabka') if role == 'babka' else None
+        if row is None:
+            row = people.get(camera.get('appearanceRoles', {}).get(role, role), people.get(fallback))
+        require(isinstance(row, dict), 'Missing appearance counts for ' + role)
+        appearances[role] = {field: count(row[field]) for field in ('photos', 'videos')}
     days = (date.fromisoformat(camera['through']) - times['Birth']).days + 1
     photographed = count(camera['nonDaycarePhotographedDays'])
     require(0 <= photographed <= days, 'Invalid photography coverage')
@@ -160,7 +187,9 @@ def project(data, rhythm, selection):
         portrait=photo(selection['portrait'], 'Hello, Finn'),
         highlights=photos(selection['highlights'], 'Finn in the spotlight'),
         camera=dict(percent=round(100 * photographed / days), timed=count(media['videosWithDuration']),
-                    photos=count(media['photos']), videos=count(media['videos']),
+                    photos=sum(by_parent.values()), byParent=by_parent, appearances=appearances,
+                    drawings=drawings, quizDrawings=quiz_drawings,
+                    mediaTotal=count(media['photos']) + count(media['videos']), videos=count(media['videos']),
                     minutes=count(round(media['videoRuntimeMinutes']))),
         travel=dict(destinations=sorted(map(label, selection['destinations'])),
                     miles=count(round(trip['greatCircleMiles'], -2)), trips=count(trip['completedTrips'])),

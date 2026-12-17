@@ -1,12 +1,12 @@
 import { mountReel } from "/shared/reel-player.js";
 import {
   rhythmExplorer, collectibleCarousel, milestoneTimeline, artworkGallery, yearReceipt, nursingRecord,
-  metricSwitcher, foodRanking, flavorUniverse, dreamDial, signatureSleepStyles, napFlipClock, familyPhotoTiles, statTiles,
-  interactionHint, pinnedPhotoChoices, polaroidSpread, polaroidPile, foodReactionGame,
+  metricSwitcher, foodRanking, flavorUniverse, dreamDial, signatureSleepStyles, napFlipClock, statTiles,
+  polaroidSpread, polaroidPile, foodReactionGame,
 } from "/shared/reel-interactions.js";
-import { flightMap, nighttimeSleepTrend, overnightTrend, photoCountBars } from "/shared/reel-charts.js";
+import { flightMap, nighttimeSleepTrend, overnightTrend } from "/shared/reel-charts.js";
 import { northAmerica } from "/north-america.js";
-import { diaperStack, milkMetrics, flavors, orderSleepEras, foodLabel, reactions, reelSound, fannMessage } from "/reel-common.js";
+import { cameraScenes, diaperStack, milkMetrics, flavors, orderSleepEras, foodLabel, reactions, reelSound, fannMessage } from "/reel-common.js";
 import { finnaleDeck } from "/finnale.js";
 
 const number = new Intl.NumberFormat("en-US");
@@ -69,14 +69,10 @@ const photoScanLabel = "Photography & supporting cast";
 const hasPhotoScan = Number.isFinite(photography?.photos);
 const photoAttribution = photography?.byPhotographerPhotos;
 const photographerCounts = [["Mom", photoAttribution?.mom], ["Dad", photoAttribution?.dad]];
-const photographerNames = photographerCounts.map(([name]) => name);
 const hasPhotographerCounts = photographerCounts.every(([, count]) => Number.isInteger(count) && count >= 0);
 const parentPhotoTotal = hasPhotographerCounts ? photoAttribution.mom + photoAttribution.dad : null;
 const castPhotos = photography?.castPhotos;
 const familyPhotos = photography?.familyPhotos ?? [];
-const photoQuizWinner = hasPhotographerCounts && photoAttribution.mom !== photoAttribution.dad
-  ? (photoAttribution.mom > photoAttribution.dad ? "Mom" : "Dad") : null;
-const mediaCount = value => format(value) ?? "Pending";
 const videoSeconds = photography?.finnVideoRuntimeSeconds;
 const parentMedia = photography?.takenByBothParents;
 const parentVideoSeconds = Number.isFinite(parentMedia?.videoRuntimeMinutes) ? parentMedia.videoRuntimeMinutes * 60 : null;
@@ -93,8 +89,6 @@ const appearances = [["Mom", "mom", "me"], ["Dad", "dad", "adam"], ["Babka", "ba
   const total = photography?.withPeople?.[role];
   return { name, role, breakdown, total };
 });
-const hasAppearanceBreakdown = appearances.some(({ breakdown }) => breakdown.length > 0);
-const hasAppearanceCounts = hasAppearanceBreakdown || appearances.some(({ total }) => Number.isFinite(total));
 const source = sample ? "Test data" : "";
 
 const { food, sleep, care } = snapshot ?? {};
@@ -290,33 +284,7 @@ addChapter("Everybody loves Finn", "coral", "star", "rose", [
       return content;
     },
   },
-  {
-    id: "in-the-frame", readMs: 5200, aliases: ["photo-company"], kind: "plate-scene photo-breakdown", heading: "In the|frame.",
-    label: "The supporting cast",
-    copy: hasAppearanceCounts
-      ? "Photos and videos with Finn."
-      : "Counts are pending review of who appears with Finn in each photo or video.",
-    interaction: () => familyPhotoTiles(appearances, castPhotos),
-  },
-  {
-    id: "behind-the-camera", aliases: ["photo-credit"], kind: photoQuizWinner ? "question photo-quiz" : "plate-scene photo-breakdown",
-    heading: "Behind|the camera.",
-    label: "The family camera roll",
-    copy: photoQuizWinner ? "Who took more photos of Finn?" : "Photos taken by Mom and Dad.",
-    quiz: photoQuizWinner ? {
-      answers: photographerNames,
-      correct: photoQuizWinner,
-      visual: {
-        ...photoCountBars(photographerCounts),
-        choices: pinnedPhotoChoices(photographerNames, photography?.quizPhotos),
-        hint: interactionHint("Tap your pick."),
-      },
-      stableFeedback: true,
-    } : undefined,
-    interaction: photoQuizWinner ? undefined : () => statTiles(photographerCounts.map(([name, count]) => [
-      "Taken by " + name, mediaCount(count),
-    ])),
-  },
+  ...cameraScenes(appearances, photographerCounts, castPhotos, photography?.quizPhotos),
   {
     id: "finn-in-motion", aliases: ["video-runtime"], kind: "photo-scene film-scene", heading: "Finn in|motion.",
     label: parentVideoOnly ? "Mom and Dad’s videos" : Number.isFinite(videoSeconds) ? photoScanLabel : "Runtime pending",

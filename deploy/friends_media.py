@@ -40,6 +40,17 @@ def still(raw, crop=None, width=720, strip=False, rotation=0):
     return url('image/jpeg', clean_image(result.stdout))
 
 
+def drawing(raw):
+    # Preserve transparent crayon edges on the Polaroid paper. Export just
+    # the first frame, with no embedded text, profiles or other metadata.
+    png = subprocess.check_output([
+        'ffmpeg', '-v', 'error', '-f', 'image2pipe', '-i', 'pipe:0',
+        '-map_metadata', '-1', '-frames:v', '1', '-an',
+        '-vf', "scale='min(iw,640)':-2:flags=lanczos,format=rgba",
+        '-c:v', 'png', '-f', 'image2pipe', 'pipe:1'], input=raw)
+    return url('image/png', clean_image(png))
+
+
 def extras(root, selection, images):
     raw = checked(source(root, 'finn_burrito.MP.jpg').read_bytes(), selection['burrito'])
     for name, key in selection['stills'].items():

@@ -44,6 +44,12 @@ class ExportTest(unittest.TestCase):
                                              lifetimeEstimateAsOf='2026-06-01T17:42:00Z', lifetimeEstimateHours=1401)),
                     photography=dict(milestonePhotos={'2026-01-01': {'Birth': photo}},
                                      familyPhotos=['private'], offMenuPhotos=[photo], through='2026-01-10',
+                                     byPhotographerPhotos=dict(mom=36, dad=71, through='private'),
+                                     castPhotos=dict(mom='private'), quizPhotos=dict(dad='private'),
+                                     appearanceRoles=dict(mom='me', dad='other'),
+                                     appearsWithFinn=dict(me=dict(photos=23, videos=4, dates='private'),
+                                                          other=dict(photos=18, videos=2), extra='private'),
+                                     appearsWithBabka=dict(photos=7, videos=1),
                                      nonDaycarePhotographedDays=8, finnaleDining=photo['src'],
                                      finnaleDreamland=photo['src'], sunFace=photo['src'],
                                      takenByBothParents=dict(photos=100, videos=8, videosWithDuration=8, videoRuntimeMinutes=10.5)),
@@ -65,6 +71,13 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(out['sleep']['percent'], 38)
         self.assertEqual(out['sleep']['night'], [dict(name='March', height=100)])
         self.assertEqual(out['camera']['percent'], 80)
+        self.assertIsNone(out['camera']['drawings'])
+        self.assertIsNone(out['camera']['quizDrawings'])
+        self.assertEqual(out['camera']['photos'], 107)
+        self.assertEqual(out['camera']['mediaTotal'], 108)
+        self.assertEqual(out['camera']['byParent'], dict(mom=36, dad=71))
+        self.assertEqual(out['camera']['appearances'], dict(
+            mom=dict(photos=23, videos=4), dad=dict(photos=18, videos=2), babka=dict(photos=7, videos=1)))
         self.assertEqual(out['food']['categories']['fruit'], ['apple'])
         self.assertEqual(out['food']['planetScales']['fruit'], .5)
         self.assertEqual(out['food']['planetScales']['seafood'], .43)
@@ -95,6 +108,21 @@ class MediaTest(unittest.TestCase):
         self.assertEqual(dimensions.strip(), b'80,60')
         with self.assertRaises(ValueError):
             friends_media.still(shot, [.8, 0, .6, 1])
+
+    def test_cast_drawings_require_approved_bytes_for_each_role(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'drawing.png').write_bytes(b'approved')
+            item = dict(file='drawing.png', sha256=friends.digest(b'approved'))
+            roles = ('mom', 'dad', 'babka')
+            selected = dict.fromkeys(roles, item)
+            with patch.object(friends, 'drawing', return_value='clean'):
+                self.assertEqual(friends.cast_drawings(root, selected, roles), dict.fromkeys(roles, 'clean'))
+            with self.assertRaises(ValueError):
+                friends.cast_drawings(root, {'mom': item}, roles)
+            (root / 'drawing.png').write_bytes(b'changed')
+            with self.assertRaises(ValueError):
+                friends.cast_drawings(root, selected, roles)
 
     def test_friends_video_does_not_fall_back_to_private(self):
         with tempfile.TemporaryDirectory() as tmp:
