@@ -12,6 +12,12 @@ The owner approves individual assets and reviews the finished reel before public
 
 Curation matters even with access checks. A guest can save the downloaded file or take screenshots. Revocation cannot erase those copies.
 
+## If the reel takes a while to open
+
+The page checks your invitation, downloads Finn’s year, then starts the player. The photos, music and video arrive together, so a slow connection can take a while. If the percentage or downloaded megabytes keep increasing, leave the tab open.
+
+If the download stalls or the player fails to start, tap **Try again** to recheck the invitation and restart the download. If that fails in a messaging app, open the full link from the original message in Safari. The address bar drops the secret after opening. If the page says the invitation is no longer available, ask the sender for a new link.
+
 ## Sending and managing invitations
 
 1. In Finnbook, choose **Manage friends’ invitations** below Finn Unwrapped. Either invitation administrator can also open `/?invitations=2026` after signing in.
@@ -70,7 +76,17 @@ The admin page stores a separate AES-256-GCM encrypted copy for recovery. The se
 1. The browser requests the [landing page](../deploy/pb_hooks/friends.html). The [URL fragment](https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Fragment) after `#` stays out of the initial HTTP request. The page reads the secret and removes it from the visible URL with `history.replaceState`.
 2. JavaScript sends the secret in the `X-Finn-Invite` header to `GET /api/unwrapped/2026/friends` over HTTPS, omitting account credentials. The [access check](../deploy/pb_hooks/friends-access.js) validates the format, hashes the secret, reads the matching record and checks the expiry against server time. Missing, invalid, revoked and expired invitations return HTTP 404.
 3. On success the browser displays the pinned release in an iframe. The landing page and reel use `Cache-Control: private, no-store` and a no-referrer policy. The page keeps the secret in [session storage](https://developer.mozilla.org/en-US/docs/Web/API/Window/sessionStorage) and marks its history entry so refreshing that tab can recheck access. A bare link lacks that marker. If storage is blocked, reopen the original message.
-4. The page checks access every 60 seconds and when the tab becomes visible again. A valid `?check=1` request returns HTTP 204 without downloading the reel again. Revocation removes the record immediately. An open player stops on its next failed check. A background tab can delay timers. A failed network check also stops playback and asks the guest to reopen the link.
+4. The page checks access every 60 seconds and when the tab becomes visible again. A valid `?check=1` request returns HTTP 204 without downloading the reel again. Revocation removes the record immediately. An open player stops on its next failed check. A background tab can delay timers. A failed network check stops playback and offers **Try again**.
+
+### Download progress and Safari startup
+
+The server sends the approved file’s size in `X-Reel-Bytes`. A proxy can compress the response, so the page compares the bytes delivered by the browser’s decoded stream with that original size. It shows a percentage, falls back to megabytes if the header is missing and rejects a size mismatch before starting the player. Browsers without a stream reader download the response as text without incremental progress.
+
+The request times out after 30 seconds of inactivity. Each incoming chunk resets the timer, so a download can take longer than 30 seconds. The player then has a separate 25-second startup timer. A retry requires a tap and works even when session storage is blocked.
+
+To reduce work for Safari’s WebKit engine, the page extracts the embedded media JSON into `frame.payload` before assigning the remaining HTML to `iframe.srcdoc`. This keeps the large media string out of the iframe attribute. The landing page can change independently of the pinned release, so existing invitations benefit from loader fixes when reopened.
+
+See [Testing friends invitations](../deploy/UNWRAPPED.md#testing-friends-invitations) for automated coverage and the iPhone Simulator walkthrough.
 
 ### How viewing activity reaches PocketBase
 

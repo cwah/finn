@@ -127,7 +127,7 @@ installed. Both builds keep the sleep percentage and omit total hours and weeks.
 Open `unwrapped/editions/2026/data/friends.html` in a modern browser. This offline file
 contains the selected photos, music and Fann message. Keep it private. Review the photos, artwork,
 labels, sounds and all four downloadable cards before approving its SHA-256.
-The invitation serves these exact bytes in a frame. Its wrapper also checks
+The invitation downloads these exact bytes and [passes the media separately to the frame](../unwrapped/FRIENDS.md#download-progress-and-safari-startup). Its wrapper also checks
 access every minute and on return to the tab.
 
 The build reads the two approved demo JSON files and the ignored
@@ -246,7 +246,48 @@ session storage for a same-tab refresh. Every reload checks the invitation
 again. Share the original link from the invitation command, since the address
 bar no longer contains the secret. If storage is blocked, reopen that link.
 
-Run `node --test deploy/test_friends_invite.mjs` for refresh behavior and
-`python3 -B deploy/test_friends.py` with PocketBase on PATH for synthetic
-export and HTTP tests. For a local rehearsal, put `--local-root DIR` before
-each command to use an isolated test disk and print relative links.
+## Testing friends invitations
+
+Run both suites from the repository root. Put PocketBase, FFmpeg and ffprobe on
+`PATH` and allow the tests to bind to localhost. Check the output for skipped tests.
+
+```sh
+node --test deploy/test_friends_invite.mjs
+python3 -B deploy/test_friends.py
+```
+
+The Node tests simulate browser storage, navigation and network responses. They
+cover refresh, invalid links, blocked storage, visible scene reports, retry after
+a stall and incomplete downloads. The Python tests use synthetic media and a
+temporary PocketBase instance to check export privacy, admin permissions and
+independent invitations. For a local rehearsal, put `--local-root DIR` before
+each `friends.py` subcommand to use an isolated test disk and print relative links.
+
+### Check a deployed invitation in iPhone Simulator
+
+1. Finish Xcode’s first launch and install an iOS runtime. Open Simulator and
+   boot one iPhone. Confirm the device and OS with `xcrun simctl list devices booted`.
+2. Create a disposable invitation for the approved release. Testing a guest’s
+   link would add your views to their activity. Copy the full link, including
+   the fragment, and paste it into Safari in Simulator. Alternatively, with
+   only that iPhone booted, run `xcrun simctl openurl booted "$(pbpaste)"` on
+   the Mac while the link is on the clipboard. Keep secrets out of shell history,
+   logs and screenshots.
+3. Check that the landing page advances from checking access through download
+   and startup to **Start reel**. Fast downloads may skip visible intermediate
+   states. On a slow connection, check that progress advances. Record the last
+   visible message and elapsed time if it stalls.
+4. Refresh the same tab and confirm the reel loads again. Revoke the test
+   invitation even if the test fails. Reopening the original link should now
+   show that the invitation is unavailable.
+5. Repeat with a fresh test link on a physical phone through the intended
+   messaging app to check the handoff to its browser. Revoke that link too.
+
+### Verification for the iPhone loading fix
+
+For `d7df800`, all six Node and six Python tests passed. After deployment, the
+live landing page matched the checked-in file on three consecutive healthy
+checks. A temporary production link opened in Safari on a simulated iPhone 18
+Pro running iOS 27.3. Timed screenshots showed **Start reel** by the 17-second
+capture, including browser launch time. The test invitation was then revoked.
+The owner separately confirmed the link worked on a physical iPhone.
