@@ -181,7 +181,6 @@ export function fannMessage(mediaUrl, preloadSource = false) {
       <video playsinline preload="none" tabindex="0" aria-label="Finn’s exclusive Fann message. Press Enter to play or pause." data-scene-interaction>
         <track kind="captions" srclang="en" label="English" default>
       </video>
-      <button class="fann-play" type="button" hidden>Play with sound</button>
       <input class="fann-seek" type="range" min="0" max="1" step="0.05" value="0" aria-label="Video playback position" disabled>
     </div>
     <div class="fann-artist">
@@ -223,7 +222,6 @@ export function fannMessage(mediaUrl, preloadSource = false) {
       cue.lineAlign = "end";
     }
   });
-  const play = message.querySelector(".fann-play");
   const seek = message.querySelector(".fann-seek");
   const credit = message.querySelector(".fann-credit span");
   const heart = message.querySelector(".fann-heart");
@@ -242,23 +240,27 @@ export function fannMessage(mediaUrl, preloadSource = false) {
     video.currentTime = seek.valueAsNumber;
     updateSeek();
   });
-  function offerPlay() {
-    if (!active) return;
-    play.textContent = video.muted ? "Play message" : "Play with sound";
-    play.hidden = false;
+  function unavailable() {
+    message.closest("section").dataset.unavailable = "";
+    message.querySelector(".fann-credit").textContent = "Video unavailable. Reopen the reel in Safari or another browser to retry.";
+  }
+  video.addEventListener("error", unavailable);
+  // Give the next gesture directly to the browser. Repeating play() from
+  // a custom button can leave Safari showing the same prompt after every tap.
+  function useNativeControls() {
+    if (!active || video.error) return;
+    video.controls = true;
+    seek.hidden = true;
     message.dispatchEvent(new Event("reel:blocked", { bubbles: true }));
   }
-  play.addEventListener("click", () => video.play().catch(offerPlay));
-  video.addEventListener("volumechange", () => {
-    if (!play.hidden) play.textContent = video.muted ? "Play message" : "Play with sound";
-  });
   function toggleVideo() {
-    if (video.paused) video.play().catch(offerPlay);
+    if (video.controls) return;
+    if (video.paused) video.play().catch(useNativeControls);
     else video.pause();
   }
   video.addEventListener("click", toggleVideo);
   video.addEventListener("keydown", event => {
-    if (event.key !== "Enter" && event.key !== " ") return;
+    if (video.controls || (event.key !== "Enter" && event.key !== " ")) return;
     event.preventDefault();
     toggleVideo();
   });
@@ -274,11 +276,7 @@ export function fannMessage(mediaUrl, preloadSource = false) {
     if (!video.hasAttribute("src")) {
       const url = await mediaUrl(messageVideo);
       if (!active) return;
-      if (!url) {
-        message.closest("section").dataset.unavailable = "";
-        message.querySelector(".fann-credit").textContent = "Video unavailable. Reopen the reel to retry.";
-        return;
-      }
+      if (!url) return unavailable();
       video.src = url;
     }
     video.preload = "metadata";
@@ -306,14 +304,12 @@ export function fannMessage(mediaUrl, preloadSource = false) {
       if (!active || error.name === "AbortError") return;
       // Safari can allow music but require a fresh gesture for this video.
       // Preserve the viewer's sound choice and the first word of the message.
-      offerPlay();
+      useNativeControls();
     }
   });
   message.addEventListener("reel:leave", () => {
     active = false;
-    play.hidden = true;
   });
-  video.addEventListener("playing", () => { play.hidden = true; });
   video.addEventListener("ended", () => { credit.hidden = false; });
   video.addEventListener("play", () => { credit.hidden = true; });
   return message;
