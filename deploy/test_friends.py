@@ -294,6 +294,21 @@ class InvitationTest(unittest.TestCase):
         self.assertIsNone(activity['old'])
         self.assertAlmostEqual(activity['Alex'].pop('lastViewed') / 1000, time.time(), delta=5)
         self.assertEqual(activity['Alex'], dict(position=4, scene='finnale', viewed=2, total=4, sessions=2, reloads=1))
+        # Keep the URL and expiration when moving a link to an updated player.
+        folder = self.root / 'disk/unwrapped/friends-2026'
+        updated = content + b'<!-- player update -->'
+        replacement = friends.digest(updated)
+        (folder / 'releases' / (replacement + '.html')).write_bytes(updated)
+        record = folder / 'invites' / key
+        record.write_text(record.read_text().replace(release, replacement, 1))
+        self.assertEqual(self.request(secret, code=200), updated)
+        self.progress(secret, 2)
+        self.progress(secret, 1, action='reload', session='33333333-1111-4111-8111-111111111111')
+        moved = next(r for r in self.admin(owner, action='list')['invitations'] if r['id'] == key)
+        self.assertEqual(moved['expires'], created['expires'])
+        self.assertEqual(moved['release'], replacement)
+        self.assertTrue(moved['activity'].pop('lastViewed'))
+        self.assertEqual(moved['activity'], dict(position=4, scene='finnale', viewed=3, total=4, sessions=3, reloads=2))
         self.assertEqual(self.admin(owner, action='reveal', id=key)['secret'], secret)
         old_id = friends.digest(legacy.encode())
         self.admin(owner, 404, action='reveal', id=old_id)
@@ -308,13 +323,12 @@ class InvitationTest(unittest.TestCase):
         self.admin(owner, 204, action='revoke', id=old_id)
         self.request(legacy)
 
-        expiring = self.admin(adam, 201, action='create', release=release, label='Sam')
+        expiring = self.admin(adam, 201, action='create', release=replacement, label='Sam')
         self.assertEqual(self.admin(owner, action='reveal', id=expiring['id'])['secret'], expiring['secret'])
-        folder = self.root / 'disk/unwrapped/friends-2026'
         encrypted = folder / 'encrypted' / expiring['id']
         self.assertNotIn(expiring['secret'], encrypted.read_text())
         self.progress(expiring['secret'], 1)
-        (folder / 'invites' / expiring['id']).write_text(release + ' 1000000000 Sam')
+        (folder / 'invites' / expiring['id']).write_text(replacement + ' 1000000000 Sam')
         self.admin(owner, 404, action='reveal', id=expiring['id'])
         self.assertFalse(self.admin(owner, action='list')['invitations'][0]['available'])
         self.command('revoke', id=expiring['id'])

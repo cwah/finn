@@ -178,7 +178,7 @@ Both `catherine` and `adam` need posting permission. They share the invitation l
 and can view activity, retrieve active admin-created links and revoke each other’s invitations. Create a
 link for each guest and use **Copy link** or **Share**. New links use the most
 recently published friends HTML file by modification time. Refresh the page
-after publishing. A new release never changes an existing invitation.
+after publishing. Publishing alone never changes an existing invitation.
 
 The list includes command-line invitations. Only active invitations created
 on this page have a recoverable URL. The server keeps an encrypted copy in
@@ -237,7 +237,13 @@ including the fragment, privately. The command prints the secret only at creatio
 a link means revoking its ID and issuing another. The server stores the hash,
 release, expiry and alias under `/pb/pb_data/unwrapped/friends-2026/invites`.
 Each link lasts 30 days from issue. Publishing another edition leaves existing
-links pinned to the original review. Revoke outstanding invitations to withdraw
+links pinned to the original review. For a player-only fix, an operator can
+explicitly replace the release hash in active invitation records after verifying
+that the embedded guest payload and scene order are unchanged. Preserve each
+filename, expiry, alias and encrypted recovery copy. Skip revoked and expired
+links. Keep the old bundle for rollback. An open tab picks up the update on
+reload. PocketBase keeps separate activity rows per release and the admin
+page combines them by invitation. Revoke outstanding invitations to withdraw
 an older edition. Anyone holding a forwarded link can view it until expiry or
 revocation. Neither action erases already downloaded media or screenshots.
 

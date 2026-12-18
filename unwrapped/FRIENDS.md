@@ -59,7 +59,7 @@ The receiving app decides whether to show a card and may reuse cached artwork. W
 
 ### Publication and issuance
 
-The operator publishes a reviewed HTML file to private persistent storage over SSH. Its SHA-256 digest names the release. Finnbook selects the most recently published file by modification time. The server checks the selected release again on creation, so a stale admin page cannot silently issue a link for a different release. Publishing an update leaves existing invitations pinned to their original file.
+The operator publishes a reviewed HTML file to private persistent storage over SSH. Its SHA-256 digest names the release. Finnbook selects the most recently published file by modification time. The server checks the selected release again on creation, so a stale admin page cannot silently issue a link for a different release. Publishing an update leaves existing invitations pinned to their original file by default. For a player fix, the operator can explicitly move active links to a reviewed release with identical guest content and scene order. The URL, expiration and viewing history stay the same. Reopen the link or refresh the tab to load the new player.
 
 The [admin endpoint](../deploy/pb_hooks/friends-admin.pb.js) accepts authenticated POST requests at `/api/finnbook/invitations/2026`. The server requires a signed-in `users` account on the two-parent allowlist with posting permission. Both administrators share the same invitations and activity. Either can retrieve or revoke links created by the other. Posting permission alone is insufficient. The actions are `list`, `create`, `reveal` and `revoke`. Only creation and explicit retrieval return the secret. The list contains invitation IDs, release hashes, aliases, expiration times, recovery availability and activity summaries.
 
@@ -115,7 +115,7 @@ The [PocketBase migration](../scrapbook/pb_migrations/1758000000_friend_review_a
 | `friendReviewEvents` | One row per accepted event. Filter by invitation hash and session, then sort by `created` for the order received by the server. |
 | `friendReviewActivity` | A SQL view grouping by invitation, alias, edition and release. It provides event count, distinct sessions, reload sessions, distinct scene positions, total scenes, furthest position and scene, and the first and last server timestamps. |
 
-The invitation admin page joins these summaries to the invitation list by hash through the admin endpoint. It displays server timestamps in local time. Direct PocketBase collection access is restricted to superusers. The family edition continues to use its own `reviewEvents` and `reviewActivity` collections. The friends activity records exclude raw link secrets, device identifiers, IP addresses and watch duration. No third-party analytics service is involved.
+The admin endpoint combines release summaries by invitation hash and counts distinct sessions, reloads and visited positions across releases. A repeat visit to a scene after a player fix still counts as one visited position. It displays server timestamps in local time. Direct PocketBase collection access is restricted to superusers. The family edition continues to use its own `reviewEvents` and `reviewActivity` collections. The friends activity records exclude raw link secrets, device identifiers, IP addresses and watch duration. No third-party analytics service is involved.
 
 ### Where invitations live
 

@@ -46,10 +46,18 @@ routerAdd('POST', '/api/finnbook/invitations/2026', (e) => {
     const summaries = arrayOf(new DynamicModel({
       invitation: '', lastViewed: 0, sessions: 0, reloads: 0, viewed: 0, position: 0, total: 0, scene: '',
     }));
+    // The view is per release. A player-only update can span releases even
+    // within one session, so count distinct sessions and scenes across them.
     e.app.db().newQuery(`
-      SELECT invitation, unixepoch(lastSeen) * 1000 AS lastViewed,
-             sessions, reloads, viewed, position, total, scene
-      FROM friendReviewActivity
+      SELECT a.invitation, unixepoch(MAX(a.lastSeen)) * 1000 AS lastViewed,
+             COUNT(DISTINCT e.session) AS sessions,
+             COUNT(DISTINCT CASE WHEN e.action = 'reload' THEN e.session END) AS reloads,
+             COUNT(DISTINCT e.position) AS viewed, MAX(a.position) AS position,
+             MAX(a.total) AS total,
+             SUBSTR(MAX(printf('%03d', a.position) || a.scene), 4) AS scene
+      FROM friendReviewActivity a
+      JOIN friendReviewEvents e ON e.invitation = a.invitation AND e.release = a.release
+      GROUP BY a.invitation
     `).all(summaries);
     const activity = new Map();
     for (const { invitation, lastViewed, sessions, reloads, viewed, position, total, scene } of summaries) {
