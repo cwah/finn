@@ -195,7 +195,10 @@ class InvitationTest(unittest.TestCase):
             self.assertEqual(response.status, code)
             if code == 200:
                 self.assertIn('no-store', response.headers['Cache-Control'])
-            return response.read()
+            raw = response.read()
+            if code == 200 and path == '/api/unwrapped/2026/friends':
+                self.assertEqual(int(response.headers['X-Reel-Bytes']), len(raw))
+            return raw
 
     def admin(self, token='', code=200, **body):
         req = Request(self.base + '/api/finnbook/invitations/2026', json.dumps(body).encode(),

@@ -8,7 +8,9 @@ const script = page.split('<script type="module">')[1].split("</script>")[0];
 const invite = "a".repeat(64);
 const session = "11111111-1111-4111-8111-111111111111";
 
-function tab(blocked = false) {
+function tab(blocked = false, respond) {
+  const timers = new Map();
+  const retry = {}, main = {}, message = {};
   const storage = new Map();
   const history = { replaceState(state) { this.state = state; } };
   const requests = [];
@@ -21,8 +23,7 @@ function tab(blocked = false) {
     addEventListener(name, fn) { listeners[name] = fn; },
   };
   async function open(hash = "", status = 200) {
-    const message = {};
-    doc.querySelector = () => message;
+    doc.querySelector = selector => ({ button: retry, main, p: message })[selector];
     await runInNewContext(script, {
       location: { hash, pathname: "/unwrapped/2026/invite/" }, history,
       window: { crypto: { randomUUID: () => session }, addEventListener() {} },
@@ -42,13 +43,16 @@ function tab(blocked = false) {
           throw new Error("Offline");
         }
         requests.push(options.headers["X-Finn-Invite"]);
+        if (respond) return respond(options);
         return { status, ok: status === 200, text: async () => "reel" };
       },
-      setInterval() {}, clearInterval() {},
+      AbortController, TextDecoder, setInterval() {}, clearInterval() {},
+      setTimeout(fn, delay) { timers.set(delay, fn); return delay; },
+      clearTimeout(id) { timers.delete(id); },
     });
     return message.textContent;
   }
-  return { open, requests, history, storage, doc, frame, reports, listeners };
+  return { open, requests, history, storage, doc, frame, reports, listeners, timers, retry, message };
 }
 
 test("refresh rechecks the invitation and clears it after revocation or expiry", async () => {
@@ -73,7 +77,7 @@ test("a bare URL or invalid replacement never opens an earlier invitation", asyn
 
 test("a full link works even when session storage is blocked", async () => {
   const { open, requests } = tab(true);
-  assert.equal(await open("#" + invite), undefined);
+  assert.match(await open("#" + invite), /Starting the reel/);
   assert.match(await open(), /original invitation/);
   assert.deepEqual(requests, [invite]);
 });
@@ -101,4 +105,35 @@ test("only visible scene entries and validated returns report activity", async (
   assert.equal(reports[1].action, "scene-enter");
   controls.click({ target: { closest: selector => selector.includes(".photo-answer") } });
   assert.deepEqual(reports[2], { session, action: "quiz", scene: "finnale", position: 3, total: 3 });
+});
+
+test("a stalled transfer can retry from the original invitation without storage", async () => {
+  let attempts = 0;
+  const html = '<head><script type="application/json" id="friends">{"name":"Finn’s"}</script></head>';
+  const { open, frame, retry, timers, requests } = tab(true, ({ signal }) => {
+    if (++attempts === 1) {
+      return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+    }
+    return new Response(html, { headers: { "X-Reel-Bytes": String(Buffer.byteLength(html)) } });
+  });
+  const stalled = open("#" + invite);
+  timers.get(30000)();
+  assert.match(await stalled, /stalled/);
+  assert.equal(retry.hidden, false);
+  await retry.onclick();
+  assert.deepEqual(requests, [invite, invite]);
+  assert.equal(frame.payload, '{"name":"Finn’s"}');
+  assert.equal(frame.srcdoc, "<head></head>");
+  assert.equal(retry.hidden, true);
+  timers.get(25000)();
+  assert.equal(retry.hidden, false);
+});
+
+test("incomplete responses never mount a broken frame", async () => {
+  const { open, frame, retry } = tab(false, () => new Response("incomplete", {
+    headers: { "X-Reel-Bytes": "2000" },
+  }));
+  assert.match(await open("#" + invite), /couldn’t load/);
+  assert.equal(frame.srcdoc, undefined);
+  assert.equal(retry.hidden, false);
 });

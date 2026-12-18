@@ -17,6 +17,8 @@ routerAdd('GET', '/api/unwrapped/2026/friends', (e) => {
   headers.set('Cross-Origin-Resource-Policy', 'same-origin');
   const { root, release } = require(__hooks + '/friends-access.js')(e);
   if (e.request.url.query().get('check') === '1') return e.noContent(204);
+  const size = $os.stat(root + 'releases/' + release + '.html').size();
+  headers.set('X-Reel-Bytes', String(size));
   return e.fileFS($os.dirFS(root + 'releases'), release + '.html');
 });
 

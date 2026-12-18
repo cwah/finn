@@ -18,11 +18,16 @@
 <style>
   html { touch-action:pan-x pan-y; overscroll-behavior:none; overflow:hidden }
   body { margin:0; background:#17122b; color:#fff7ed; font:600 1.25rem system-ui; text-align:center }
-  main { padding:35vh 1rem 0 }
+  main { padding:30vh 1rem 0; max-width:24rem; margin:auto }
+  button { background:#d0f477; color:#17122b; font:inherit; padding:.6rem 1.3rem; margin:0 auto 1rem; border:0; border-radius:2rem }
+  iframe.starting { opacity:0; pointer-events:none }
   h1 { color:#d0f477; letter-spacing:-.05em }
   iframe { position:fixed; inset:0; width:100%; height:100%; border:0 }
 </style>
-<main><h1>Finn Unwrapped</h1><p role="status">Unwrapping Finn’s year…</p><small>Finn’s parents can see visits, scene progress and control use for this link.</small></main>
+<main><h1>Finn Unwrapped</h1><p role="status">Opening invitation…</p>
+<button type="button" hidden>Try again</button>
+<noscript>Open the original link in Safari with JavaScript enabled.</noscript>
+</main>
 <script type="module">
 // Only resume an invitation on its own history entry, never on a bare link.
 const storageKey = "finn.unwrapped.2026.invite";
@@ -31,7 +36,9 @@ try {
   if (secret) sessionStorage.removeItem(storageKey);
   else if (history.state?.friendsInvite) secret = sessionStorage.getItem(storageKey) || "";
 } catch { /* The original link still works when storage is blocked. */ }
-if (location.hash) history.replaceState(null, "", location.pathname);
+try {
+  if (location.hash) history.replaceState(null, "", location.pathname);
+} catch { /* A restricted web view can still use the original link. */ }
 // Opening another invitation in this tab can be a fragment-only navigation.
 window.addEventListener("hashchange", () => {
   if (location.hash) location.reload();
@@ -41,7 +48,9 @@ const frame = document.createElement("iframe");
 frame.title = "Finn Unwrapped 2026";
 frame.allow = "web-share; autoplay";
 const status = document.querySelector("p");
-let timer;
+const retry = document.querySelector("button");
+let timer, startupTimer;
+retry.onclick = () => load();
 // The published reel calls this on scene entry, including the initial cover.
 // The guest wrapper alone has the invite secret. Never block play on reporting.
 // One random ID per document load. Returning to the tab keeps its ID.
@@ -68,6 +77,9 @@ function report(action) {
 // the interaction belongs to the scene where the guest tapped the control.
 let observed;
 frame.rememberScene = () => {
+  clearTimeout(startupTimer);
+  frame.className = "";
+  document.querySelector("main").hidden = true;
   if (!session) return;
   const doc = frame.contentDocument;
   if (observed !== doc) {
@@ -92,17 +104,78 @@ frame.rememberScene = () => {
   }
   report("scene-enter");
 };
-function stop(message) {
+function stop(message, canRetry = false) {
   clearInterval(timer);
+  clearTimeout(startupTimer);
   stage.remove();
+  observed = null;
+  delete frame.payload;
+  document.querySelector("main").hidden = false;
   status.textContent = message;
+  retry.hidden = !canRetry;
 }
+
+async function download(response, resetTimeout) {
+  if (!response.body?.getReader) return response.text();
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const chunks = [];
+  // The proxy can compress the transfer. Measure decoded bytes against the
+  // original file size, not the compressed Content-Length.
+  const size = Number(response.headers.get("X-Reel-Bytes"));
+  let received = 0, lastUpdate = 0;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    resetTimeout();
+    chunks.push(decoder.decode(value, { stream: true }));
+    received += value.byteLength;
+    if (Date.now() - lastUpdate >= 250) {
+      const progress = size ? Math.min(100, Math.floor(received * 100 / size)) + "%"
+        : (received / 1000000).toFixed(1) + " MB";
+      status.textContent = "Downloading Finn’s year… " + progress;
+      lastUpdate = Date.now();
+    }
+  }
+  if (size && received !== size) throw new Error("Incomplete reel");
+  chunks.push(decoder.decode());
+  return chunks.join("");
+}
+
+function mount(html) {
+  // Use the same payload handoff as friends-stage.js. Avoid making WebKit
+  // parse and retain the embedded media as part of the iframe attribute.
+  const marker = '<script type="application/json" id="friends">';
+  const start = html.indexOf(marker);
+  const end = html.indexOf("<\/script>", start + marker.length);
+  if (start >= 0 && end > start) {
+    frame.payload = html.slice(start + marker.length, end);
+    html = html.slice(0, start) + html.slice(end + "<\/script>".length);
+  }
+  status.textContent = "Starting the reel…";
+  frame.className = "starting";
+  frame.srcdoc = html;
+  startupTimer = setTimeout(() => stop("The player didn’t start. Try again or open the original link in Safari.", true), 25000);
+  stage.append(frame);
+  document.body.append(stage);
+}
+
 async function load(check = false) {
   const url = "/api/unwrapped/2026/friends" + (check ? "?check=1" : "");
+  const controller = new AbortController();
+  let timeout;
+  function resetTimeout() {
+    clearTimeout(timeout);
+    timeout = setTimeout(() => controller.abort(), 30000);
+  }
   try {
+    retry.hidden = true;
     if (!/^[a-f0-9]{64}$/.test(secret)) return stop("Please open your original invitation link.");
+    if (!check) status.textContent = "Checking your invitation…";
+    resetTimeout();
     const response = await fetch(url, {
       headers: { "X-Finn-Invite": secret }, credentials: "omit", cache: "no-store", redirect: "error",
+      signal: controller.signal,
     });
     if (response.status === 404) {
       try {
@@ -116,17 +189,20 @@ async function load(check = false) {
       sessionStorage.setItem(storageKey, secret);
       history.replaceState({ friendsInvite: true }, "", location.pathname);
     } catch { /* Reopening the original invitation remains available. */ }
-    frame.srcdoc = await response.text();
-    stage.append(frame);
-    document.body.append(stage);
+    status.textContent = "Downloading Finn’s year…";
+    resetTimeout();
+    mount(await download(response, resetTimeout));
     timer = setInterval(() => load(true), 60000);
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && frame.isConnected) load(true).then(valid => { if (valid) report("return"); });
-    });
   } catch {
-    stop("We couldn’t load the reel. Please reopen your invitation.");
+    stop(controller.signal.aborted ? "The connection stalled. Check your network and try again."
+      : "We couldn’t load the reel. Please try again.", true);
+  } finally {
+    clearTimeout(timeout);
   }
 }
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && frame.isConnected) load(true).then(valid => { if (valid) report("return"); });
+});
 load();
 </script>
 </html>
