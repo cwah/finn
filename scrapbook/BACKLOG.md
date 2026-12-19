@@ -82,6 +82,19 @@ Shipped when it lands. No ceremony beyond that.
       alongside the original, which would also fix right-click-save; the original stays
       whole either way, so the trim remains re-editable.
 
+- [ ] **Send PocketBase backups to S3 storage outside Render.** Covers both apps: the
+      backup zip holds the whole instance, gallery artwork included, and the gallery's
+      `art/` in git is only a fictional sample. As of 2026-12-19 there are two layers, and
+      both live with Render: Render's daily snapshot of the disk, and PocketBase's own
+      scheduled backups (switched on that day), which are written to
+      `pb_data/backups` on the same disk. An account, billing or provider problem takes the
+      data and every copy of it at once. R2 or B2 would cost nothing or close to it at this
+      size. Settings → **Backups** → S3 only. Do NOT turn on S3 under Files storage, which
+      moves where uploads live and would break every existing file. The bucket must be
+      private, with a key scoped to it alone, because a zip holds every photo and the
+      password hashes. Once S3 is on, the number of backups kept applies to the bucket,
+      so it can go up without using disk space. Prove it by downloading a zip and opening it.
+
 ## Shipped
 
 - [x] **Location, at city level, inferred from the photographs.** EXIF coordinates are read
