@@ -84,12 +84,18 @@ Shipped when it lands. No ceremony beyond that.
 
 - [ ] **Send PocketBase backups to S3 storage outside Render.** Covers both apps: the
       backup zip holds the whole instance, gallery artwork included, and the gallery's
-      `art/` in git is only a fictional sample. As of 2026-12-19 there are two layers, and
-      both live with Render: Render's daily snapshot of the disk, and PocketBase's own
-      scheduled backups (switched on that day), which are written to
-      `pb_data/backups` on the same disk. An account, billing or provider problem takes the
-      data and every copy of it at once. R2 or B2 would cost nothing or close to it at this
-      size. Settings → **Backups** → S3 only. Do NOT turn on S3 under Files storage, which
+      `art/` in git is only a fictional sample. The only backup is Render's daily snapshot
+      of the disk, so an account, billing or provider problem takes the data and every copy
+      of it at once. R2 or B2 would cost nothing or close to it at this size.
+
+      **This is also the only way PocketBase's scheduled backups can run at all.** They
+      were tried on 2026-12-19 against the local disk. The first worked, but the next run
+      failed and they were switched off again. A backup is about as big as the data (1.29 GB
+      then, since photos and video don't compress), and PocketBase builds it in
+      `.pb_temp_to_delete`, copies it into `backups/`, and only then deletes old ones. Even
+      keeping just one, a run needs about 4× the data size (live data, previous zip, temp
+      zip, new copy), which is more than the 5 GB disk, and the gap grows with every
+      post. With S3 only the temp zip touches the disk. Settings → **Backups** → S3 only. Do NOT turn on S3 under Files storage, which
       moves where uploads live and would break every existing file. The bucket must be
       private, with a key scoped to it alone, because a zip holds every photo and the
       password hashes. Once S3 is on, the number of backups kept applies to the bucket,
