@@ -37,14 +37,15 @@ function mediaUrl(path, retry = false) {
     return edition.load(name).then(blob => new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
-      reader.onerror = reader.onabort = reject;
+      reader.onerror = reader.onabort = () => reject(reader.error ?? new Error("Video read interrupted."));
       reader.readAsDataURL(blob.slice(0, blob.size, "video/mp4"));
     }));
   }
   if (!media.has(name)) {
     // Object URLs live only as long as the player document.
-    media.set(name, edition.load(name).then(blob => URL.createObjectURL(blob)).catch(() => {
+    media.set(name, edition.load(name).then(blob => URL.createObjectURL(blob)).catch(error => {
       media.delete(name);
+      if (name.endsWith(".mp4")) throw error;
       return null;
     }));
   }

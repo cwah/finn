@@ -170,6 +170,18 @@ export function reelSound(paths, edition, mediaUrl) {
   };
 }
 
+// Browser text stays in this document. Never send it through reel telemetry.
+function playbackError(error) {
+  const reason = ["Unknown", "Aborted", "Network failure", "Decode failure", "Source not supported"];
+  const name = error?.name || (error?.code ? "MediaError" : "Error");
+  const label = name === "MediaError" && error.code
+    ? name + " " + error.code + " · " + (reason[error.code] || "Unknown") : name;
+  const message = error?.message?.trim() || "The browser provided no further details.";
+  return (label + " — " + message)
+    .replace(/(?:blob:|https?:|file:|data:)\S+/gi, "[URL]")
+    .replace(/[a-z0-9_-]{40,}(?:\.[a-z0-9_-]+)*/gi, "[redacted]").slice(0, 500);
+}
+
 export function fannMessage(mediaUrl, preloadSource = false) {
   const messageVideo = "/fann-message.mp4";
   const message = document.createElement("div");
@@ -200,6 +212,10 @@ export function fannMessage(mediaUrl, preloadSource = false) {
         <span class="fann-artist-label">Exclusive Fann message</span></div>
       <button class="fann-heart" type="button" aria-label="Heart Finn’s message" aria-pressed="false"></button>
     </div>
+    <details class="fann-errors" data-scene-interaction hidden>
+      <summary>Playback details</summary>
+      <div role="status" tabindex="0"></div>
+    </details>
     <p class="fann-credit">Translated from fluent baby.<span hidden>Recorded exclusively for Finn Unwrapped 2026.</span></p>
   `;
   const video = message.querySelector("video");
@@ -245,6 +261,21 @@ export function fannMessage(mediaUrl, preloadSource = false) {
   });
   const status = message.querySelector(".fann-status");
   const retry = status.querySelector("button");
+  const errors = message.querySelector(".fann-errors");
+  const history = errors.querySelector("div");
+  function reportError(stage, error) {
+    const text = stage + " · " + video.currentTime.toFixed(2) + " s · " + playbackError(error);
+    if (history.firstElementChild?.textContent !== text) {
+      const line = document.createElement("div");
+      line.textContent = text;
+      history.prepend(line);
+      if (history.childElementCount > 4) history.lastElementChild.remove();
+    }
+    errors.hidden = false;
+    errors.open = true;
+    history.scrollTop = 0;
+  }
+  video.addEventListener("playing", () => { errors.open = false; });
   let attempt = 0;
   let alternate = false;
   function showStatus(text, failed = false) {
@@ -268,10 +299,11 @@ export function fannMessage(mediaUrl, preloadSource = false) {
       message.dispatchEvent(new Event("fann:retry"));
       showStatus("Retrying video…");
     }
-    let url;
-    try { url = await mediaUrl(messageVideo, fallback); } catch { /* handled below */ }
+    let url, loadError;
+    try { url = await mediaUrl(messageVideo, fallback); } catch (error) { loadError = error; }
     if (!active || current !== attempt) return;
     if (!url) {
+      reportError(fallback ? "Retry" : "Load", loadError ?? new Error("No video source was available."));
       message.dispatchEvent(new Event("fann:missing"));
       return failed();
     }
@@ -290,16 +322,20 @@ export function fannMessage(mediaUrl, preloadSource = false) {
   }
   retry.addEventListener("click", () => loadClip(true));
   video.addEventListener("error", () => {
-    if (video.hasAttribute("src")) failed();
+    if (!video.hasAttribute("src")) return;
+    reportError(alternate ? "Retry" : "Video", video.error);
+    failed();
   });
   // Give the next gesture directly to the browser. Repeating play() from
   // a custom button can leave Safari showing the same prompt after every tap.
-  function useNativeControls() {
-    if (!active || video.error) return;
+  function useNativeControls(error) {
+    if (!active || video.error || error?.name === "AbortError") return;
+    reportError("Play", error);
     video.controls = true;
     seek.hidden = true;
     message.dispatchEvent(new Event("reel:blocked", { bubbles: true }));
   }
+  video.addEventListener("reel:play-error", event => useNativeControls(event.detail));
   // After switching apps WebKit can fire "playing" with a full buffer
   // while both frames and the timeline stay frozen. Re-seek in place once
   // per return, without overriding a deliberate pause or a user seek.
@@ -376,7 +412,7 @@ export function fannMessage(mediaUrl, preloadSource = false) {
       if (!active || current !== attempt || error.name === "AbortError") return;
       // Safari can allow music but require a fresh gesture for this video.
       // Preserve the viewer's sound choice and the first word of the message.
-      useNativeControls();
+      useNativeControls(error);
     }
   }
   message.addEventListener("reel:leave", () => {

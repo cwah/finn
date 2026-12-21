@@ -479,6 +479,31 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
 .fann-heart[aria-pressed="true"] svg { color: #f7a8d0; fill: currentColor; }
 .fann-credit { min-height: 36px; margin: 6px 0 0; font-size: .65rem; line-height: 1.25; }
 .fann-credit span:not([hidden]) { display: block; }
+.scene .fann-errors { margin: 0; text-align: center; }
+.scene .fann-errors summary { color: #ffd6cd; min-height: 42px; }
+.fann-errors:not([hidden]) + .fann-credit { display: none; }
+.fann-errors > div {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(86cqw, 360px);
+  max-height: min(32%, 21cqh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #171717f5;
+  color: white;
+  font: 500 .82rem/1.35 var(--font-body);
+  text-align: left;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.fann-errors > div > div + div { border-top: 1px solid #ffffff50; margin-top: 7px; padding-top: 7px; }
 
 .scene-description { margin: 10px 0 0; line-height: 1.35; font-weight: 600; }
 .stat-value {

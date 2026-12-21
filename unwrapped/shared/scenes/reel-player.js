@@ -339,11 +339,19 @@ function playback(player, track, segments, advance) {
     paused = true;
     sync();
   }
+  function playVideo() {
+    const current = video;
+    current.play().catch(error => {
+      if (current !== video || error.name === "AbortError") return;
+      current.dispatchEvent(new CustomEvent("reel:play-error", { detail: error }));
+      pause();
+    });
+  }
   function resume() {
     paused = false;
     if (position !== tour.index()) measure();
     sync();
-    if (video && video.paused && !video.ended && video.src) video.play().catch(pause);
+    if (video && video.paused && !video.ended && video.src) playVideo();
   }
   function tick(now) {
     const delta = previous === null ? 0 : Math.min(now - previous, 250);
@@ -394,7 +402,7 @@ function playback(player, track, segments, advance) {
     if (!section) return;
     sync();
     if (video && visible() && !paused && !done && video.paused && !video.ended && video.src) {
-      video.play().catch(pause);
+      playVideo();
     }
   }
   document.addEventListener("visibilitychange", refresh);
