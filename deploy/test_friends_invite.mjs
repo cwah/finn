@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
 const page = readFileSync(new URL("./pb_hooks/friends.html", import.meta.url), "utf8");
-const script = page.split('<script type="module">')[1].split("</script>")[0];
+const observer = readFileSync(new URL("../scrapbook/js/fann-playback.js", import.meta.url), "utf8");
+const script = page.replace("/* shared Fann observer */", observer.replace("export function", "function")).split('<script type="module">')[1].split("</script>")[0];
 const invite = "a".repeat(64);
 const session = "11111111-1111-4111-8111-111111111111";
 
@@ -91,6 +92,7 @@ test("only visible scene entries and validated returns report activity", async (
   }));
   const controls = {};
   frame.contentDocument = {
+    getElementById: () => null,
     querySelectorAll: () => scenes,
     addEventListener(name, fn) { controls[name] = fn; },
   };
@@ -105,6 +107,25 @@ test("only visible scene entries and validated returns report activity", async (
   assert.equal(reports[1].action, "scene-enter");
   controls.click({ target: { closest: selector => selector.includes(".photo-answer") } });
   assert.deepEqual(reports[2], { session, action: "quiz", scene: "finnale", position: 3, total: 3 });
+});
+
+test("a media error during sound setup stays on the opening scene without playback fields", async () => {
+  const { open, frame, reports } = tab();
+  await open("#" + invite);
+  const hello = { id: "hello", classList: { contains: name => name === "active" } };
+  const panel = new EventTarget();
+  const video = Object.assign(new EventTarget(), { hasAttribute: () => false, error: { code: 4 } });
+  frame.contentDocument = Object.assign(new EventTarget(), {
+    defaultView: new EventTarget(),
+    querySelector: () => hello,
+    querySelectorAll: () => [hello],
+    getElementById: () => ({ querySelector: selector => selector === "video" ? video : panel }),
+  });
+  frame.rememberScene("hello");
+  video.dispatchEvent(new Event("error"));
+  assert.deepEqual(reports.at(-1), {
+    session, action: "fann-error-prime-unsupported", scene: "hello", position: 1, total: 1,
+  });
 });
 
 test("a stalled transfer can retry from the original invitation without storage", async () => {

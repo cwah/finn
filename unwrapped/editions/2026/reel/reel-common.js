@@ -183,6 +183,9 @@ export function fannMessage(mediaUrl, preloadSource = false) {
       </video>
       <input class="fann-seek" type="range" min="0" max="1" step="0.05" value="0" aria-label="Video playback position" disabled>
     </div>
+    <div class="fann-status" role="status" hidden>
+      <span></span> <button type="button" hidden>Retry video</button>
+    </div>
     <div class="fann-artist">
       <span class="fann-avatar" aria-hidden="true">F</span>
       <div>
@@ -240,11 +243,55 @@ export function fannMessage(mediaUrl, preloadSource = false) {
     video.currentTime = seek.valueAsNumber;
     updateSeek();
   });
-  function unavailable() {
-    message.closest("section").dataset.unavailable = "";
-    message.querySelector(".fann-credit").textContent = "Video unavailable. Reopen the reel in Safari or another browser to retry.";
+  const status = message.querySelector(".fann-status");
+  const retry = status.querySelector("button");
+  let attempt = 0;
+  let alternate = false;
+  function showStatus(text, failed = false) {
+    status.hidden = false;
+    status.querySelector("span").textContent = text;
+    retry.hidden = !failed;
+    retry.disabled = !failed;
+    message.dispatchEvent(new CustomEvent("reel:blocked", { bubbles: true, detail: "source" }));
   }
-  video.addEventListener("error", unavailable);
+  function failed() {
+    if (!active) return;
+    if (!alternate) return loadClip(true);
+    showStatus("Video unavailable.", true);
+  }
+  // iOS can reject an object URL even after displaying the separate poster.
+  // Try the approved MP4 as an inline source once, then offer an explicit retry.
+  async function loadClip(fallback) {
+    const current = ++attempt;
+    alternate = fallback;
+    if (fallback) {
+      message.dispatchEvent(new Event("fann:retry"));
+      showStatus("Retrying video…");
+    }
+    let url;
+    try { url = await mediaUrl(messageVideo, fallback); } catch { /* handled below */ }
+    if (!active || current !== attempt) return;
+    if (!url) {
+      message.dispatchEvent(new Event("fann:missing"));
+      return failed();
+    }
+    if (fallback) {
+      video.controls = true;
+      seek.hidden = true;
+      status.hidden = true;
+    }
+    video.src = url;
+    video.preload = "metadata";
+    if (fallback) {
+      video.load();
+      return;
+    }
+    await startClip(current);
+  }
+  retry.addEventListener("click", () => loadClip(true));
+  video.addEventListener("error", () => {
+    if (video.hasAttribute("src")) failed();
+  });
   // Give the next gesture directly to the browser. Repeating play() from
   // a custom button can leave Safari showing the same prompt after every tap.
   function useNativeControls() {
@@ -253,8 +300,35 @@ export function fannMessage(mediaUrl, preloadSource = false) {
     seek.hidden = true;
     message.dispatchEvent(new Event("reel:blocked", { bubbles: true }));
   }
+  // After switching apps WebKit can fire "playing" with a full buffer
+  // while both frames and the timeline stay frozen. Re-seek in place once
+  // per return, without overriding a deliberate pause or a user seek.
+  let resumeCheck;
+  let checkReturn = false;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      clearTimeout(resumeCheck);
+      checkReturn = active && !video.ended;
+    }
+  });
+  video.addEventListener("playing", () => {
+    if (!active || !checkReturn || document.hidden) return;
+    clearTimeout(resumeCheck);
+    const before = video.currentTime;
+    resumeCheck = setTimeout(() => {
+      checkReturn = false;
+      if (!active || document.hidden || video.paused || video.ended || video.error ||
+          video.seeking || video.readyState < 3 || video.playbackRate <= 0 ||
+          Math.abs(video.currentTime - before) > 0.1) return;
+      message.dispatchEvent(new Event("fann:frozen"));
+      const position = video.currentTime;
+      video.pause();
+      video.currentTime = position;
+      video.play().catch(useNativeControls);
+    }, 4500);
+  });
   function toggleVideo() {
-    if (video.controls) return;
+    if (video.controls || !status.hidden || !video.hasAttribute("src")) return;
     if (video.paused) video.play().catch(useNativeControls);
     else video.pause();
   }
@@ -273,12 +347,10 @@ export function fannMessage(mediaUrl, preloadSource = false) {
   if (preloadSource) video.src = messageVideo;
   message.addEventListener("reel:enter", async () => {
     active = true;
-    if (!video.hasAttribute("src")) {
-      const url = await mediaUrl(messageVideo);
-      if (!active) return;
-      if (!url) return unavailable();
-      video.src = url;
-    }
+    if (!video.hasAttribute("src") || video.error || !status.hidden) return loadClip(false);
+    await startClip(++attempt);
+  });
+  async function startClip(current) {
     video.preload = "metadata";
     // Give WebKit time to open the authenticated blob before starting it.
     if (video.readyState === 0 && !video.error) {
@@ -295,19 +367,23 @@ export function fannMessage(mediaUrl, preloadSource = false) {
         video.addEventListener("error", ready);
       });
     }
-    if (!active) return;
+    if (!active || current !== attempt || video.error) return;
     if (video.ended) video.currentTime = 0;
     if (!message.closest("[data-playing]")) return;
     try {
       await video.play();
     } catch (error) {
-      if (!active || error.name === "AbortError") return;
+      if (!active || current !== attempt || error.name === "AbortError") return;
       // Safari can allow music but require a fresh gesture for this video.
       // Preserve the viewer's sound choice and the first word of the message.
       useNativeControls();
     }
-  });
+  }
   message.addEventListener("reel:leave", () => {
+    clearTimeout(resumeCheck);
+    checkReturn = false;
+    ++attempt;
+    status.hidden = true;
     active = false;
   });
   video.addEventListener("ended", () => { credit.hidden = false; });

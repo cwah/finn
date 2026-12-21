@@ -44,12 +44,22 @@ routerAdd('POST', '/api/finnbook/invitations/2026', (e) => {
     const entries = optional(() => $os.readDir(invites), []);
     const rows = entries.map(f => readInvite(f.name())).filter(Boolean);
     const summaries = arrayOf(new DynamicModel({
+      started: 0, ended: 0, blocked: 0, stalled: 0, retries: 0, errors: '', reached: 0,
+      videoMs: 0, videoPlayedMs: 0, videoDurationMs: 0,
       invitation: '', lastViewed: 0, sessions: 0, reloads: 0, viewed: 0, position: 0, total: 0, scene: '',
     }));
     // The view is per release. A player-only update can span releases even
     // within one session, so count distinct sessions and scenes across them.
     e.app.db().newQuery(`
       SELECT a.invitation, unixepoch(MAX(a.lastSeen)) * 1000 AS lastViewed,
+             MAX(e.scene = 'fann-message') AS reached,
+             MAX(e.action = 'fann-playing') AS started, MAX(e.action = 'fann-ended') AS ended,
+             MAX(e.action = 'fann-blocked') AS blocked, MAX(e.action = 'fann-stalled') AS stalled,
+             MAX(e.action = 'fann-retry') AS retries,
+             COALESCE(GROUP_CONCAT(DISTINCT CASE WHEN e.action LIKE 'fann-error-%'
+                      THEN SUBSTR(e.action, 12) END), '') AS errors,
+             MAX(a.videoMs) AS videoMs, MAX(a.videoPlayedMs) AS videoPlayedMs,
+             MAX(a.videoDurationMs) AS videoDurationMs,
              COUNT(DISTINCT e.session) AS sessions,
              COUNT(DISTINCT CASE WHEN e.action = 'reload' THEN e.session END) AS reloads,
              COUNT(DISTINCT e.position) AS viewed, MAX(a.position) AS position,
@@ -60,8 +70,14 @@ routerAdd('POST', '/api/finnbook/invitations/2026', (e) => {
       GROUP BY a.invitation
     `).all(summaries);
     const activity = new Map();
-    for (const { invitation, lastViewed, sessions, reloads, viewed, position, total, scene } of summaries) {
-      activity.set(invitation, { lastViewed, sessions, reloads, viewed, position, total, scene });
+    for (const item of summaries) {
+      const { invitation, lastViewed, sessions, reloads, viewed, position, total, scene } = item;
+      const summary = { lastViewed, sessions, reloads, viewed, position, total, scene };
+      if (item.reached || item.errors) {
+        const { started, ended, blocked, stalled, retries, errors, videoMs, videoPlayedMs, videoDurationMs } = item;
+        summary.message = { started, ended, blocked, stalled, retries, errors, videoMs, videoPlayedMs, videoDurationMs };
+      }
+      activity.set(invitation, summary);
     }
     for (const row of rows) {
       row.activity = activity.get(row.id) || null;

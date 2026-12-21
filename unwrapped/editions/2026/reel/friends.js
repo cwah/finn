@@ -13,7 +13,9 @@ if (window.frameElement) delete window.frameElement.payload;
 
 // Use seekable media URLs like the family player. Decode the video only when
 // entering its scene, without making a network request for private media.
-function messageUrl(path) {
+const originalClip = message["/fann-message.mp4"];
+function messageUrl(path, retry = false) {
+  if (retry && path === "/fann-message.mp4") return originalClip;
   const source = message[path];
   if (!source?.startsWith("data:")) return source;
   const comma = source.indexOf(",");

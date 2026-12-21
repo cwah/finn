@@ -1,6 +1,6 @@
 # Finn Unwrapped · Friends edition
 
-A friend gets a private link by text, taps it and unwraps Finn’s year without creating a Finnbook account. Both invitation administrators can see when someone used that invitation, which scenes they reached and which controls they used. **Anyone with the full link can watch.** A forwarded link works until it expires or an administrator revokes it.
+A friend gets a private link by text, taps it and unwraps Finn’s year without creating a Finnbook account. Both invitation administrators can see when someone used that invitation, which scenes they reached, which controls they used and how far the Fann message played. **Anyone with the full link can watch.** A forwarded link works until it expires or an administrator revokes it.
 
 [Back to Finn Unwrapped](README.md) · [Publishing guide](../deploy/UNWRAPPED.md#friends-edition)
 
@@ -44,6 +44,14 @@ For example, jumping from the cover straight to The Finnale can show **2 of 30 s
 **Can the sender detect forwarding?** Three page loads including one refresh could mean one person opened the invitation twice and refreshed once. It could also mean two people used the link. There is no reliable way to distinguish these cases from the counts. If sharing is a concern, revoke the link and send a fresh one to the intended guest.
 
 Reports belong to the invitation. If two people open the same link, their progress combines. That includes the sender testing a real guest’s link. Use a separate test invitation. Earlier visits cannot be reconstructed, and offline or blocked requests can leave gaps.
+
+### Reading the Fann message report
+
+After the message scene is reached, refresh the invitation list to see the playback summary. **Started** means the browser reported a nonempty played range. **Playback signaled · No progress confirmed** means the player fired a playback event without reporting any elapsed video yet. This can happen after switching apps on iOS. A tap, a displayed poster or an autoplay attempt alone cannot establish this. **No playback confirmed** also covers older visits with no measurements.
+
+**Played** is the largest amount of distinct video reported in one player timeline. **Furthest** is the greatest timestamp reached by a played range. Playing the first five seconds and skipping to the final two seconds of a 37-second clip can show “Played 7s of 37s · Furthest 37s” and **Reached end**. Replaying a range does not add to its length. The values are independent maxima across visits, and reaching the end does not establish that someone watched every second.
+
+An autoplay block can lead to native video controls. Media errors, long waits and retry attempts are shown separately. An earlier error remains visible after a successful retry. For the sequence of events in one session, see [Fann message diagnostics](../deploy/UNWRAPPED.md#fann-message-diagnostics).
 
 ## What appears in WhatsApp and other apps
 
@@ -106,6 +114,10 @@ The [progress endpoint](../deploy/pb_hooks/friends.pb.js) accepts a POST to `/ap
 }
 ```
 
+For the message, the [shared observer](../scrapbook/js/fann-playback.js) also sends three millisecond values from the video element. The endpoint accepts these only for specific Fann events on the message scene. It does not accept raw browser error messages or video URLs as diagnostic fields.
+
+If the video reports an error before its source is set, the invitation records the error category on the scene currently open. The admin page labels this “before source assignment”. It adds no playback time or visit to the message scene.
+
 The server checks the invitation again, validates the session UUID and scene identifier, bounds positions to 1–128 and allows only recognized actions. It supplies the alias, invitation hash, edition and release from trusted server data. The scene and session values are browser reports and can be incomplete or inaccurate. A failed report does not interrupt playback.
 
 The [PocketBase migration](../scrapbook/pb_migrations/1758000000_friend_review_activity.js) creates two private collections.
@@ -115,7 +127,7 @@ The [PocketBase migration](../scrapbook/pb_migrations/1758000000_friend_review_a
 | `friendReviewEvents` | One row per accepted event. Filter by invitation hash and session, then sort by `created` for the order received by the server. |
 | `friendReviewActivity` | A SQL view grouping by invitation, alias, edition and release. It provides event count, distinct sessions, reload sessions, distinct scene positions, total scenes, furthest position and scene, and the first and last server timestamps. |
 
-The admin endpoint combines release summaries by invitation hash and counts distinct sessions, reloads and visited positions across releases. A repeat visit to a scene after a player fix still counts as one visited position. It displays server timestamps in local time. Direct PocketBase collection access is restricted to superusers. The family edition continues to use its own `reviewEvents` and `reviewActivity` collections. The friends activity records exclude raw link secrets, device identifiers, IP addresses and watch duration. No third-party analytics service is involved.
+The admin endpoint combines release summaries by invitation hash and counts distinct sessions, reloads and visited positions across releases. A repeat visit to a scene after a player fix still counts as one visited position. It displays server timestamps in local time. Direct PocketBase collection access is restricted to superusers. The family edition continues to use its own `reviewEvents` and `reviewActivity` collections. The friends activity records exclude raw link secrets, device identifiers, IP addresses and general scene dwell time. They include playback measurements for the Fann message. No third-party analytics service is involved.
 
 ### Where invitations live
 

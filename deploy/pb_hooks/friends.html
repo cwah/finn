@@ -57,12 +57,13 @@ retry.onclick = () => load();
 // The first visible scene doubles as the load event, so unfurls don't count.
 const session = window.crypto?.randomUUID?.();
 let firstReport = true;
-function report(action) {
+/* shared Fann observer */
+function report(action, sample) {
   if (!session) return;
-  if (document.hidden || !frame.isConnected) return;
+  if ((document.hidden && !sample) || !frame.isConnected) return;
   const scenes = Array.from(frame.contentDocument.querySelectorAll(".track section.scene"));
   const index = scenes.findIndex(node => node.classList.contains("active"));
-  if (index < 0) return;
+  if (index < 0 || (sample && (firstReport || scenes[index].id !== "fann-message"))) return;
   if (firstReport) {
     action = window.performance?.getEntriesByType?.("navigation")[0]?.type === "reload" ? "reload" : "open";
     firstReport = false;
@@ -70,7 +71,7 @@ function report(action) {
   fetch("/api/unwrapped/2026/friends/progress", {
     method: "POST", credentials: "omit", cache: "no-store", redirect: "error", keepalive: true,
     headers: { "Content-Type": "application/json", "X-Finn-Invite": secret },
-    body: JSON.stringify({ session, action, scene: scenes[index].id, position: index + 1, total: scenes.length }),
+    body: JSON.stringify({ ...sample, session, action, scene: scenes[index].id, position: index + 1, total: scenes.length }),
   }).catch(() => {});
 }
 // Install once on the actual player document. Capture before navigation so
@@ -84,6 +85,9 @@ frame.rememberScene = () => {
   const doc = frame.contentDocument;
   if (observed !== doc) {
     observed = doc;
+    observeFann(doc, ({ action, scene, ...sample }) => {
+      if (observed === doc) report(action, scene ? undefined : sample);
+    });
     const controls = [
       [".next, .edge-next", "next"], [".previous, .edge-previous", "previous"],
       [".chapter-toggle", "chapters"], [".chapter", "jump"],
@@ -98,7 +102,7 @@ frame.rememberScene = () => {
     doc.addEventListener("reel:unwrap", () => report("unwrap"));
     for (const type of ["play", "pause"]) {
       doc.addEventListener(type, event => {
-        if (event.target.tagName === "VIDEO") report("video-" + type);
+        if (event.target.tagName === "VIDEO" && event.target.closest("#fann-message.active") && event.target.src) report("video-" + type);
       }, true);
     }
   }

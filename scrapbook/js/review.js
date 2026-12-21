@@ -1,3 +1,4 @@
+import { observeFann } from './fann-playback.js';
 import { logReview, fetchReview, reviewContent, watchReviewSession } from './pb.js';
 
 const link = '/?review=2026';
@@ -121,7 +122,12 @@ export async function initReview(timeline, placeCard, scrubber, userId, canManag
       // Android may discard the tab under memory pressure. Keep the scene
       // on this history entry only, so opening a fresh reel starts at the top.
       frame.initialScene = history.state?.reviewScene;
+      let observing = false;
       frame.rememberScene = scene => {
+        if (frame.review && !observing) {
+          observing = true;
+          observeFann(frame.contentDocument, event => frame.review.log({ scene: 'fann-message', ...event }));
+        }
         if (dialog !== current || history.state?.reviewScene === scene) return;
         history.replaceState({ ...history.state, reviewScene: scene }, '');
       };
