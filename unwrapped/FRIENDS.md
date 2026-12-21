@@ -114,7 +114,7 @@ The [progress endpoint](../deploy/pb_hooks/friends.pb.js) accepts a POST to `/ap
 }
 ```
 
-For the message, the [shared observer](../scrapbook/js/fann-playback.js) also sends three millisecond values from the video element. The endpoint accepts these only for specific Fann events on the message scene. It does not accept raw browser error messages or video URLs as diagnostic fields.
+For the message, the [shared observer](../scrapbook/js/fann-playback.js) also sends three millisecond values from the video element. The endpoint accepts these only for specific Fann events on the message scene. For media errors, failed loads and blocked playback, the observer also sends the browser error name or code and any available message. The browser and server redact URLs and token patterns and limit the text to 500 characters. PocketBase stores this detail in `friendReviewEvents.browserError`. Only PocketBase administrators can read individual event rows. See [Fann message diagnostics](../deploy/UNWRAPPED.md#fann-message-diagnostics).
 
 If the video reports an error before its source is set, the invitation records the error category on the scene currently open. The admin page labels this “before source assignment”. It adds no playback time or visit to the message scene.
 

@@ -30,7 +30,7 @@ routerAdd('GET', '/api/unwrapped/2026/friends', (e) => {
 // release come from the record on disk, never from a browser-supplied label.
 routerAdd('POST', '/api/unwrapped/2026/friends/progress', (e) => {
   e.response.header().set('Cache-Control', 'private, no-store');
-  const { position, total, scene, action, session, videoMs, videoPlayedMs, videoDurationMs } = e.requestInfo().body;
+  const { position, total, scene, action, session, videoMs, videoPlayedMs, videoDurationMs, browserError } = e.requestInfo().body;
   e.app.runInTransaction(app => {
     const { key, release, alias } = require(__hooks + '/friends-access.js')(e);
     const actions = ['open', 'reload', 'scene-enter', 'return', 'next', 'previous', 'chapters', 'jump',
@@ -53,6 +53,7 @@ routerAdd('POST', '/api/unwrapped/2026/friends/progress', (e) => {
     }
     const event = new Record(app.findCollectionByNameOrId('friendReviewEvents'));
     const fields = { invitation: key, alias, edition: '2026', release, position, total, scene, action, session };
+    if (typeof browserError === 'string') fields.browserError = browserError;
     if (sample) Object.assign(fields, { videoMs, videoPlayedMs, videoDurationMs });
     for (const name of Object.keys(fields)) event.set(name, fields[name]);
     app.save(event);

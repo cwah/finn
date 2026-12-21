@@ -141,7 +141,7 @@ class InvitationTest(unittest.TestCase):
         self.root = Path(tmp.name)
         hooks = self.root / 'hooks'
         hooks.mkdir()
-        for name in ['friends.html', 'friends.pb.js', 'friends-admin.pb.js', 'friends-access.js', 'review.pb.js', 'review-content.pb.js', 'cache.pb.js']:
+        for name in ['friends.html', 'fann-errors.pb.js', 'friends.pb.js', 'friends-admin.pb.js', 'friends-access.js', 'review.pb.js', 'review-content.pb.js', 'cache.pb.js']:
             shutil.copy(friends.HERE / 'pb_hooks' / name, hooks)
         public = self.root / 'pb_public/js'
         public.mkdir(parents=True)
@@ -149,7 +149,7 @@ class InvitationTest(unittest.TestCase):
         migrations = self.root / 'pb_migrations'
         migrations.mkdir()
         for path in (friends.HERE.parent / 'scrapbook/pb_migrations').glob('175*_*.js'):
-            if path.name.startswith(('175750', '175780', '175790', '175800', '175810')):
+            if path.name.startswith(('175750', '175780', '175790', '175800', '175810', '175820')):
                 shutil.copy(path, migrations)
         (migrations / '1750000000_fixture.js').write_text("""
         migrate(app => {
@@ -318,7 +318,10 @@ class InvitationTest(unittest.TestCase):
         sample = dict(videoMs=27000, videoPlayedMs=8000, videoDurationMs=36000)
         self.progress(secret, 1, action='fann-error-prime-unsupported', code=400, **sample)
         self.progress(secret, 1, action='fann-error-prime-private', code=400)
-        self.progress(secret, 1, action='fann-error-prime-unsupported')
+        self.progress(secret, 1, action='fann-error-prime-unsupported',
+                      browserError='MediaError 4 — Cannot open https://private.example/clip ' + secret)
+        self.assertEqual(db.execute("SELECT browserError FROM friendReviewEvents WHERE action='fann-error-prime-unsupported'").fetchone(),
+                         ('MediaError 4 — Cannot open [URL] [redacted]',))
         early = next(r for r in self.admin(owner, action='list')['invitations'] if r['id'] == key)
         self.assertEqual(early['activity']['message']['errors'], 'prime-unsupported')
         self.assertEqual(early['activity']['message']['started'], 0)
@@ -343,7 +346,7 @@ class InvitationTest(unittest.TestCase):
         self.assertEqual(row['activity']['message']['videoPlayedMs'], 17000)
 
         user = db.execute("SELECT id FROM users WHERE username='catherine'").fetchone()[0]
-        body = dict(sample, action='fann-progress', user=user, edition='2026', scene='fann-message',
+        body = dict(sample, action='fann-progress', browserError='discard', user=user, edition='2026', scene='fann-message',
                     session='11111111-1111-4111-8111-111111111111')
         req = Request(self.base + '/api/collections/reviewEvents/records', json.dumps(body).encode(),
                       {'Authorization': owner, 'Content-Type': 'application/json'})
@@ -352,6 +355,14 @@ class InvitationTest(unittest.TestCase):
         self.assertEqual(db.execute("SELECT seconds, videoMs, videoPlayedMs, videoDurationMs "
                                     "FROM reviewActivity WHERE action='fann-progress'").fetchone(),
                          (0, 27000, 8000, 36000))
+        self.assertEqual(db.execute("SELECT browserError FROM reviewEvents WHERE action='fann-progress'").fetchone(), ('',))
+        body.update(action='fann-blocked', browserError='NotAllowedError — Playback denied blob:https://private/clip')
+        req = Request(self.base + '/api/collections/reviewEvents/records', json.dumps(body).encode(),
+                      {'Authorization': owner, 'Content-Type': 'application/json'})
+        with urlopen(req) as response:
+            self.assertEqual(response.status, 200)
+        self.assertEqual(db.execute("SELECT browserError FROM reviewEvents WHERE action='fann-blocked'").fetchone(),
+                         ('NotAllowedError — Playback denied [URL]',))
         old_id = friends.digest(legacy.encode())
         self.admin(owner, 404, action='reveal', id=old_id)
         self.admin(owner, 404, action='revoke', id='../bad')

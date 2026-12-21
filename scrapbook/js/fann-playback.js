@@ -10,7 +10,18 @@ export function observeFann(doc, log) {
   let checkpoint = 0;
   let playing = false;
   let stall;
-  function sample(action, interval = 0) {
+  function diagnostic(error) {
+    if (!error) return {};
+    const name = error.name || (error.code ? 'MediaError' : 'Error');
+    const code = name === 'MediaError' && error.code ? ' ' + error.code : '';
+    const text = name + code + (error.message ? ' — ' + error.message : '');
+    return { browserError: text
+      .replace(/(?:blob:|https?:|file:|data:|\/)\S*/gi, '[URL]')
+      .replace(/(?:bearer\s+|(?:token|secret|authorization|password)\s*[:=]\s*)\S+/gi, '[redacted]')
+      .replace(/[a-z0-9_-]{32,}(?:\.[a-z0-9_-]+)*/gi, '[redacted]')
+      .replace(/[\x00-\x1f\x7f]+/g, ' ').trim().slice(0, 500) };
+  }
+  function sample(action, interval = 0, error) {
     if (!active()) return;
     // played is a union of ranges. Seeking to the end doesn't fill the gap.
     const ranges = video.played;
@@ -19,7 +30,7 @@ export function observeFann(doc, log) {
     const videoPlayedMs = ms(seconds);
     if (interval && videoPlayedMs < checkpoint + interval) return;
     checkpoint = videoPlayedMs;
-    log({ action, videoMs: ranges.length ? ms(ranges.end(ranges.length - 1)) : 0,
+    log({ action, ...diagnostic(error), videoMs: ranges.length ? ms(ranges.end(ranges.length - 1)) : 0,
       videoPlayedMs, videoDurationMs: ms(video.duration) });
   }
   // WebKit can report playing with HAVE_ENOUGH_DATA while the timeline
@@ -55,7 +66,7 @@ export function observeFann(doc, log) {
   });
   video.addEventListener('pause', () => { flush(); playing = false; });
   video.addEventListener('ended', () => { clearTimeout(stall); sample('fann-ended'); });
-  panel.addEventListener('reel:blocked', event => { if (event.detail !== 'source') sample('fann-blocked'); });
+  panel.addEventListener('reel:blocked', event => { if (event.detail !== 'source') sample('fann-blocked', 0, event.detail); });
   panel.addEventListener('reel:leave', () => { flush(); playing = false; });
   video.addEventListener('error', () => {
     clearTimeout(stall);
@@ -65,12 +76,12 @@ export function observeFann(doc, log) {
     // Attach that error to the current scene without inventing playback time.
     if (!video.hasAttribute('src')) {
       const scene = doc.querySelector('.track section.scene.active')?.id;
-      if (scene) log({ scene, action: 'fann-error-prime-' + reason });
+      if (scene) log({ scene, action: 'fann-error-prime-' + reason, ...diagnostic(video.error) });
       return;
     }
-    sample('fann-error-' + reason);
+    sample('fann-error-' + reason, 0, video.error);
   }, true);
-  panel.addEventListener('fann:missing', () => sample('fann-error-missing'));
+  panel.addEventListener('fann:missing', event => sample('fann-error-missing', 0, event.detail));
   panel.addEventListener('fann:retry', () => sample('fann-retry'));
   doc.addEventListener('visibilitychange', () => { if (doc.hidden) flush(); else watchClock(); });
   doc.defaultView.addEventListener('pagehide', flush);

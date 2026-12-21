@@ -119,6 +119,20 @@ session ID and `action ~ "fann-"`. Include earlier scenes to see errors
 during sound setup. Sort by `created` for server arrival
 order. Delivery is best effort. Requests can arrive out of order.
 
+To find browser diagnostics directly, filter either event collection with
+`browserError != ""`. The field holds the exception name or media error code
+and any message the browser supplied. A browser may provide only a code.
+Check the next events in the same session for recovery. A blocked play
+request can succeed later through native controls.
+
+The observer and PocketBase both redact URLs, long tokens and common
+credential patterns and limit the text to 500 characters. Treat diagnostics
+as untrusted browser input. They remain on individual events and are
+excluded from aggregate views and the invitation admin response.
+Earlier events have an empty field. Deploy `1758200000_fann_browser_error.js`
+and `fann-errors.pb.js` together with the observer. Rebuild both players and
+update active invitation releases to include play and load exceptions.
+
 | Action | Interpretation |
 | --- | --- |
 | `video-play` | A click or play request. Check `videoPlayedMs` for actual progress. |

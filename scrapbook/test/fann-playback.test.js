@@ -52,14 +52,14 @@ test('a block, media failure, retry and recovery stay distinguishable', () => {
   const { video, samples, enter, ranges, panel } = player();
   enter();
   panel.dispatchEvent(new Event('reel:blocked'));
-  video.error = { code: 3, message: 'sensitive details' };
+  video.error = { code: 3, message: 'Decoder failed at blob:https://private/file' };
   video.dispatchEvent(new Event('error'));
   panel.dispatchEvent(new Event('fann:retry'));
   video.dispatchEvent(new Event('playing'));
   ranges.push([30, 36]);
   video.dispatchEvent(new Event('ended'));
   assert.deepEqual(samples.map(s => s.action), ['fann-blocked', 'fann-error-decode', 'fann-retry', 'fann-playing', 'fann-ended']);
-  assert.doesNotMatch(JSON.stringify(samples), /sensitive|private/);
+  assert.equal(samples[1].browserError, 'MediaError 3 — Decoder failed at [URL]');
   assert.deepEqual(messageSummary({ ...samples.at(-1), started: 1, ended: 1, retries: 1, errors: 'decode' }),
     ['Fann message · Reached end', 'Played 6s of 36s · Furthest 36s', 'Video error · decode', 'Alternate source tried']);
 });
@@ -68,11 +68,11 @@ test('source-less media errors belong to the current scene and never imply a mes
   const { doc, video, samples } = player();
   doc.querySelector = selector => selector === '.track section.scene.active' && { id: 'hello' };
   for (const code of [1, 2, 3, 4, 99]) {
-    video.error = { code, message: 'private URL' };
+    video.error = { code, message: 'Bad source' };
     video.dispatchEvent(new Event('error'));
   }
-  assert.deepEqual(samples, ['aborted', 'network', 'decode', 'unsupported', 'unknown'].map(reason =>
-    ({ action: 'fann-error-prime-' + reason, scene: 'hello' })));
+  assert.deepEqual(samples, ['aborted', 'network', 'decode', 'unsupported', 'unknown'].map((reason, i) =>
+    ({ action: 'fann-error-prime-' + reason, scene: 'hello', browserError: 'MediaError ' + [1, 2, 3, 4, 99][i] + ' — Bad source' })));
   assert.match(messageSummary({ errors: 'prime-unsupported' })[1], /before source assignment · unsupported/);
 });
 
@@ -107,4 +107,17 @@ test('a ready video can freeze after foregrounding without firing waiting', t =>
   video.dispatchEvent(new Event('playing'));
   t.mock.timers.tick(18000);
   assert.deepEqual(samples.map(s => s.action), ['fann-playing', 'fann-playing', 'fann-stalled']);
+});
+
+test('play and load failures carry only bounded, scrubbed diagnostics', () => {
+  const { samples, enter, panel } = player();
+  enter();
+  const emit = (type, detail) => panel.dispatchEvent(Object.assign(new Event(type), { detail }));
+  emit('reel:blocked', 'source');
+  emit('reel:blocked', { name: 'NotAllowedError', message: 'Gesture required\n' + 'a'.repeat(64) });
+  emit('fann:missing', new TypeError('Failed to load data:video/mp4;base64,private ' + 'more '.repeat(200)));
+  assert.equal(samples.length, 2);
+  assert.equal(samples[0].browserError, 'NotAllowedError — Gesture required [redacted]');
+  assert.match(samples[1].browserError, /^TypeError — Failed to load \[URL\] more/);
+  assert.equal(samples[1].browserError.length, 500);
 });

@@ -58,12 +58,12 @@ retry.onclick = () => load();
 const session = window.crypto?.randomUUID?.();
 let firstReport = true;
 /* shared Fann observer */
-function report(action, sample) {
+function report(action, sample, scene) {
   if (!session) return;
   if ((document.hidden && !sample) || !frame.isConnected) return;
   const scenes = Array.from(frame.contentDocument.querySelectorAll(".track section.scene"));
   const index = scenes.findIndex(node => node.classList.contains("active"));
-  if (index < 0 || (sample && (firstReport || scenes[index].id !== "fann-message"))) return;
+  if (index < 0 || (sample && (firstReport || scenes[index].id !== (scene || "fann-message")))) return;
   if (firstReport) {
     action = window.performance?.getEntriesByType?.("navigation")[0]?.type === "reload" ? "reload" : "open";
     firstReport = false;
@@ -86,7 +86,7 @@ frame.rememberScene = () => {
   if (observed !== doc) {
     observed = doc;
     observeFann(doc, ({ action, scene, ...sample }) => {
-      if (observed === doc) report(action, scene ? undefined : sample);
+      if (observed === doc) report(action, sample, scene);
     });
     const controls = [
       [".next, .edge-next", "next"], [".previous, .edge-previous", "previous"],

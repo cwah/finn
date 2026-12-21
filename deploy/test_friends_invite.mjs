@@ -124,7 +124,7 @@ test("a media error during sound setup stays on the opening scene without playba
   frame.rememberScene("hello");
   video.dispatchEvent(new Event("error"));
   assert.deepEqual(reports.at(-1), {
-    session, action: "fann-error-prime-unsupported", scene: "hello", position: 1, total: 1,
+    session, browserError: "MediaError 4", action: "fann-error-prime-unsupported", scene: "hello", position: 1, total: 1,
   });
 });
 

@@ -170,7 +170,7 @@ export function reelSound(paths, edition, mediaUrl) {
   };
 }
 
-// Browser text stays in this document. Never send it through reel telemetry.
+// The shared observer separately redacts diagnostics before sending them.
 function playbackError(error) {
   const reason = ["Unknown", "Aborted", "Network failure", "Decode failure", "Source not supported"];
   const name = error?.name || (error?.code ? "MediaError" : "Error");
@@ -304,7 +304,7 @@ export function fannMessage(mediaUrl, preloadSource = false) {
     if (!active || current !== attempt) return;
     if (!url) {
       reportError(fallback ? "Retry" : "Load", loadError ?? new Error("No video source was available."));
-      message.dispatchEvent(new Event("fann:missing"));
+      message.dispatchEvent(new CustomEvent("fann:missing", { detail: loadError }));
       return failed();
     }
     if (fallback) {
@@ -333,7 +333,7 @@ export function fannMessage(mediaUrl, preloadSource = false) {
     reportError("Play", error);
     video.controls = true;
     seek.hidden = true;
-    message.dispatchEvent(new Event("reel:blocked", { bubbles: true }));
+    message.dispatchEvent(new CustomEvent("reel:blocked", { bubbles: true, detail: error }));
   }
   video.addEventListener("reel:play-error", event => useNativeControls(event.detail));
   // After switching apps WebKit can fire "playing" with a full buffer
