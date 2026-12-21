@@ -374,8 +374,24 @@ button:focus-visible, summary:focus-visible, .track:focus-visible {
   overflow: hidden;
 }
 .fann-message {
+  position: relative;
   width: min(100%, max(112px, calc((100cqh - 244px - var(--safe-bottom) - max(0px, var(--safe-top) - 16px)) * .5625)));
   margin-inline: auto;
+}
+.fann-status {
+  position: absolute;
+  inset: 45% 0 auto;
+  background: #171717;
+  text-align: center;
+  padding: 10px;
+  z-index: 1;
+}
+.fann-status button {
+  min-height: 44px;
+  color: var(--carbon);
+  background: var(--acid-lime);
+  padding: 0 12px;
+  border-radius: 24px;
 }
 .fann-video-frame {
   position: relative;

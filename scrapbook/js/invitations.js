@@ -10,6 +10,24 @@ function make(tag, text, className) {
   return el;
 }
 
+export function messageSummary(message) {
+  const { started, ended, blocked, stalled, retries, errors, videoMs, videoPlayedMs, videoDurationMs } = message;
+  const seconds = ms => +(ms / 1000).toFixed(1) + 's';
+  const state = ended ? 'Reached end' : videoPlayedMs ? 'Started'
+    : started ? 'Playback signaled · No progress confirmed' : 'No playback confirmed';
+  const lines = ['Fann message · ' + state];
+  if (videoPlayedMs) {
+    const duration = videoDurationMs ? ' of ' + seconds(videoDurationMs) : '';
+    lines.push('Played ' + seconds(videoPlayedMs) + duration + ' · Furthest ' + seconds(videoMs));
+  }
+  if (blocked) lines.push('Native controls offered');
+  if (stalled) lines.push('Playback stalled');
+  if (errors) lines.push('Video error · ' + errors.split(',').map(reason =>
+    reason.replace(/^prime-/, 'before source assignment · ')).join(', '));
+  if (retries) lines.push('Alternate source tried');
+  return lines;
+}
+
 function activitySummary(activity) {
   const box = make('div', '', 'invite-activity');
   if (!activity) {
@@ -28,6 +46,9 @@ function activitySummary(activity) {
     make('small', loads + ' including ' + refreshes), bar,
     make('small', viewed + ' of ' + total + ' scenes viewed'),
     make('small', 'Furthest scene · ' + position + ' — ' + label));
+  if (activity.message) {
+    for (const line of messageSummary(activity.message)) box.append(make('small', line));
+  }
   return box;
 }
 

@@ -143,9 +143,14 @@ class InvitationTest(unittest.TestCase):
         hooks.mkdir()
         for name in ['friends.html', 'friends.pb.js', 'friends-admin.pb.js', 'friends-access.js', 'review.pb.js', 'review-content.pb.js', 'cache.pb.js']:
             shutil.copy(friends.HERE / 'pb_hooks' / name, hooks)
+        public = self.root / 'pb_public/js'
+        public.mkdir(parents=True)
+        shutil.copy(friends.HERE.parent / 'scrapbook/js/fann-playback.js', public)
         migrations = self.root / 'pb_migrations'
         migrations.mkdir()
-        shutil.copy(friends.HERE.parent / 'scrapbook/pb_migrations/1758000000_friend_review_activity.js', migrations)
+        for path in (friends.HERE.parent / 'scrapbook/pb_migrations').glob('175*_*.js'):
+            if path.name.startswith(('175750', '175780', '175790', '175800', '175810')):
+                shutil.copy(path, migrations)
         (migrations / '1750000000_fixture.js').write_text("""
         migrate(app => {
           const admin = new Record(app.findCollectionByNameOrId('_superusers'));
@@ -214,8 +219,8 @@ class InvitationTest(unittest.TestCase):
             return json.loads(data) if data else None
 
     def progress(self, secret, position, scene='hello', code=204, action='scene-enter',
-                 session='11111111-1111-4111-8111-111111111111'):
-        data = json.dumps(dict(position=position, total=4, scene=scene, action=action, session=session)).encode()
+                 session='11111111-1111-4111-8111-111111111111', **sample):
+        data = json.dumps(dict(position=position, total=4, scene=scene, action=action, session=session, **sample)).encode()
         req = Request(self.base + '/api/unwrapped/2026/friends/progress', data,
                       {'Content-Type': 'application/json', 'X-Finn-Invite': secret})
         try:
@@ -310,6 +315,43 @@ class InvitationTest(unittest.TestCase):
         self.assertTrue(moved['activity'].pop('lastViewed'))
         self.assertEqual(moved['activity'], dict(position=4, scene='finnale', viewed=3, total=4, sessions=3, reloads=2))
         self.assertEqual(self.admin(owner, action='reveal', id=key)['secret'], secret)
+        sample = dict(videoMs=27000, videoPlayedMs=8000, videoDurationMs=36000)
+        self.progress(secret, 1, action='fann-error-prime-unsupported', code=400, **sample)
+        self.progress(secret, 1, action='fann-error-prime-private', code=400)
+        self.progress(secret, 1, action='fann-error-prime-unsupported')
+        early = next(r for r in self.admin(owner, action='list')['invitations'] if r['id'] == key)
+        self.assertEqual(early['activity']['message']['errors'], 'prime-unsupported')
+        self.assertEqual(early['activity']['message']['started'], 0)
+        self.assertEqual(early['activity']['viewed'], 3)
+        self.progress(secret, 3, action='fann-playing', code=400, **sample)
+        self.progress(secret, 3, 'fann-message', action='fann-error-private', code=400, **sample)
+        self.progress(secret, 3, 'fann-message', action='fann-progress', code=400,
+                      **dict(sample, videoPlayedMs=30000))
+        self.progress(secret, 3, 'fann-message', action='fann-progress', code=400,
+                      **dict(sample, videoMs=90000))
+        for event in ('fann-error-unsupported', 'fann-retry', 'fann-playing'):
+            self.progress(secret, 3, 'fann-message', action=event, videoMs=0, videoPlayedMs=0, videoDurationMs=0)
+        self.progress(secret, 3, 'fann-message', action='fann-progress', **sample)
+        row = next(r for r in self.admin(adam, action='list')['invitations'] if r['id'] == key)
+        self.assertCountEqual(row['activity']['message'].pop('errors').split(','), ['prime-unsupported', 'unsupported'])
+        self.assertEqual(row['activity']['message'], dict(sample, started=1, ended=0,
+                         blocked=0, stalled=0, retries=1))
+        self.progress(secret, 3, 'fann-message', action='fann-ended',
+                      videoMs=36000, videoPlayedMs=17000, videoDurationMs=36000)
+        row = next(r for r in self.admin(owner, action='list')['invitations'] if r['id'] == key)
+        self.assertEqual(row['activity']['message']['ended'], 1)
+        self.assertEqual(row['activity']['message']['videoPlayedMs'], 17000)
+
+        user = db.execute("SELECT id FROM users WHERE username='catherine'").fetchone()[0]
+        body = dict(sample, action='fann-progress', user=user, edition='2026', scene='fann-message',
+                    session='11111111-1111-4111-8111-111111111111')
+        req = Request(self.base + '/api/collections/reviewEvents/records', json.dumps(body).encode(),
+                      {'Authorization': owner, 'Content-Type': 'application/json'})
+        with urlopen(req) as response:
+            self.assertEqual(response.status, 200)
+        self.assertEqual(db.execute("SELECT seconds, videoMs, videoPlayedMs, videoDurationMs "
+                                    "FROM reviewActivity WHERE action='fann-progress'").fetchone(),
+                         (0, 27000, 8000, 36000))
         old_id = friends.digest(legacy.encode())
         self.admin(owner, 404, action='reveal', id=old_id)
         self.admin(owner, 404, action='revoke', id='../bad')
@@ -351,6 +393,7 @@ class InvitationTest(unittest.TestCase):
         self.assertNotIn(a, listing)
         landing = self.request(path='/unwrapped/2026/invite/', code=200)
         self.assertNotIn(content, landing)
+        self.assertIn(b'function observeFann(', landing)
         self.assertIn(b'property="og:image" content="https://finnbook.wahsin.ski/assets/finn-unwrapped-social.jpg"', landing)
         self.assertIn(b'property="og:url" content="https://finnbook.wahsin.ski/unwrapped/2026/invite/"', landing)
         self.assertNotIn(a.encode(), landing)

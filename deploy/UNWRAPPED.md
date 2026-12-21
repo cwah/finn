@@ -112,6 +112,38 @@ and the underlying `reviewEvents` collection require administrator access.
 Only authorized reel viewers can submit their own events. Logging is best
 effort and runs in the authenticated reel with a published data release.
 
+### Fann message diagnostics
+
+Filter `reviewEvents` (family) or `friendReviewEvents` (friends) by
+session ID and `action ~ "fann-"`. Include earlier scenes to see errors
+during sound setup. Sort by `created` for server arrival
+order. Delivery is best effort. Requests can arrive out of order.
+
+| Action | Interpretation |
+| --- | --- |
+| `video-play` | A click or play request. Check `videoPlayedMs` for actual progress. |
+| `fann-playing` | The browser fired `playing` on the active clip. This can repeat after a pause. |
+| `fann-progress` | About five more seconds of distinct ranges played, or a final checkpoint on pause, exit or backgrounding. |
+| `fann-ended` | Playback reached the end, possibly after a seek. |
+| `fann-blocked` | The player offered native controls after a rejected playback request. |
+| `fann-stalled` | The playhead failed to advance over an eight-second observation or the player detected a freeze after returning to the app. |
+| `fann-error-*` | Missing URL (`missing`) or a MediaError category, with 1 = aborted, 2 = network, 3 = decode, 4 = unsupported and unknown for other or absent codes. |
+| `fann-error-prime-*` | The video emitted an error before it had a source. The suffix uses the same categories. Recorded on the current scene without playback times. This alone cannot establish what caused the error. |
+| `fann-retry` | The player attempted to load the approved MP4 as a data URL. |
+
+The browser reports the end of the furthest played range in `videoMs`, the
+union of played ranges in `videoPlayedMs` and the known length in
+`videoDurationMs`. Zero may mean no range or unknown duration. The activity
+views expose maxima within each group. The family view’s `seconds` still
+measures visible scene time. Earlier events cannot be backfilled.
+
+Deploy the `1758100000_fann_playback.js` migration with the hooks and
+scrapbook JavaScript. The guest page inlines the shared observer. Rebuild
+both players for source recovery and the explicit missing-source and retry
+events. The friends player uses only the clip inside its reviewed bundle.
+The family player retries through its existing authenticated release URL.
+A second failure offers **Retry video** and leaves scene navigation available.
+
 ## Friends edition
 
 The guest reel uses a separate entry point and one self-contained HTML file. Only
@@ -297,3 +329,72 @@ checks. A temporary production link opened in Safari on a simulated iPhone 18
 Pro running iOS 27.3. Timed screenshots showed **Start reel** by the 17-second
 capture, including browser launch time. The test invitation was then revoked.
 The owner separately confirmed the link worked on a physical iPhone.
+
+### Test Fann playback with Xcode
+
+For the iPhone 15 check on iOS 27.3, the local test served the reviewed
+friends bundle inside the invitation page on loopback with the production
+content security policy. Reports went to a temporary local collector.
+No real invitation was opened. XCUITest tapped native Play in Safari.
+In a second run, the harness substituted an unreadable blob only for the
+first MP4 source. The expected sequence was `fann-error-unsupported`,
+`fann-retry`, native Play, `fann-playing`, progress and `fann-ended`.
+The approved clip reached 36.8 seconds in both runs.
+
+A temporary WKWebView app also tested muted playback with inline video
+enabled. For the family player, demo data and a synthetic clip
+simulated failed media loads. Fail the first load to check automatic
+recovery, then fail two loads to check **Retry video** followed by native
+Play. Confirm the time advances and error records survive recovery.
+Safari and WKWebView results do not establish how a particular Chrome
+build or device setting behaves. For that check, use a disposable link
+on the affected phone and compare a fresh session in each browser.
+
+### Compare sound initialization in both editions
+
+The iPhone 15 simulator on iOS 27.3 ran the pre-recovery players in an
+inline WKWebView with audio requiring a user gesture. The test used the
+reviewed friends bundle and a local family player with separately loaded
+assets, including a mobile encode of the private clip. It bypassed live
+authentication and invitation tracking.
+
+1. Compare the unchanged player with a temporary copy that omits only
+   the source-less `message.play()` and immediate `message.pause()`.
+2. Use XCUITest to tap the actual sound control on Hello or Top Fanns,
+   then navigate to the message. Repeat from Hello, stepping through
+   preceding scenes every 360 ms. Record source presence, media errors,
+   muted state, `playing` and whether the playhead advances past one second.
+3. Separately test muted playback with the original blob, a data URL
+   for the same bytes and an SDR BT.709 encode in a blob.
+
+All 18 startup checks passed. Only the original sound handler emitted
+play and pause before source assignment. Neither version emitted a media
+error with valid media. Rapid navigation does not simulate the memory
+limits of a physical phone or a full viewing session.
+
+Two fault injections reproduced the old warning in both editions.
+An unreadable MP4 blob produced code 4 and no progress. Dispatching a
+synthetic video error on Hello left the old warning set even as the valid
+clip later played. The observer recorded the latter on Hello as
+`fann-error-prime-unknown` and the former as `fann-error-unsupported`.
+These controls verify the failure paths without identifying the cause
+on the affected phone.
+
+### Reproduce the iOS freeze after switching apps
+
+In the iPhone 15 simulator with iOS 27.3, load the friends invitation in
+a WKWebView with inline media enabled and audio requiring user interaction.
+Enable sound with a real tap on the cover. Go to the message, let it play
+for about ten seconds, press Home, wait four seconds and reactivate the app.
+Compare `currentTime`, the last played range and the presented frame count
+from `requestVideoFrameCallback` before and after the switch.
+
+The original player fired `playing` with `readyState` 4, yet the timestamp
+and frame count stayed still for over 30 seconds. No media error appeared.
+The updated player checks once after returning. If playback is still requested
+and buffered but the clock has moved at most 0.1 seconds in 4.5 seconds,
+it records a stall, pauses, seeks to the same position and resumes. The
+local test logged `fann-stalled` at 9.639 seconds and `fann-ended` at
+36.833 seconds. This reproduces a frozen picture, a separate symptom
+from the “Video unavailable” message. The test used WebKit in a local
+test app and did not run the App Store build of Chrome.

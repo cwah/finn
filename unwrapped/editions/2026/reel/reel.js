@@ -28,10 +28,19 @@ const edition = embedded && window.frameElement?.review;
 const staticDemo = document.head.hasAttribute("data-static-demo");
 const demo = embedded ? !edition : staticDemo || new URLSearchParams(location.search).get("demo") === "1";
 const media = new Map();
-function mediaUrl(path) {
+function mediaUrl(path, retry = false) {
   if (!edition) return path;
   const name = path.split("/").pop();
   if (!edition.files.includes(name)) return null;
+  if (retry && name === "fann-message.mp4") {
+    // Re-fetch through the same authenticated, release-pinned endpoint.
+    return edition.load(name).then(blob => new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reader.onabort = reject;
+      reader.readAsDataURL(blob.slice(0, blob.size, "video/mp4"));
+    }));
+  }
   if (!media.has(name)) {
     // Object URLs live only as long as the player document.
     media.set(name, edition.load(name).then(blob => URL.createObjectURL(blob)).catch(() => {
@@ -567,12 +576,19 @@ function trackPlayback(log) {
     finish();
     resume();
   }, 30000);
+  // A native iOS control can change paused before its click reaches us.
+  for (const type of ["play", "pause"]) {
+    document.addEventListener(type, event => {
+      if (scene === "fann-message" && event.target.tagName === "VIDEO" && event.target.src) {
+        log({ scene, action: "video-" + type });
+      }
+    }, true);
+  }
   document.addEventListener("click", event => {
-    const control = event.target.closest("button, video, summary");
+    const control = event.target.closest("button, summary");
     if (!control || !scene) return;
     let action;
-    if (control.matches("video")) action = control.paused ? "video-play" : "video-pause";
-    else if (control.matches(".playback-toggle")) action = control.classList.contains("paused") ? "resume-autoplay" : "pause-autoplay";
+    if (control.matches(".playback-toggle")) action = control.classList.contains("paused") ? "resume-autoplay" : "pause-autoplay";
     else if (control.matches(".sound-toggle")) action = control.getAttribute("aria-pressed") === "true" ? "mute" : "unmute";
     else if (control.matches(".fann-heart")) action = control.getAttribute("aria-pressed") === "true" ? "unheart" : "heart";
     else if (control.matches(".chapter-dialog form button")) action = "close-chapters";
