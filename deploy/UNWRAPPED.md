@@ -128,7 +128,9 @@ request can succeed later through native controls.
 The observer and PocketBase both redact URLs, long tokens and common
 credential patterns and limit the text to 500 characters. Treat diagnostics
 as untrusted browser input. They remain on individual events and are
-excluded from aggregate views and the invitation admin response.
+excluded from aggregate views. The invitation admin list includes up to three
+recent Friends diagnostics per invitation with the action and server time.
+The page renders browser messages as plain text.
 Earlier events have an empty field. Deploy `1758200000_fann_browser_error.js`
 and `fann-errors.pb.js` together with the observer. Rebuild both players and
 update active invitation releases to include play and load exceptions.

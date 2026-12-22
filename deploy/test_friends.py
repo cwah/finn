@@ -324,6 +324,10 @@ class InvitationTest(unittest.TestCase):
                          ('MediaError 4 — Cannot open [URL] [redacted]',))
         early = next(r for r in self.admin(owner, action='list')['invitations'] if r['id'] == key)
         self.assertEqual(early['activity']['message']['errors'], 'prime-unsupported')
+        failure, = early['activity']['message']['failures']
+        self.assertGreater(failure.pop('at'), 0)
+        self.assertEqual(failure, dict(action='fann-error-prime-unsupported',
+                                       browserError='MediaError 4 — Cannot open [URL] [redacted]'))
         self.assertEqual(early['activity']['message']['started'], 0)
         self.assertEqual(early['activity']['viewed'], 3)
         self.progress(secret, 3, action='fann-playing', code=400, **sample)
@@ -332,11 +336,17 @@ class InvitationTest(unittest.TestCase):
                       **dict(sample, videoPlayedMs=30000))
         self.progress(secret, 3, 'fann-message', action='fann-progress', code=400,
                       **dict(sample, videoMs=90000))
+        for i in range(4):
+            self.progress(secret, 3, 'fann-message', action='fann-error-unsupported',
+                          browserError='MediaError 4 — Failure ' + str(i), **sample)
         for event in ('fann-error-unsupported', 'fann-retry', 'fann-playing'):
             self.progress(secret, 3, 'fann-message', action=event, videoMs=0, videoPlayedMs=0, videoDurationMs=0)
         self.progress(secret, 3, 'fann-message', action='fann-progress', **sample)
         row = next(r for r in self.admin(adam, action='list')['invitations'] if r['id'] == key)
         self.assertCountEqual(row['activity']['message'].pop('errors').split(','), ['prime-unsupported', 'unsupported'])
+        failures = row['activity']['message'].pop('failures')
+        self.assertEqual([f['browserError'] for f in failures],
+                         ['MediaError 4 — Failure ' + str(i) for i in (3, 2, 1)])
         self.assertEqual(row['activity']['message'], dict(sample, started=1, ended=0,
                          blocked=0, stalled=0, retries=1))
         self.progress(secret, 3, 'fann-message', action='fann-ended',

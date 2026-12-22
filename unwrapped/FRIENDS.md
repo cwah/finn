@@ -51,7 +51,7 @@ After the message scene is reached, refresh the invitation list to see the playb
 
 **Played** is the largest amount of distinct video reported in one player timeline. **Furthest** is the greatest timestamp reached by a played range. Playing the first five seconds and skipping to the final two seconds of a 37-second clip can show “Played 7s of 37s · Furthest 37s” and **Reached end**. Replaying a range does not add to its length. The values are independent maxima across visits, and reaching the end does not establish that someone watched every second.
 
-An autoplay block can lead to native video controls. Media errors, long waits and retry attempts are shown separately. An earlier error remains visible after a successful retry. For the sequence of events in one session, see [Fann message diagnostics](../deploy/UNWRAPPED.md#fann-message-diagnostics).
+An autoplay block can lead to native video controls. Media errors, long waits and retry attempts are shown separately. **Latest browser error** shows the most recent recorded error, when the server received it and which part of playback failed. Expand **Earlier browser errors** to see up to two more. These records can span visits and remain visible after a successful retry. Some browsers supply only a code. Older visits may have only an error category. For the sequence of events in one session, see [Fann message diagnostics](../deploy/UNWRAPPED.md#fann-message-diagnostics).
 
 ## What appears in WhatsApp and other apps
 

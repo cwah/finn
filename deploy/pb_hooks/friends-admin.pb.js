@@ -79,6 +79,23 @@ routerAdd('POST', '/api/finnbook/invitations/2026', (e) => {
       }
       activity.set(invitation, summary);
     }
+    // Keep the latest failures across retries and releases. Never include
+    // entire event records or let repeated failures grow the list response.
+    const failures = arrayOf(new DynamicModel({ invitation: '', action: '', at: 0, browserError: '' }));
+    e.app.db().newQuery(`
+      SELECT invitation, action, unixepoch(created) * 1000 AS at, browserError
+      FROM (
+        SELECT invitation, action, created, browserError,
+               ROW_NUMBER() OVER (PARTITION BY invitation ORDER BY created DESC, rowid DESC) AS seq
+        FROM friendReviewEvents WHERE browserError <> ''
+      ) WHERE seq <= 3 ORDER BY invitation, seq
+    `).all(failures);
+    for (const { invitation, action, at, browserError } of failures) {
+      const message = activity.get(invitation)?.message;
+      if (!message) continue;
+      if (!message.failures) message.failures = [];
+      message.failures.push({ action, at, browserError });
+    }
     for (const row of rows) {
       row.activity = activity.get(row.id) || null;
       row.available = row.expires > now && optional(() => !!$os.stat(vault + row.id), false);

@@ -28,6 +28,15 @@ export function messageSummary(message) {
   return lines;
 }
 
+function browserFailure({ action, at, browserError }) {
+  const stage = action.startsWith('fann-error-prime-') ? 'Sound setup'
+    : action === 'fann-blocked' ? 'Play request'
+    : action === 'fann-error-missing' ? 'Video load' : 'Video playback';
+  const item = make('div', '', 'invite-failure');
+  item.append(make('small', stage + ' · ' + date.format(at)), make('p', browserError));
+  return item;
+}
+
 function activitySummary(activity) {
   const box = make('div', '', 'invite-activity');
   if (!activity) {
@@ -48,6 +57,13 @@ function activitySummary(activity) {
     make('small', 'Furthest scene · ' + position + ' — ' + label));
   if (activity.message) {
     for (const line of messageSummary(activity.message)) box.append(make('small', line));
+    const [latest, ...earlier] = activity.message.failures || [];
+    if (latest) box.append(make('small', 'Latest browser error'), browserFailure(latest));
+    if (earlier.length) {
+      const history = document.createElement('details');
+      history.append(make('summary', 'Earlier browser errors'), ...earlier.map(browserFailure));
+      box.append(history);
+    }
   }
   return box;
 }
